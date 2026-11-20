@@ -1,8 +1,24 @@
 # Feature Specification: CV agent revision fidelity (patch revisions, gap discipline, JD-echo lint)
 
 **Feature branch**: `036b-cv-agent-revision-fidelity`
-**Status**: Draft (2026-10-28, extended 2026-10-31 with the former spec 046 "CV master hygiene", extended 2026-11-19 with the Jobgether run), ready for `/speckit.clarify`
+**Status**: Clarified + phased (2026-11-20). Build scope is **Phase 1 only** — see "Delivery Phases". Ready for `/speckit.plan` + `/speckit.tasks` (Phase 1).
 **Scope**: `core/cv_agent/` (incl. the interactive gates in `cli.py`) plus `.cv_pipeline/cv_data_master.json` (facts, `_note`, versioning). Amends spec 036. **Not part of the API roadmap.**
+
+## Clarifications
+
+### Session 2026-11-19
+
+- **Q11** (US4b — how critique notes become `remove` items) → **A (deterministic extraction)**, with:
+  - extract quoted spans **only from `factuality_violations` entries**, never from `notes`/`coverage`;
+  - a span becomes a `remove` item **only if it matches the CV verbatim after normalisation** (case, whitespace, `&`↔`and`, quote styles); otherwise it is `unverified` and shown to the reviewer;
+  - delimiters are **double quotes `"` and `« »` only** (not `'…'`), and the critique prompt must instruct quoting that way;
+  - rejected the hybrid (C). Note: `factuality_violations` already drives `needs_revision` today, so a Constitution IV tension already exists — consider gating the revise on **≥1 verified span**.
+- **Q4** (US4 — `unsupported_terms` scope) → **A (fact fields only)**: compare against profile, competencies, roles, optional sections, education; exclude `_note` and versioning/metadata.
+- **Q12** (US4c — prose matching) → **A (stem matching + stop-list), token-level**: no noun-phrase parser. Flag = a content word from `ats_keywords`/`gaps` whose stem appears in CV `profile`/`title` and in **no master fact field**. Light in-house stemmer (no new dependency); stop-list in `lint_config.py`, which must cover "customer", "success", "partnership". No synonym map.
+- **Q5** (US2 — note splitting) → split on **lines**, and on **sentences when the note is a single paragraph** (already reflected in US2-1).
+- **Q9** (FR-008 — "open source" fact) → the job-agent repo **is public**, so "open source" is a valid master fact.
+- **Q13** (US6-5 — `review-warn`) → **deferred**: no code caller parses the result line. When implemented, keep `review` as the first token and put the flag **last**: `review <path> <thread_id> warn=critique_unresolved`.
+- **Deferred**: Q3 (`jd_echo` retryable/informational, shingle size), Q6 (`master_verbatim` N + title), Q7 (master remote), Q8 (`master_check` hard-fail vs warn), Q10 (merge order — moot for Phase 1: US3 is prompts-only, US7 is Phase 3), Q13 (`review-warn` status). **Q1 / Q2** (master facts) to be answered separately by Jean.
 
 ## Origin
 
@@ -81,9 +97,19 @@ One human reject before approval.
 18. **Gap-filler again (defect 1).** Every invented claim came straight from `fit_analysis.gaps`.
 19. **"23 scrapers" leaked again (defect 8).**
 
+## Delivery Phases
+
+- **Phase 1 (build scope of this spec)** — US3 (gap rule in the prompts only; the master `_note`
+  "concept/awareness" line is removed by hand, not by code), US1, US2, US4b, and US4 + US4c
+  (`spaced_dash`, `unsupported_terms`, `notes_applied` — **not** `jd_echo`). Success: **SC-008**
+  (Jobgether) and **SC-001** (Hivemind).
+- **Phase 2** — US5, US6, and the `jd_echo` lint rule. Replay Jobgether and Hivemind before
+  starting Phase 2.
+- **Phase 3** — US7, US8, FR-008 (master hygiene; consider moving to a separate spec 036c).
+
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 — Revisions patch the previous draft (Priority: P1)
+### User Story 1 — Revisions patch the previous draft (Phase 1)
 
 On a reject or a lint retry, `tailor_cv` works from the **previous `cv_content`**, not from a
 fresh re-angle of the master. The master stays in the prompt as the fact anchor only.
@@ -96,7 +122,7 @@ fresh re-angle of the master. The master stays in the prompt as the fact anchor 
    not the whole CV again.
 3. A first pass (no prior draft) behaves as today.
 
-### User Story 2 — Notes become a checklist (Priority: P1)
+### User Story 2 — Notes become a checklist (Phase 1)
 
 **Acceptance**
 1. `--reject` notes are split into atomic items (one per line, or per sentence when given as a
@@ -113,50 +139,55 @@ fresh re-angle of the master. The master stays in the prompt as the fact anchor 
    an empty line (or EOF), and echo back the captured note with its item count before revising
    (defect 12). `--reject` and `--directives` on the command line are unchanged.
 
-### User Story 3 — Gaps are angles, never claims (Priority: P1)
+### User Story 3 — Gaps are angles, never claims (Phase 1)
 
 **Acceptance**
-1. Remove the "concept/awareness" instruction from `prompts.py` and from the master `_note`.
-   New rule in both: a gap is covered only by a fact already in the master (including
-   `optional_bullets` / `optional_roles`), anchored on the role that had it; otherwise it stays
-   uncovered. Never hedge ("awareness", "concept", "familiarity", "exposure to").
+1. Remove the "concept/awareness" instruction from `prompts.py`; the master `_note` line is
+   removed by hand (not by code — US7-1 is Phase 3). New rule in the prompts only: a gap is
+   covered only by a fact already in the master (including `optional_bullets` / `optional_roles`),
+   anchored on the role that had it; otherwise it stays uncovered. Never hedge ("awareness",
+   "concept", "familiarity", "exposure to").
 2. `review.json` gains `uncovered_gaps`: gaps the CV deliberately does not address (material for
    the cover letter or interview prep, not the CV).
 3. `BANNED_PHRASES` (generic, tracked) extended with the hedges and stock filler seen in this run:
    "awareness", "(concept", "sense of urgency", "builder culture", "entrepreneurial spirit",
    "demonstrating strong", "fast-paced", "startup-like". Final list settled at clarify.
 
-### User Story 4 — Lint extensions (Priority: P1)
+### User Story 4 — Lint extensions (Phase 1)
 
 | id | Rule | Retryable |
 |----|------|-----------|
 | `spaced_dash` | No ` – ` or ` - ` between words in profile, competencies, bullets. Allowed in `dates`, role `title`, `sub`, education | yes |
-| `unsupported_terms` | Each ATS keyword (`requirements.ats_keywords`) and each competency item present in the CV must appear in the master (case-insensitive, light normalisation). Catches "on-chain asset migration", "staking", "tokenization" | yes |
-| `jd_echo` | No 5-word shingle shared between a CV text field and the job description, unless the shingle is also in the master | informational first (see clarify) |
+| `unsupported_terms` | Each ATS keyword (`requirements.ats_keywords`) and each competency item present in the CV must appear in the master's **fact fields** (case-insensitive, light normalisation; excludes `_note` and metadata). Catches "on-chain asset migration", "staking", "tokenization" | yes |
+| `jd_echo` | No 5-word shingle shared between a CV text field and the job description, unless the shingle is also in the master | **Phase 2** (deferred) |
 | `notes_applied` | See US2-4 | yes |
 
 Each check gets a unit test seeded with the exact defect strings from this run.
 Personal data (master-derived allowlists) stays out of the repo, as in spec 036.
 
-### User Story 4b — Critique notes are a checklist too (Priority: P1)
+### User Story 4b — Critique notes are a checklist too (Phase 1)
 
 **Acceptance**
-1. Each `self_critique` note that quotes a CV string (quoted text or a `'...'` span) produces a
-   `remove "X"` item in `note_items` (source `critique`), verified by the US2 deterministic verifier
-   and added to the per-thread ban list once applied (defect 15).
+1. Each quoted span in a `self_critique.factuality_violations` entry (double quotes `"…"` or
+   `« … »`, never `notes`/`coverage`) produces a `remove "X"` item in `note_items` (source
+   `critique`) **only when it matches the CV verbatim after normalisation** (case, whitespace,
+   `&`↔`and`, quote style); otherwise it is recorded `unverified` and shown to the reviewer.
+   Applied items join the per-thread ban list (defect 15).
 2. An `open` critique item fails `notes_applied` like a human note.
 3. `notes_checklist` in `review.json` shows the source of each item (`reject` / `critique`).
 
-### User Story 4c — Unsupported claims in prose (Priority: P1)
+### User Story 4c — Unsupported claims in prose (Phase 1)
 
 **Acceptance**
-1. `unsupported_terms` also scans `profile` and `title`: every noun phrase built on a term from
-   `requirements.ats_keywords` or `fit_analysis.gaps` (stem match: "entity-matching" ~ "Entity
-   Resolution" via the shared head term "entity") must appear in the master (defect 16).
-2. Stem matching rules and stop-words settled at clarify; seed with "entity-matching",
-   "subscription & checkout", "Customer Success partnership".
+1. `unsupported_terms` also scans `profile` and `title` **token-level** (no noun-phrase parser):
+   flag when a content word from `requirements.ats_keywords` or `fit_analysis.gaps` has a stem that
+   appears in the CV text and in **no master fact field** (defect 16). Matching uses a **light
+   in-house stemmer** (no new dependency).
+2. The stop-list lives in `lint_config.py` and must cover `"customer"`, `"success"`,
+   `"partnership"` (plus generic heads settled at plan time). Seed with "entity-matching",
+   "subscription & checkout", "Customer Success partnership". No synonym map.
 
-### User Story 5 — Self-critique must show its evidence (Priority: P2)
+### User Story 5 — Self-critique must show its evidence (Phase 2)
 
 **Acceptance**
 1. `self_critique` receives the notes checklist and `uncovered_gaps`, and must return, for every
@@ -166,7 +197,7 @@ Personal data (master-derived allowlists) stays out of the repo, as in spec 036.
 3. An empty `coverage` list is invalid output and counts as `needs_revision=true` (bounded by the
    existing limit, so no infinite loop).
 
-### User Story 6 — Separate budgets for automatic and human revisions (Priority: P2)
+### User Story 6 — Separate budgets for automatic and human revisions (Phase 2)
 
 **Acceptance**
 1. Human rejects no longer consume `REVISION_LIMIT`; they are counted by `reject_count`.
@@ -178,7 +209,7 @@ Personal data (master-derived allowlists) stays out of the repo, as in spec 036.
    `review.json` gains `critique_unresolved: true` with the open notes, the `--auto` result line
    reads `CV_AGENT_RESULT review-warn ...`, and interactive Gate 2 shows the warning.
 
-### User Story 7 — The master holds facts, not phrasing (Priority: P1)
+### User Story 7 — The master holds facts, not phrasing (Phase 3)
 
 Principle: phrasing is produced per posting by the agent. A per-application correction goes
 through that run's directives or reject notes, never into the master. The master changes only to
@@ -201,7 +232,7 @@ fix a wrong or missing fact, deliberately, by the user.
    instruction-like keys (`_note`). Non-zero exit on findings, runnable in the dev quality gate
    (spec 044b) against a fixture master.
 
-### User Story 8 — Master versioning and traceability (Priority: P2)
+### User Story 8 — Master versioning and traceability (Phase 3)
 
 **Acceptance**
 1. `.cv_pipeline/` gets local version control (private git repo, never pushed to a public
@@ -215,8 +246,8 @@ fix a wrong or missing fact, deliberately, by the user.
 
 - **FR-001** Revision-mode `tailor_cv` per US1; first pass unchanged.
 - **FR-002** `note_items`, deterministic verifier, per-thread ban list per US2 (pure Python, unit-tested).
-- **FR-003** "concept/awareness" removed from `prompts.py` and the master `_note`; new gap rule per US3.
-- **FR-004** `spaced_dash`, `unsupported_terms`, `jd_echo`, `notes_applied` in `lint.py`; config in `lint_config.py`.
+- **FR-003** "concept/awareness" removed from `prompts.py`; the master `_note` line removed by hand; new gap rule in the prompts only per US3 (Phase 1).
+- **FR-004** `spaced_dash`, `unsupported_terms`, `notes_applied` in `lint.py` (Phase 1); `jd_echo` in Phase 2; config in `lint_config.py`.
 - **FR-005** `review.json` gains `revision_diff`, `notes_checklist`, `uncovered_gaps`, `user_directives`; still ≤ 20 KB.
 - **FR-006** Self-critique evidence contract per US5.
 - **FR-007** Budget split per US6 (after verification).
@@ -266,22 +297,19 @@ fix a wrong or missing fact, deliberately, by the user.
 
 ## Open questions (for `/speckit.clarify`)
 
-1. Master: was the Accenture budget really in £, or is `£3.5M` a master error (should be €)?
-2. Master: add "DAO governance" as a fact (where, with what wording)? Reject 1 requested it but
-   the master has no such entry, which is likely why pass 3 dropped it.
-3. `jd_echo`: retryable or informational? Shingle size 5 or 6?
-4. `unsupported_terms`: compare against the whole master text, or only fact fields (excluding `_note`)?
-5. Note splitting: require one note per line in `--reject`, or also split paragraphs on sentences?
-6. `master_verbatim`: threshold N, and does it also cover the CV `title`?
-7. Master versioning: private git repo inside `.cv_pipeline/` only, or also a private remote on
-   verva / Nextcloud for backup?
-8. `master_check`: hard-fail the agent run on findings, or warn only?
-9. Is the job-agent repo public (needed to state "open source" as a fact)?
-10. Merge order with US3: implement US7-1 (`_note` out of the prompt) first, so the gap rule is
-    written once, in the prompts.
-11. US4b: extract critique items only from quoted strings, or also ask the critique to return a
-    structured `remove: [...]` list (more reliable, small prompt change)?
-12. US4c: stem matching vs a small curated synonym map per keyword; risk of false positives on
-    common heads ("data", "platform") needs a stop-list.
-13. `review-warn`: new status string, or keep `review` and rely on the JSON flag (callers parse the
-    first token)?
+Resolved in Clarifications: Q4, Q5, Q9, Q11, Q12. Deferred: Q3, Q6, Q7, Q8, Q10, Q13.
+Pending (Jean answers separately): Q1, Q2.
+
+1. **[pending]** Master: was the Accenture budget really in £, or is `£3.5M` a master error (should be €)?
+2. **[pending]** Master: add "DAO governance" as a fact (where, with what wording)?
+3. **[deferred]** `jd_echo`: retryable or informational? Shingle size 5 or 6?
+4. **[resolved]** `unsupported_terms`: fact fields only (exclude `_note`).
+5. **[resolved]** Note splitting: lines, and sentences when a single paragraph.
+6. **[deferred]** `master_verbatim`: threshold N, and does it also cover the CV `title`?
+7. **[deferred]** Master versioning: `.cv_pipeline/` git only, or also a private remote?
+8. **[deferred]** `master_check`: hard-fail the agent run on findings, or warn only?
+9. **[resolved]** Repo is public → "open source" is a valid master fact.
+10. **[deferred]** Merge order with US3 — moot for Phase 1 (US3 prompts-only, US7 in Phase 3).
+11. **[resolved]** US4b: deterministic extraction from `factuality_violations` only.
+12. **[resolved]** US4c: token-level stem matching + stop-list, no synonym map.
+13. **[deferred]** `review-warn`: keep `review`, put the flag last.
