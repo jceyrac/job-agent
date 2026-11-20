@@ -296,3 +296,8 @@ For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
 at specs/045-ingestion-via-api/plan.md
 <!-- SPECKIT END -->
+
+
+## Builder team
+
+Agents in `.claude/agents/` (pm-twin, cto, ux-lead, evals) advise and review; Jean Claude decides. When you delegate to them, follow the `team-protocol` skill: reviews go in `specs/0XX-<name>/reviews/<agent>.md`; the evals gate runs before `/speckit-implement` for roadmap steps, schema/API/auth changes, UI/`web/` specs and cv_agent behaviour; mockups need Jean Claude's approval. Skills first: check `.claude/team/skills-registry.md` and name the required skills in every brief.
