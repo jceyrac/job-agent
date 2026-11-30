@@ -1,0 +1,57 @@
+---
+feature: 036b-cv-agent-revision-fidelity
+agent: evals
+stage: gate
+verdict: changes-requested
+confidence: high
+skills_used: [team-protocol, speckit-clarify (read during clarify review)]
+---
+## Summary (≤5 lines)
+Phase 1 pre-implementation gate (plan.md, tasks.md, data-model.md at 9364cc9).
+Scope, phasing, non-goals and Constitution Check are sound; no frozen file touched
+(CLAUDE.md "NEVER modify" list has no `core/cv_agent/` file). Four should-fix items,
+two of them block the definition of done: SC-008's fallback depends on Phase 2 work,
+and "revision mode" is undefined for critique-driven passes. Fix in tasks.md, then pass.
+
+## Findings
+
+### Blocking
+1. **SC-008 cannot pass via its fallback in Phase 1.** SC-008 allows "or `critique_unresolved: true`
+   + `review-warn`", but that is US6-5 (Phase 2). Phase 1 also adds 3 retryable checks
+   (`unsupported_terms`, `notes_applied`, thread ban list) to the single shared budget
+   (`nodes.py` `route_after_lint` / `route_after_critique`, one `revision_count`,
+   `REVISION_LIMIT = 3`), so budget exhaustion becomes *more* likely, and exhaustion ends in
+   `publish` → Gate 2 silently (defect 14). Fix: pull **US6-4 + US6-5 warnings only**
+   (not the budget split) into Phase 1: `critique_unresolved` + failed-lint list in
+   `review.json`, warning at Gate 2, flag on the result line per the deferred Q13 note
+   (`review <path> <thread_id> warn=...`).
+2. **"Revision mode" undefined (T009).** US1 says "reject or lint retry"; but
+   `route_after_critique` also loops to `tailor_cv`, and defect 15 is exactly critique-driven
+   passes regenerating from the master. Define revision mode = **any `tailor_cv` pass with a
+   prior `cv_content`** (reject, lint retry, critique retry), and test all three entries.
+
+### Should-fix
+3. **`banned_phrases` name collision.** `lint.py:185` `_check_banned_phrases` already exists
+   (config list, not in `RETRYABLE_LINT_IDS`). data-model.md lists `banned_phrases` as a
+   *new* lint id and reuses the name for the state field. Rename the state field
+   (e.g. `thread_ban_list`), extend the existing check to the union, and state explicitly
+   whether config phrases become retryable (behaviour change for spec 036).
+4. **Regression tests must fail first.** T005/T016 come after the code. Reorder so each
+   story starts with its seeded test (Jobgether/Hivemind/Overstory strings) and record that
+   it fails on the current code.
+
+### Nice-to-have
+5. Q11 "gate the revise on ≥1 verified span": plan says "captured in the spec"; mark it
+   explicitly **deferred** (and, if done later, scope it to the `factuality_violations`
+   trigger only, never `notes`).
+6. T008 (manual `_note` edit): copy `cv_data_master.json` aside first; versioning is Phase 3.
+
+## Needs PO decision
+- Pull US6-4/US6-5 warnings into Phase 1? · yes / no · **recommend yes** (small, makes SC-008 achievable).
+- Make config `BANNED_PHRASES` retryable? · yes / no · recommend yes (deterministic, cheap fix).
+
+## Hand-offs
+- to main session (Claude Code) · apply findings 1–5 to tasks.md / data-model.md · before `/speckit.implement`.
+
+## Skill proposals
+none

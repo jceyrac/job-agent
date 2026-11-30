@@ -1,7 +1,7 @@
 # Feature Specification: CV agent revision fidelity (patch revisions, gap discipline, JD-echo lint)
 
 **Feature branch**: `036b-cv-agent-revision-fidelity`
-**Status**: Clarified + phased (2026-11-20). Build scope is **Phase 1 only** — see "Delivery Phases". Ready for `/speckit.plan` + `/speckit.tasks` (Phase 1).
+**Status**: Clarified + phased (2026-11-20); plan + tasks done; evals gate changes applied (2026-11-30). Build scope is **Phase 1 only** — see "Delivery Phases". Ready for `/speckit.implement` (Phase 1).
 **Scope**: `core/cv_agent/` (incl. the interactive gates in `cli.py`) plus `.cv_pipeline/cv_data_master.json` (facts, `_note`, versioning). Amends spec 036. **Not part of the API roadmap.**
 
 ## Clarifications
@@ -12,13 +12,13 @@
   - extract quoted spans **only from `factuality_violations` entries**, never from `notes`/`coverage`;
   - a span becomes a `remove` item **only if it matches the CV verbatim after normalisation** (case, whitespace, `&`↔`and`, quote styles); otherwise it is `unverified` and shown to the reviewer;
   - delimiters are **double quotes `"` and `« »` only** (not `'…'`), and the critique prompt must instruct quoting that way;
-  - rejected the hybrid (C). Note: `factuality_violations` already drives `needs_revision` today, so a Constitution IV tension already exists — consider gating the revise on **≥1 verified span**.
+  - rejected the hybrid (C). Note: `factuality_violations` already drives `needs_revision` today, so a Constitution IV tension already exists. **Deferred**: gating the revise on **≥1 verified span** (if done later, scope it to the `factuality_violations` trigger only, never `notes`).
 - **Q4** (US4 — `unsupported_terms` scope) → **A (fact fields only)**: compare against profile, competencies, roles, optional sections, education; exclude `_note` and versioning/metadata.
 - **Q12** (US4c — prose matching) → **A (stem matching + stop-list), token-level**: no noun-phrase parser. Flag = a content word from `ats_keywords`/`gaps` whose stem appears in CV `profile`/`title` and in **no master fact field**. Light in-house stemmer (no new dependency); stop-list in `lint_config.py`, which must cover "customer", "success", "partnership". No synonym map.
 - **Q5** (US2 — note splitting) → split on **lines**, and on **sentences when the note is a single paragraph** (already reflected in US2-1).
 - **Q9** (FR-008 — "open source" fact) → the job-agent repo **is public**, so "open source" is a valid master fact.
 - **Q13** (US6-5 — `review-warn`) → **deferred**: no code caller parses the result line. When implemented, keep `review` as the first token and put the flag **last**: `review <path> <thread_id> warn=critique_unresolved`.
-- **Deferred**: Q3 (`jd_echo` retryable/informational, shingle size), Q6 (`master_verbatim` N + title), Q7 (master remote), Q8 (`master_check` hard-fail vs warn), Q10 (merge order — moot for Phase 1: US3 is prompts-only, US7 is Phase 3), Q13 (`review-warn` status). **Q1 / Q2** (master facts) to be answered separately by Jean.
+- **Deferred**: Q3 (`jd_echo` retryable/informational, shingle size), Q6 (`master_verbatim` N + title), Q7 (master remote), Q8 (`master_check` hard-fail vs warn), Q10 (merge order — moot for Phase 1: US3 is prompts-only, US7 is Phase 3), Q13 (`review-warn` status), and the Q11 "gate the revise on ≥1 verified span" note. **Q1 / Q2** (master facts) to be answered separately by Jean.
 
 ## Origin
 
@@ -100,19 +100,23 @@ One human reject before approval.
 ## Delivery Phases
 
 - **Phase 1 (build scope of this spec)** — US3 (gap rule in the prompts only; the master `_note`
-  "concept/awareness" line is removed by hand, not by code), US1, US2, US4b, and US4 + US4c
-  (`spaced_dash`, `unsupported_terms`, `notes_applied` — **not** `jd_echo`). Success: **SC-008**
-  (Jobgether) and **SC-001** (Hivemind).
-- **Phase 2** — US5, US6, and the `jd_echo` lint rule. Replay Jobgether and Hivemind before
-  starting Phase 2.
+  "concept/awareness" line is removed by hand, not by code), US1, US2, US4b, US4 + US4c
+  (`spaced_dash`, `unsupported_terms`, `notes_applied`, `banned_phrases` — **not** `jd_echo`),
+  and **US6-4 + US6-5 warnings only** (failed-lint list + `critique_unresolved` in `review.json`,
+  Gate 2 warning, result-line flag — **not** the budget split). Success: **SC-008** (Jobgether)
+  and **SC-001** (Hivemind).
+- **Phase 2** — US5, US6 (the budget split, US6-1/2/3), and the `jd_echo` lint rule. Replay
+  Jobgether and Hivemind before starting Phase 2.
 - **Phase 3** — US7, US8, FR-008 (master hygiene; consider moving to a separate spec 036c).
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 — Revisions patch the previous draft (Phase 1)
 
-On a reject or a lint retry, `tailor_cv` works from the **previous `cv_content`**, not from a
-fresh re-angle of the master. The master stays in the prompt as the fact anchor only.
+**Revision mode** = any `tailor_cv` pass that already has a prior `cv_content` — a human reject,
+a lint retry, **or** a critique retry. In revision mode `tailor_cv` works from the **previous
+`cv_content`**, not from a fresh re-angle of the master. The master stays in the prompt as the
+fact anchor only. (All three entry points are tested — see tasks.)
 
 **Acceptance**
 1. In revision mode the prompt carries: previous `cv_content`, the open note items (US2), the
@@ -131,8 +135,9 @@ fresh re-angle of the master. The master stays in the prompt as the fact anchor 
    - `remove "X"` / `drop "X"` / `no "X"` → `X` absent from all CV text → `applied`, else `open`.
    - `replace "X" with "Y"` / `"X" → "Y"` → `X` absent and `Y` present.
    - Anything else → `unverified` (shown to the reviewer, not retried).
-3. Every string removed by a note joins a **per-thread ban list** checked by `banned_phrases` on
-   all later passes, so a fix cannot regress (defect 3).
+3. Every string removed by a note joins the per-thread **`thread_ban_list`** (state field), checked
+   by the existing `banned_phrases` lint on all later passes. The check is extended to the union of
+   the static `lint_config.BANNED_PHRASES` and `thread_ban_list`, and becomes retryable (defect 3).
 4. `review.json` gains `notes_checklist`; an `open` item fails a new retryable lint check
    `notes_applied`.
 5. The interactive Gate 2 (and the Gate 1 directives prompt) accept multi-line input: read until
@@ -161,6 +166,7 @@ fresh re-angle of the master. The master stays in the prompt as the fact anchor 
 | `unsupported_terms` | Each ATS keyword (`requirements.ats_keywords`) and each competency item present in the CV must appear in the master's **fact fields** (case-insensitive, light normalisation; excludes `_note` and metadata). Catches "on-chain asset migration", "staking", "tokenization" | yes |
 | `jd_echo` | No 5-word shingle shared between a CV text field and the job description, unless the shingle is also in the master | **Phase 2** (deferred) |
 | `notes_applied` | See US2-4 | yes |
+| `banned_phrases` | Extended to the union of `lint_config.BANNED_PHRASES` and the per-thread `thread_ban_list` (US2-3) | yes |
 
 Each check gets a unit test seeded with the exact defect strings from this run.
 Personal data (master-derived allowlists) stays out of the repo, as in spec 036.
@@ -197,17 +203,20 @@ Personal data (master-derived allowlists) stays out of the repo, as in spec 036.
 3. An empty `coverage` list is invalid output and counts as `needs_revision=true` (bounded by the
    existing limit, so no infinite loop).
 
-### User Story 6 — Separate budgets for automatic and human revisions (Phase 2)
+### User Story 6 — Separate budgets for automatic and human revisions (Phase 2; US6-4/6-5 warnings in Phase 1)
 
 **Acceptance**
 1. Human rejects no longer consume `REVISION_LIMIT`; they are counted by `reject_count`.
 2. Each human reject resets the automatic budget for that pass (lint + critique retries).
 3. Verify first whether defect 7 is real; if not, document and close this story.
-4. Defect 14 confirms it is real for `em_dash`. Whatever the budget design, a CV with
-   `lint_ok: false` reaching Gate 2 is shown with a prominent warning listing the failed checks.
-5. Same for an unresolved critique (defect 17): if the last `critique.needs_revision` is true,
-   `review.json` gains `critique_unresolved: true` with the open notes, the `--auto` result line
-   reads `CV_AGENT_RESULT review-warn ...`, and interactive Gate 2 shows the warning.
+4. **(Phase 1)** Defect 14 confirms it is real for `em_dash`. A CV with `lint_ok: false` reaching
+   Gate 2 is shown with a prominent warning listing the failed checks, and `review.json` carries
+   the list of failed lint checks (`failed_lint`).
+5. **(Phase 1)** Same for an unresolved critique (defect 17): if the last `critique.needs_revision`
+   is true, `review.json` gains `critique_unresolved: true` with the open notes, the `--auto` result
+   line keeps `review` as the first token and appends the flag **last**
+   (`CV_AGENT_RESULT review <path> <thread_id> warn=critique_unresolved`, per deferred Q13), and
+   interactive Gate 2 shows the warning.
 
 ### User Story 7 — The master holds facts, not phrasing (Phase 3)
 
@@ -247,7 +256,7 @@ fix a wrong or missing fact, deliberately, by the user.
 - **FR-001** Revision-mode `tailor_cv` per US1; first pass unchanged.
 - **FR-002** `note_items`, deterministic verifier, per-thread ban list per US2 (pure Python, unit-tested).
 - **FR-003** "concept/awareness" removed from `prompts.py`; the master `_note` line removed by hand; new gap rule in the prompts only per US3 (Phase 1).
-- **FR-004** `spaced_dash`, `unsupported_terms`, `notes_applied` in `lint.py` (Phase 1); `jd_echo` in Phase 2; config in `lint_config.py`.
+- **FR-004** `spaced_dash`, `unsupported_terms`, `notes_applied`, and the extended `banned_phrases` in `lint.py` (Phase 1); `jd_echo` in Phase 2; config in `lint_config.py`.
 - **FR-005** `review.json` gains `revision_diff`, `notes_checklist`, `uncovered_gaps`, `user_directives`; still ≤ 20 KB.
 - **FR-006** Self-critique evidence contract per US5.
 - **FR-007** Budget split per US6 (after verification).
@@ -257,7 +266,8 @@ fix a wrong or missing fact, deliberately, by the user.
   does, stack, in production, "open source" only if the repo is public), no scraper count;
   competencies as keyword lists; `_note` removed once US7-1 has landed.
 - **FR-009** `file_and_record`, `publish`, scorer, DB schema unchanged. Interactive mode unchanged
-  except multi-line input (US2-5) and the failed-lint warning at Gate 2 (US6-4).
+  except multi-line input (US2-5) and the failed-lint / unresolved-critique warning at Gate 2
+  (US6-4/US6-5, Phase 1).
 - **FR-010** `_note` out of `MASTER_ANCHOR`, rules mapped into prompts (US7-1).
 - **FR-011** `master_verbatim` lint (US7-2) and `master_check` validator (US7-3).
 - **FR-012** Master versioning, write guard test, `user_directives` in `review.json` (US8).
@@ -265,7 +275,7 @@ fix a wrong or missing fact, deliberately, by the user.
   "geospatial-adjacent", "ML-powered product delivery".
 - **FR-014** Critique notes feed `note_items` with source `critique` (US4b).
 - **FR-015** `unsupported_terms` extended to `profile` and `title` with stem matching (US4c).
-- **FR-016** `critique_unresolved` flag, `review-warn` result status, Gate 2 warning (US6-5).
+- **FR-016** (Phase 1) `critique_unresolved` flag + failed-lint list in `review.json`, Gate 2 warning, and the `warn=…` result-line flag (US6-4/US6-5; deferred Q13 format).
 - **FR-017** Seed tests with the Jobgether strings (defects 15–16).
 
 ## Non-goals
