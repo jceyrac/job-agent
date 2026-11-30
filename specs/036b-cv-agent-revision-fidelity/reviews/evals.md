@@ -2,7 +2,7 @@
 feature: 036b-cv-agent-revision-fidelity
 agent: evals
 stage: gate
-verdict: changes-requested
+verdict: approve (round 2, 46e821f)
 confidence: high
 skills_used: [team-protocol, speckit-clarify (read during clarify review)]
 ---
@@ -55,3 +55,18 @@ and "revision mode" is undefined for critique-driven passes. Fix in tasks.md, th
 
 ## Skill proposals
 none
+
+---
+## Round 2 — 2026-11-30 (46e821f) · verdict: approve
+All six round-1 findings verified in spec.md / data-model.md / tasks.md: US6-4/6-5 warnings in
+Phase 1 (T017–T018), revision mode defined for reject / lint / critique retry (spec §US1, T009),
+`thread_ban_list` + extended `_check_banned_phrases` retryable, test-first per story, Q11 gate
+deferred, master copy before T008. Gate passes for `/speckit.implement`.
+
+Nits (fix during implementation, non-blocking):
+- spec.md SC-008 still says "`review-warn` status"; should read the `warn=critique_unresolved` flag.
+- spec.md Clarifications still lists Q13 as "deferred", but the format is now built in Phase 1.
+- plan.md not updated (summary/scope omit the US6 warnings). Refresh it, or note that tasks.md is authoritative.
+- Result-line flag only covers `critique_unresolved`; consider also `warn=failed_lint` so `--auto` surfaces a failing lint without opening review.json.
+
+Pending outside the gate: Q2 (DAO governance fact) is needed for the SC-001 replay (T021).

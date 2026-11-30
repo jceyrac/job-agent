@@ -40,7 +40,9 @@ python -m core.cv_agent.cli 2279da59ed44885eb480 --auto
 ```
 
 Expected: the first revision has every checkable note `applied`, and
-`unsupported_terms` finds nothing.
+`unsupported_terms` finds nothing. Use the two original reject notes **minus the
+DAO-governance line** (Q2: there is no DAO governance fact, so the agent must not
+claim it); treat any DAO-governance claim in the output as a failure.
 
 ## Definition of done
 

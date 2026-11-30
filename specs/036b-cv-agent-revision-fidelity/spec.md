@@ -17,8 +17,10 @@
 - **Q12** (US4c — prose matching) → **A (stem matching + stop-list), token-level**: no noun-phrase parser. Flag = a content word from `ats_keywords`/`gaps` whose stem appears in CV `profile`/`title` and in **no master fact field**. Light in-house stemmer (no new dependency); stop-list in `lint_config.py`, which must cover "customer", "success", "partnership". No synonym map.
 - **Q5** (US2 — note splitting) → split on **lines**, and on **sentences when the note is a single paragraph** (already reflected in US2-1).
 - **Q9** (FR-008 — "open source" fact) → the job-agent repo **is public**, so "open source" is a valid master fact.
-- **Q13** (US6-5 — `review-warn`) → **deferred**: no code caller parses the result line. When implemented, keep `review` as the first token and put the flag **last**: `review <path> <thread_id> warn=critique_unresolved`.
-- **Deferred**: Q3 (`jd_echo` retryable/informational, shingle size), Q6 (`master_verbatim` N + title), Q7 (master remote), Q8 (`master_check` hard-fail vs warn), Q10 (merge order — moot for Phase 1: US3 is prompts-only, US7 is Phase 3), Q13 (`review-warn` status), and the Q11 "gate the revise on ≥1 verified span" note. **Q1 / Q2** (master facts) to be answered separately by Jean.
+- **Q1** (FR-008 — Accenture budget) → the Accenture budget is **€3.5M** (a master error; Jean fixes it by hand together with T008; the Geniac £ amounts are correct).
+- **Q2** (FR-008 — DAO governance) → **no DAO governance fact** — Jean is not really active in it. For the SC-001 Hivemind replay, remove the DAO-governance line from the reject notes and treat any DAO-governance claim in the output as a failure.
+- **Q13** (US6-5 — `review-warn`) → **resolved (built in Phase 1)**: keep `review` as the first token and append the flag(s) **last** — `warn=failed_lint` and/or `warn=critique_unresolved`.
+- **Deferred**: Q3 (`jd_echo` retryable/informational, shingle size), Q6 (`master_verbatim` N + title), Q7 (master remote), Q8 (`master_check` hard-fail vs warn), Q10 (merge order — moot for Phase 1: US3 is prompts-only, US7 is Phase 3), and the Q11 "gate the revise on ≥1 verified span" note.
 
 ## Origin
 
@@ -210,13 +212,13 @@ Personal data (master-derived allowlists) stays out of the repo, as in spec 036.
 2. Each human reject resets the automatic budget for that pass (lint + critique retries).
 3. Verify first whether defect 7 is real; if not, document and close this story.
 4. **(Phase 1)** Defect 14 confirms it is real for `em_dash`. A CV with `lint_ok: false` reaching
-   Gate 2 is shown with a prominent warning listing the failed checks, and `review.json` carries
-   the list of failed lint checks (`failed_lint`).
+   Gate 2 is shown with a prominent warning listing the failed checks, `review.json` carries the
+   list of failed lint checks (`failed_lint`), and the `--auto` result line carries `warn=failed_lint`.
 5. **(Phase 1)** Same for an unresolved critique (defect 17): if the last `critique.needs_revision`
    is true, `review.json` gains `critique_unresolved: true` with the open notes, the `--auto` result
    line keeps `review` as the first token and appends the flag **last**
-   (`CV_AGENT_RESULT review <path> <thread_id> warn=critique_unresolved`, per deferred Q13), and
-   interactive Gate 2 shows the warning.
+   (`CV_AGENT_RESULT review <path> <thread_id> warn=critique_unresolved`), and interactive Gate 2
+   shows the warning. (When lint also fails, `warn=failed_lint` appears too — see US6-4.)
 
 ### User Story 7 — The master holds facts, not phrasing (Phase 3)
 
@@ -261,10 +263,11 @@ fix a wrong or missing fact, deliberately, by the user.
 - **FR-006** Self-critique evidence contract per US5.
 - **FR-007** Budget split per US6 (after verification).
 - **FR-008** Master data fixes (outside the repo, done with the user in chat, not by Claude Code,
-  after the master is committed per US8): Accenture budget currency; DAO governance fact if
-  confirmed; remove the Leadership competency line; job-agent described by stable facts (what it
-  does, stack, in production, "open source" only if the repo is public), no scraper count;
-  competencies as keyword lists; `_note` removed once US7-1 has landed.
+  after the master is committed per US8): Accenture budget = €3.5M (master error — fix by hand
+  with T008; Geniac £ amounts correct); no DAO governance fact (Jean is not active in it); remove
+  the Leadership competency line; job-agent described by stable facts (what it does, stack, in
+  production, "open source" only if the repo is public), no scraper count; competencies as
+  keyword lists; `_note` removed once US7-1 has landed.
 - **FR-009** `file_and_record`, `publish`, scorer, DB schema unchanged. Interactive mode unchanged
   except multi-line input (US2-5) and the failed-lint / unresolved-critique warning at Gate 2
   (US6-4/US6-5, Phase 1).
@@ -275,7 +278,7 @@ fix a wrong or missing fact, deliberately, by the user.
   "geospatial-adjacent", "ML-powered product delivery".
 - **FR-014** Critique notes feed `note_items` with source `critique` (US4b).
 - **FR-015** `unsupported_terms` extended to `profile` and `title` with stem matching (US4c).
-- **FR-016** (Phase 1) `critique_unresolved` flag + failed-lint list in `review.json`, Gate 2 warning, and the `warn=…` result-line flag (US6-4/US6-5; deferred Q13 format).
+- **FR-016** (Phase 1) `critique_unresolved` flag + failed-lint list in `review.json`, Gate 2 warning, and the `warn=…` result-line flag(s) — `warn=failed_lint` and `warn=critique_unresolved` (US6-4/US6-5).
 - **FR-017** Seed tests with the Jobgether strings (defects 15–16).
 
 ## Non-goals
@@ -303,15 +306,14 @@ fix a wrong or missing fact, deliberately, by the user.
 - **SC-008** Replay Jobgether (`14e26a4c64ffddf932a9`) in `--auto` with no reject: the bundle
   reaching the reviewer contains none of "subscription", "checkout", "entity resolution",
   "entity-matching", "Customer Success"; or, if the budget runs out, it carries
-  `critique_unresolved: true` and the `review-warn` status.
+  `critique_unresolved: true` and the `warn=critique_unresolved` result-line flag.
 
 ## Open questions (for `/speckit.clarify`)
 
-Resolved in Clarifications: Q4, Q5, Q9, Q11, Q12. Deferred: Q3, Q6, Q7, Q8, Q10, Q13.
-Pending (Jean answers separately): Q1, Q2.
+Resolved in Clarifications: Q1, Q2, Q4, Q5, Q9, Q11, Q12, Q13. Deferred: Q3, Q6, Q7, Q8, Q10.
 
-1. **[pending]** Master: was the Accenture budget really in £, or is `£3.5M` a master error (should be €)?
-2. **[pending]** Master: add "DAO governance" as a fact (where, with what wording)?
+1. **[resolved]** Accenture budget is €3.5M (a master error; fixed by hand with T008).
+2. **[resolved]** No DAO governance fact — Jean is not really active in it.
 3. **[deferred]** `jd_echo`: retryable or informational? Shingle size 5 or 6?
 4. **[resolved]** `unsupported_terms`: fact fields only (exclude `_note`).
 5. **[resolved]** Note splitting: lines, and sentences when a single paragraph.
@@ -322,4 +324,4 @@ Pending (Jean answers separately): Q1, Q2.
 10. **[deferred]** Merge order with US3 — moot for Phase 1 (US3 prompts-only, US7 in Phase 3).
 11. **[resolved]** US4b: deterministic extraction from `factuality_violations` only.
 12. **[resolved]** US4c: token-level stem matching + stop-list, no synonym map.
-13. **[deferred]** `review-warn`: keep `review`, put the flag last.
+13. **[resolved]** `review-warn`: keep `review`, flag(s) last — `warn=failed_lint` / `warn=critique_unresolved`.

@@ -6,15 +6,17 @@
 
 ## Summary
 
-Phase 1 of the spec-036 revision-fidelity patch. Five user stories, one build scope:
+Phase 1 of the spec-036 revision-fidelity patch. Five user stories plus the
+US6-4/US6-5 warnings, one build scope:
 
 - **US3** — gaps are angles, never claims (gap rule in the prompts only; the master `_note` line is removed by hand).
-- **US1** — revisions patch the *previous* draft instead of re-angling the master; emit `revision_diff`.
-- **US2** — human reject notes become a deterministic checklist (`note_items`) with a pure-Python verifier and a per-thread ban list.
+- **US1** — revisions patch the *previous* draft instead of re-angling the master; emit `revision_diff` (revision mode = reject / lint retry / critique retry).
+- **US2** — human reject notes become a deterministic checklist (`note_items`) with a pure-Python verifier and the per-thread `thread_ban_list`.
 - **US4b** — critique findings become the same checklist (deterministic extraction from `factuality_violations`).
-- **US4 + US4c** — deterministic lint extensions: `spaced_dash`, `unsupported_terms` (fact-fields allowlist + token-level stem matching), `notes_applied`, and the per-thread `banned_phrases`.
+- **US4 + US4c** — deterministic lint extensions: `spaced_dash`, `unsupported_terms` (fact-fields allowlist + token-level stem matching), `notes_applied`, and the extended `banned_phrases`.
+- **US6-4/US6-5 warnings** — `failed_lint` + `critique_unresolved` in `review.json`, Gate 2 warning, and the `warn=…` result-line flag (not the budget split).
 
-Deferred: `jd_echo` (Phase 2), US5/US6 (Phase 2), US7/US8/FR-008 (Phase 3).
+Deferred: `jd_echo` (Phase 2), US5 / US6 budget split (Phase 2), US7/US8/FR-008 (Phase 3).
 
 Definition of done is two replays: **SC-008** (Jobgether) and **SC-001** (Hivemind).
 
