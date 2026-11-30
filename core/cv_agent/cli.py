@@ -45,6 +45,32 @@ from core import llm
 from core import paths
 from core.cv_agent import api_client as api
 from core.cv_agent.graph import compile_graph
+from core.cv_agent.notes import split_notes
+
+
+def _read_multiline(label: str) -> str:
+    """Read multi-line free-text input until an empty line (or EOF) (spec 036b, US2-5)."""
+    print(f"{label} (multi-line — end with an empty line):")
+    lines = []
+    while True:
+        try:
+            line = input()
+        except EOFError:
+            break
+        if line.strip() == "":
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _warn_flag(state: dict) -> str:
+    """The ``warn=…`` suffix for the review result line (spec 036b, US6-4/US6-5)."""
+    flags = []
+    if [r for r in (state.get("lint") or []) if r.get("status") == "fail"]:
+        flags.append("warn=failed_lint")
+    if state.get("needs_revision"):
+        flags.append("warn=critique_unresolved")
+    return ("  " + " ".join(flags)) if flags else ""
 
 
 def parse_args(argv):
@@ -200,7 +226,7 @@ def prompt_analysis_gate(payload) -> dict:
                 out["company"] = company
             return out
         if choice in ("2", "adjust", "a"):
-            directives = input("Directives (free text): ").strip()
+            directives = _read_multiline("Directives (free text)")
             out = {"decision": "proceed", "user_directives": directives}
             profile = input("Override profile [swiss/french, Enter to keep]: ").strip().lower()
             if profile in ("swiss", "french"):
@@ -230,6 +256,10 @@ def prompt_approval_gate(payload) -> dict:
     print(f"DOCX: {paths.get('docx')}")
     if payload.get("nextcloud_web_url"):
         print(f"NC:   {payload.get('nextcloud_web_url')}")
+    if payload.get("failed_lint"):
+        print(f"⚠️ LINT FAILED: {', '.join(payload['failed_lint'])}")
+    if payload.get("critique_unresolved"):
+        print("⚠️ UNRESOLVED CRITIQUE: the self-critique still flags open issues.")
     print("\n[1] approve   [2] reject (notes → revise)")
     if reject_count >= 3:
         print(f"   (round {reject_count + 1} — rejected {reject_count}×; approve to finish)")
@@ -238,7 +268,12 @@ def prompt_approval_gate(payload) -> dict:
         if choice in ("1", "approve", "y"):
             return {"approved": True, "approval_notes": ""}
         if choice in ("2", "reject", "n"):
-            notes = input("Revision notes: ").strip()
+            notes = _read_multiline("Revision notes")
+            if notes:
+                items = split_notes(notes)
+                print(f"Captured {len(items)} note item(s):")
+                for it in items:
+                    print(f"  - {it}")
             return {"approved": False, "approval_notes": notes}
         print("   (enter 1 / 2)")
 
@@ -367,7 +402,7 @@ def _run_fresh(args) -> int:
         return 0
     if args.auto:
         # review line: path + thread_id so the reviewer can --resume later.
-        print(f"CV_AGENT_RESULT review    {_review_path(final)}  {final.get('thread_id')}")
+        print(f"CV_AGENT_RESULT review    {_review_path(final)}  {final.get('thread_id')}{_warn_flag(final)}")
         return 0
     pdf = (final.get("output_paths") or {}).get("pdf")
     print(f"CV_AGENT_RESULT ok        {pdf}")
@@ -414,7 +449,7 @@ def _run_resume(args) -> int:
         print(f"CV_AGENT_RESULT ok        {pdf}")
         return 0
     # reject re-stopped at approval_gate → review line again.
-    print(f"CV_AGENT_RESULT review    {_review_path(final)}  {final.get('thread_id')}")
+    print(f"CV_AGENT_RESULT review    {_review_path(final)}  {final.get('thread_id')}{_warn_flag(final)}")
     return 0
 
 

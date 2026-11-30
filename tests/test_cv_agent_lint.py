@@ -1,6 +1,6 @@
 """Seeded-defect unit tests for ``core.cv_agent.lint`` (spec 036, US3).
 
-Each of the nine checks has a test that plants exactly one defect and asserts the
+Each check has a test that plants exactly one defect and asserts the
 check flips to ``fail``, plus one clean fixture asserting ``all_pass``. Fixtures
 are small hand-written ``rendered_data`` dicts + generated PDFs (``pypdf``).
 """
@@ -82,6 +82,7 @@ def test_all_checks_pass_on_clean_fixture(one_page_pdf):
         "pages", "em_dash", "facts_numbers", "roles_match_master",
         "current_role_first", "contact_consistency", "in_progress_courses",
         "banned_phrases", "interests_present",
+        "spaced_dash", "unsupported_terms", "notes_applied",
     }
     assert all(r["status"] == "pass" for r in results)
 
@@ -252,7 +253,7 @@ def test_retryable_failures_selects_retryable_set(one_page_pdf):
     data.pop("interests", None)
     results, _ = run_lint(data, one_page_pdf, _master())
     retryable = retryable_failures(results)
-    assert {r["id"] for r in retryable} == {"em_dash", "facts_numbers"}
+    assert {r["id"] for r in retryable} == {"em_dash", "facts_numbers", "banned_phrases"}
 
 
 # ── route_after_lint (US5) ──────────────────────────────────────────────────

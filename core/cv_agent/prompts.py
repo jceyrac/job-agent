@@ -77,8 +77,12 @@ Rules:
   relevant material — shift emphasis and word choice, keep the facts. Integrity
   limits: re-angle only what a role REALLY contained (never attribute a
   domain/tool/result it lacked); never alter figures, dates, locations or employer
-  names; if a JD keyword has material in no role, do NOT inject it into a bullet —
-  at most assume it as "concept/awareness" in competencies, or drop it.
+  names; if a JD keyword has material in no role, do NOT inject it into a bullet.
+  GAP DISCIPLINE: a gap (a JD keyword or requirement with no supporting material)
+  is covered ONLY by a fact already in the master CV (including its optional
+  sections), anchored on the role that actually had it; otherwise the gap stays
+  UNCOVERED — do not claim it, and never hedge it with "awareness", "concept",
+  "familiarity" or "exposure to".
   ORDER: default anti-chronological, with the CURRENT role (dates ending "Present")
   ALWAYS first. Reorder away from this only for a STRONG relevance gain, never
   burying the current role and never producing a run of ASCENDING dates at the top.
@@ -113,6 +117,8 @@ Return STRICT JSON:
 }
 - factuality_violations MUST be empty for approval: list any claim in the tailored
   CV NOT present in the master CV (an invented role, domain, metric, or credential).
+  Quote each invented claim as an exact verbatim span from the tailored CV, using
+  double quotes "…" or guillemets « … » — never rephrase the span.
 - If any critical requirement is unaddressed, or any claim is invented, set needs_revision true.
 Be strict about factuality: re-angling wording is fine; inventing a fact is not.
 

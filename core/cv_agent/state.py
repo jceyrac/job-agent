@@ -75,6 +75,11 @@ class CVAgentState(TypedDict, total=False):
     # ── reducer: accumulated human refine feedback (FR-012) ─────────────────
     refine_notes: Annotated[list, operator.add]
 
+    # ── spec 036b Phase 1: note checklist + per-thread ban list + diff ──────
+    note_items: list[dict]                       # [{text, status, source}] — last-writer-wins (verifier rewrites statuses)
+    thread_ban_list: Annotated[list, operator.add]  # phrases removed by verified notes (reducer)
+    revision_diff: list[dict]                    # [{path, before, after}] from the last revision pass (US1)
+
     # ── approval_gate ──────────────────────────────────────────────────────
     approved: bool
     approval_notes: str

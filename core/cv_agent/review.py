@@ -12,6 +12,40 @@ import json
 import os
 
 
+def diff_cv(old: dict, new: dict) -> list[dict]:
+    """Recursive path diff of two CV-shaped dicts → ``[{path, before, after}]``.
+
+    Dict keys become ``.key``; list indices become ``[i]``, so a changed bullet is
+    reported as e.g. ``roles[3].bullets[0]`` (spec 036b, US1).
+    """
+    diffs: list[dict] = []
+
+    def walk(a, b, path: str) -> None:
+        if isinstance(a, dict) and isinstance(b, dict):
+            for k in sorted(set(a) | set(b)):
+                p = f"{path}.{k}" if path else str(k)
+                if k not in a:
+                    diffs.append({"path": p, "before": None, "after": b[k]})
+                elif k not in b:
+                    diffs.append({"path": p, "before": a[k], "after": None})
+                else:
+                    walk(a[k], b[k], p)
+        elif isinstance(a, list) and isinstance(b, list):
+            for i in range(max(len(a), len(b))):
+                p = f"{path}[{i}]"
+                if i >= len(a):
+                    diffs.append({"path": p, "before": None, "after": b[i]})
+                elif i >= len(b):
+                    diffs.append({"path": p, "before": a[i], "after": None})
+                else:
+                    walk(a[i], b[i], p)
+        elif a != b:
+            diffs.append({"path": path, "before": a, "after": b})
+
+    walk(old, new, "")
+    return diffs
+
+
 def write_review(state: dict) -> str:
     """Build + write ``review.json`` to ``output_paths.local_dir``; return its path.
 
@@ -67,6 +101,11 @@ def write_review(state: dict) -> str:
         "lint_ok": bool(state.get("lint_ok")),
         "revision_count": state.get("revision_count", 0),
         "refine_notes": state.get("refine_notes") or [],
+        "revision_diff": state.get("revision_diff") or [],
+        "notes_checklist": state.get("note_items") or [],
+        "uncovered_gaps": fit_analysis.get("gaps", []),
+        "failed_lint": [r["id"] for r in (state.get("lint") or []) if r.get("status") == "fail"],
+        "critique_unresolved": bool(state.get("needs_revision")),
         "output_paths": output_paths,
         "thread_id": state.get("thread_id"),
     }

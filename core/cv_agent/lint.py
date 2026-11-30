@@ -22,6 +22,7 @@ from core.cv_agent.lint_config import (
     FR_LOCATIONS,
     IN_PROGRESS_COURSES,
     RETRYABLE_LINT_IDS,
+    STEM_STOP_WORDS,
 )
 
 EM_DASH = "—"  # U+2014 — banned in checked fields (en-dash – is allowed)
@@ -182,12 +183,14 @@ def _check_in_progress_courses(data: dict) -> dict:
     return _result("in_progress_courses", not offenders, "; ".join(offenders))
 
 
-def _check_banned_phrases(data: dict) -> dict:
-    """None of the configured banned phrases may appear in any text field."""
+def _check_banned_phrases(data: dict, thread_ban_list: list | None = None) -> dict:
+    """None of the configured banned phrases (or the per-thread ban list) may
+    appear in any text field. Spec 036b: extended to the union and retryable."""
+    phrases = list(BANNED_PHRASES) + [p for p in (thread_ban_list or []) if p and p.strip()]
     offenders = []
     for _field, text in _iter_text(data):
         lowered = text.lower()
-        for phrase in BANNED_PHRASES:
+        for phrase in phrases:
             if phrase.lower() in lowered:
                 offenders.append(phrase)
     return _result("banned_phrases", not offenders, "; ".join(offenders))
@@ -200,18 +203,114 @@ def _check_interests_present(data: dict) -> dict:
     return _result("interests_present", ok, "" if ok else "interests section missing")
 
 
+# ── spec 036b Phase 1 checks ───────────────────────────────────────────────
+
+def _iter_claim_text(data: dict):
+    """Yield profile, competencies (label + text) and role bullets — the fields
+    where a *claim* is made (spaced_dash / unsupported_terms)."""
+    if data.get("profile"):
+        yield str(data["profile"])
+    for label, text in data.get("competencies") or []:
+        if label:
+            yield str(label)
+        if text:
+            yield str(text)
+    for role in data.get("roles") or []:
+        for bullet in role.get("bullets") or []:
+            if bullet:
+                yield str(bullet)
+
+
+def _iter_prose_text(data: dict):
+    """Yield title + profile + competencies — the prose scanned for unsupported
+    claims (US4c: profile and title; US4: competency items)."""
+    if data.get("title"):
+        yield str(data["title"])
+    for text in _iter_claim_text(data):
+        yield text
+
+
+_SPACED_DASH_RE = re.compile(r"\s[-–]\s")  # " - " or " – " (hyphen/en-dash with spaces)
+
+
+def _check_spaced_dash(data: dict) -> dict:
+    """No ` – ` / ` - ` between words in profile, competencies, bullets; allowed
+    in dates, role title, sub and education (spec 036b, US4)."""
+    offenders = [t.strip()[:60] for t in _iter_claim_text(data) if _SPACED_DASH_RE.search(t)]
+    return _result("spaced_dash", not offenders, "; ".join(offenders))
+
+
+# Light in-house stemmer (spec 036b, US4c/Q12) — conservative suffix stripping,
+# enough for "entity-matching" ~ "Entity Resolution" via the shared head "entity".
+_WORD_RE = re.compile(r"[a-z0-9]+")
+_STEM_SUFFIXES = ("ing", "ment", "ies", "ed", "es", "s", "ly")
+
+
+def _stem(word: str) -> str:
+    w = word.lower()
+    for suf in _STEM_SUFFIXES:
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            return w[: -len(suf)]
+    return w
+
+
+def _tokenize(text: str) -> list[str]:
+    return _WORD_RE.findall(str(text).lower())
+
+
+def _check_unsupported_terms(data: dict, master_facts_text: str,
+                             keywords: list, gaps: list) -> dict:
+    """A content word from ATS keywords / gaps whose stem appears in the CV prose
+    (title/profile/competencies) and in no master fact field → flag (US4/US4c)."""
+    target_stems: dict[str, str] = {}
+    for term in list(keywords or []) + list(gaps or []):
+        for w in _tokenize(term):
+            s = _stem(w)
+            if w in STEM_STOP_WORDS or s in STEM_STOP_WORDS:
+                continue
+            if s:
+                target_stems.setdefault(s, w)
+
+    if not target_stems:
+        return _result("unsupported_terms", True)
+
+    cv_stems = {_stem(w) for w in _tokenize(" ".join(_iter_prose_text(data)))}
+    master_stems = {_stem(w) for w in _tokenize(master_facts_text)}
+
+    offenders = sorted(
+        w for s, w in target_stems.items() if s in cv_stems and s not in master_stems
+    )
+    return _result("unsupported_terms", not offenders, ", ".join(offenders))
+
+
+def _check_notes_applied(note_items: list | None) -> dict:
+    """Fail when any checklist item is still ``open`` (spec 036b, US2-4)."""
+    open_items = [
+        it.get("text", "") for it in (note_items or []) if it.get("status") == "open"
+    ]
+    return _result("notes_applied", not open_items, "; ".join(open_items))
+
+
 # ── public entry ────────────────────────────────────────────────────────────
 
-def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict | None = None):
-    """Run all nine checks; return ``(results, all_pass)``.
+def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict | None = None,
+             *, keywords: list | None = None, gaps: list | None = None,
+             note_items: list | None = None, thread_ban_list: list | None = None):
+    """Run all checks; return ``(results, all_pass)``.
 
     ``rendered_data`` is the ``cv_data_<slug>.json`` content; ``pdf_path`` the
     rendered PDF; ``master`` the master CV data (factual source of truth);
     ``allowlist`` the runtime personal allowlist (``{"numbers", "extra_roles", …}``).
+    The keyword/gap/note inputs drive the spec-036b checks (``unsupported_terms``,
+    ``notes_applied``, the thread part of ``banned_phrases``).
     """
     allowlist = allowlist or {}
     master_text = json.dumps(master, ensure_ascii=False)
     master_roles = (master.get("roles") or []) + (master.get("optional_roles") or [])
+    # Fact-only master (exclude _note/photo/relocation) — the unsupported_terms
+    # allowlist is the factual fields, not the instruction _note (Q4).
+    fact_master = {k: v for k, v in master.items() if k not in ("_note", "photo", "relocation")}
+    master_facts_text = json.dumps(fact_master, ensure_ascii=False)
     results = [
         _check_pages(pdf_path),
         _check_em_dash(rendered_data),
@@ -220,8 +319,11 @@ def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict |
         _check_current_role_first(rendered_data),
         _check_contact_consistency(rendered_data),
         _check_in_progress_courses(rendered_data),
-        _check_banned_phrases(rendered_data),
+        _check_banned_phrases(rendered_data, thread_ban_list),
         _check_interests_present(rendered_data),
+        _check_spaced_dash(rendered_data),
+        _check_unsupported_terms(rendered_data, master_facts_text, keywords, gaps),
+        _check_notes_applied(note_items),
     ]
     return results, all(r["status"] == "pass" for r in results)
 

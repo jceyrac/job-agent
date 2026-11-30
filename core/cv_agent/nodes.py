@@ -49,7 +49,15 @@ from core.cv_agent.prompts import (
 from core.cv_agent.nextcloud_publish import publish_application
 from core.cv_agent.renderer import default_output_root, load_master, render_documents
 from core.cv_agent.lint import retryable_failures, run_lint
-from core.cv_agent.review import write_review
+from core.cv_agent.notes import (
+    cv_blob,
+    extract_quoted_spans,
+    note_status,
+    removed_phrase,
+    span_in_cv,
+    split_notes,
+)
+from core.cv_agent.review import diff_cv, write_review
 
 REVISION_LIMIT = 3  # hard integer bound on the revise loop (FR-010 / FR-012)
 
@@ -458,14 +466,17 @@ def mark_skipped(state: dict) -> dict:
 def tailor_cv(state: dict) -> dict:
     """Re-angle the master CV into ``cv_content`` (FR-008). Increments revision.
 
-    The master anchor is injected at call time (T004); the LLM emits only content
-    fields (never filename/contact — those stay deterministic in ``renderer``).
-    Returns ``{"revision_count": 1}`` so the reducer accumulates each pass.
+    Revision mode (spec 036b, US1) = any pass that already has a prior
+    ``cv_content`` — a human reject, a lint retry, **or** a critique retry. In
+    revision mode the prompt carries the previous draft + the open note items +
+    the failed lint checks, and instructs the model to change only those — never a
+    fresh re-angle of the master. The master stays as the fact anchor.
     """
     _progress("Tailoring the CV (LLM)…")
     job = state.get("job") or {}
     context = _job_context_str(job, state.get("description_text", ""))
     master = load_master()
+    prior = state.get("cv_content")
 
     user = (
         f"{JOB_CONTEXT.format(context=context)}\n\n"
@@ -474,10 +485,26 @@ def tailor_cv(state: dict) -> dict:
     )
     if state.get("user_directives"):
         user += f"User directives: {state['user_directives']}\n"
-    refine_notes = state.get("refine_notes") or []
-    if refine_notes:
-        notes = "\n".join(f"- {n}" for n in refine_notes)
-        user += f"Revision notes (all prior feedback, newest last):\n{notes}\n"
+
+    note_items = state.get("note_items") or []
+    open_notes = [n["text"] for n in note_items if n.get("status") == "open"]
+    failed_lint = [r for r in (state.get("lint") or []) if r.get("status") == "fail"]
+
+    if prior:
+        targets = [f"note: {n}" for n in open_notes]
+        targets += [f"lint: {r['id']} — {r['detail']}" for r in failed_lint]
+        user += (
+            "REVISION MODE: work from the previous CV below, changing ONLY what the "
+            "open notes or failed lint checks target. Do not re-angle from scratch.\n"
+            f"Previous CV: {json.dumps(prior, ensure_ascii=False)}\n"
+        )
+        if targets:
+            user += "Targets to fix:\n" + "\n".join(f"- {t}" for t in targets) + "\n"
+    else:
+        refine_notes = state.get("refine_notes") or []
+        if refine_notes:
+            notes = "\n".join(f"- {n}" for n in refine_notes)
+            user += f"Revision notes (all prior feedback, newest last):\n{notes}\n"
     user += "\n" + MASTER_ANCHOR.format(master_json=json.dumps(master, ensure_ascii=False))
 
     raw = llm.call(
@@ -494,7 +521,10 @@ def tailor_cv(state: dict) -> dict:
                     "languages", "interests")}
 
     slug = _slugify(job.get("title") or "job")
-    return {"cv_content": content, "slug": slug, "revision_count": 1}
+    out = {"cv_content": content, "slug": slug, "revision_count": 1}
+    if prior:
+        out["revision_diff"] = diff_cv(prior, content)
+    return out
 
 
 # ── node 8: draft_cover_letter (llm, conditional) ──────────────────────────
@@ -582,7 +612,26 @@ def self_critique(state: dict) -> dict:
         "factuality_violations": data.get("factuality_violations", []),
     }
     needs_revision = critique["needs_revision"] or bool(critique["factuality_violations"])
-    return {"critique": critique, "needs_revision": needs_revision}
+
+    # spec 036b US4b: turn quoted factuality_violations spans into checklist items
+    # (source "critique"), gated on a verbatim-after-normalisation CV match (Q11).
+    cv_text = cv_blob(state.get("cv_content") or {})
+    existing = {n.get("text") for n in (state.get("note_items") or [])}
+    new_items = []
+    for entry in critique["factuality_violations"] or []:
+        for span in extract_quoted_spans(str(entry)):
+            if span_in_cv(span, cv_text):
+                item = {"text": f'remove "{span}"', "status": "open", "source": "critique"}
+            else:
+                item = {"text": span, "status": "unverified", "source": "critique"}
+            if item["text"] not in existing:
+                new_items.append(item)
+                existing.add(item["text"])
+
+    out = {"critique": critique, "needs_revision": needs_revision}
+    if new_items:
+        out["note_items"] = (state.get("note_items") or []) + new_items
+    return out
 
 
 # ── node 11: render (deterministic) ────────────────────────────────────────
@@ -631,11 +680,11 @@ def lint(state: dict) -> dict:
     """Deterministic zero-LLM lint of the rendered CV (spec 036, US3/FR-008).
 
     Reads the rendered ``cv_data_<slug>.json`` + PDF from ``output_paths`` and the
-    master (the factual source of truth), runs the nine pure-Python checks, and
-    writes ``lint`` / ``lint_ok``. On a retryable failure it also appends a
-    human-readable note to ``refine_notes`` (the existing list reducer) so the
-    revise loop can act on it (US5). No LLM, no network, no subprocess except the
-    ``pypdf`` page count (Constitution §IV: structure is deterministic).
+    master (the factual source of truth), verifies the note checklist against the
+    rendered text (spec 036b US2), runs the pure-Python checks, and writes
+    ``lint`` / ``lint_ok``. On a retryable failure it also appends a human-readable
+    note to ``refine_notes``. No LLM, no network, no subprocess except ``pypdf``
+    (Constitution §IV: structure is deterministic).
     """
     output_paths = state.get("output_paths") or {}
     json_path = output_paths.get("json")
@@ -648,10 +697,30 @@ def lint(state: dict) -> dict:
     except Exception:
         return {"lint": [], "lint_ok": False}
 
+    # spec 036b US2: verify note_items against the rendered CV, update the ban list.
+    rendered_text = cv_blob(rendered_data)
+    updated_notes = []
+    applied = []
+    for item in (state.get("note_items") or []):
+        status = note_status(item.get("text", ""), rendered_text)
+        updated_notes.append({**item, "status": status})
+        if status == "applied":
+            phrase = removed_phrase(item.get("text", ""))
+            if phrase:
+                applied.append(phrase)
+    existing_bans = set(state.get("thread_ban_list") or [])
+    new_bans = [p for p in applied if p not in existing_bans]
+
     results, all_pass = run_lint(
-        rendered_data, pdf_path, load_master(), _load_lint_allowlist()
+        rendered_data, pdf_path, load_master(), _load_lint_allowlist(),
+        keywords=(state.get("requirements") or {}).get("ats_keywords"),
+        gaps=(state.get("fit_analysis") or {}).get("gaps"),
+        note_items=updated_notes,
+        thread_ban_list=list(existing_bans) + new_bans,
     )
-    out = {"lint": results, "lint_ok": all_pass}
+    out = {"lint": results, "lint_ok": all_pass, "note_items": updated_notes}
+    if new_bans:
+        out["thread_ban_list"] = new_bans
     retryable = retryable_failures(results)
     if retryable:
         out["refine_notes"] = [f"lint: {r['id']} — {r['detail']}" for r in retryable]
@@ -695,6 +764,9 @@ def approval_gate(state: dict) -> dict:
         "output_paths": state.get("output_paths"),
         "nextcloud_web_url": state.get("nextcloud_web_url"),
         "reject_count": len(state.get("refine_notes") or []),
+        "lint_ok": bool(state.get("lint_ok")),
+        "failed_lint": [r["id"] for r in (state.get("lint") or []) if r.get("status") == "fail"],
+        "critique_unresolved": bool(state.get("needs_revision")),
     }
     write_review(state)  # fresh bundle on disk before every pause (FR-006)
     decision = interrupt(payload)
@@ -705,6 +777,10 @@ def approval_gate(state: dict) -> dict:
     out = {"approved": approved, "approval_notes": notes}
     if not approved and notes:
         out["refine_notes"] = [notes]  # reducer accumulates across reject passes
+        out["note_items"] = (state.get("note_items") or []) + [
+            {"text": item, "status": "open", "source": "reject"}
+            for item in split_notes(notes)
+        ]
     return out
 
 

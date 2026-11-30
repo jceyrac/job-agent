@@ -103,8 +103,8 @@ def test_proceed_keeps_filled_title_company():
 
 def test_adjust_forces_blank_title_company():
     payload = {"job_title": "", "job_company": ""}
-    # [2] adjust → directives → profile keep → Company → Job title → CV header keep
-    inputs = ["2", "emphasise payments", "", "Jobgether", "Product Owner Lead", ""]
+    # [2] adjust → directives (multi-line, empty line ends) → profile keep → Company → Job title → CV header keep
+    inputs = ["2", "emphasise payments", "", "", "Jobgether", "Product Owner Lead", ""]
 
     with patch("builtins.input", side_effect=inputs):
         out = prompt_analysis_gate(payload)
@@ -179,6 +179,8 @@ def test_approval_gate_writes_review_json(tmp_path):
         "job", "requirements", "fit_analysis", "cv", "critique", "lint", "lint_ok",
         "revision_count", "refine_notes", "output_paths", "thread_id",
         "contact_profile", "contact_profile_source", "contact_profile_flag",
+        "revision_diff", "notes_checklist", "uncovered_gaps", "failed_lint",
+        "critique_unresolved",
     }
     assert "photo" not in bundle["cv"]
     assert "interests" not in bundle["cv"]
