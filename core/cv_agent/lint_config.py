@@ -16,11 +16,13 @@ BANNED_PHRASES = [
 # Checks whose failure routes back to ``tailor_cv`` under REVISION_LIMIT (US5).
 # The other checks are informational only: they surface in review.json but are
 # fixed in config/prompts, not by per-run LLM revision. Spec 036b Phase 1 adds
-# spaced_dash / unsupported_terms / notes_applied / banned_phrases (the latter
-# now retryable — PO decision, evals round 2).
+# spaced_dash / notes_applied / banned_phrases (the latter now retryable — PO
+# decision, evals round 2). ``unsupported_terms`` is *informational for now*:
+# removed from the retryable set until the stop-list is calibrated on the
+# historical runs (evals round 3).
 RETRYABLE_LINT_IDS = frozenset(
     {"facts_numbers", "roles_match_master", "em_dash", "pages",
-     "spaced_dash", "unsupported_terms", "notes_applied", "banned_phrases"}
+     "spaced_dash", "notes_applied", "banned_phrases"}
 )
 
 # Stem-match stop-words (spec 036b, US4c/Q12): generic heads that must NOT trigger

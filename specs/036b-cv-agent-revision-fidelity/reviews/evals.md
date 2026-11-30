@@ -70,3 +70,39 @@ Nits (fix during implementation, non-blocking):
 - Result-line flag only covers `critique_unresolved`; consider also `warn=failed_lint` so `--auto` surfaces a failing lint without opening review.json.
 
 Pending outside the gate: Q2 (DAO governance fact) is needed for the SC-001 replay (T021).
+
+---
+## Post-implementation — 2026-11-30 (0246f98) · verdict: REVISE (before T021 replays)
+ruff clean, 821 tests green, scope surgical (core/cv_agent + tests). Test-first evidence is weak:
+the only pre-fix failure recorded is a collection error (`ModuleNotFoundError: core.cv_agent.notes`),
+not one failing assertion per story. Accepted for Phase 1, but tighten next phase.
+
+Empirical check (no LLM): ran `_check_unsupported_terms` and `_check_spaced_dash` on the 14
+historical runs in `data/cv_outputs/` against the real master.
+
+### Blocking
+1. **`unsupported_terms` has very low precision.** It fails 13/14 historical CVs, mostly on
+   generic words: strategy, saas, metrics, research, requirements, go, use, case, based, value,
+   view, off, growth, execution, quality. The approved Hivemind CV fails it (chain, go, metrics,
+   requirements, research, saas, strategy), so **SC-002 fails**. As a retryable check, it would burn
+   the revision budget on every run and end with `warn=failed_lint`, paying LLM tokens for nothing.
+   Causes: (a) scans role bullets (`_iter_prose_text` → `_iter_claim_text` includes bullets),
+   while the spec says profile/title/competencies; bullets are master-anchored; (b) single-word
+   targets from every ATS keyword/gap with a stop-list of ~15 PM words; (c) the stemmer is asymmetric:
+   tokenized→"tokeniz" vs tokenization→"tokenization", staking→"stak" vs stake→"stake",
+   services→"servic" vs service→"service" (false negatives *and* false positives).
+   Fix: restrict to profile/title/competencies; normalise -ization/-isation/-ize/-ise/-ing/-ed/-e
+   to a shared root; calibrate the stop-list on these 14 runs (Jean labels each flag true/false)
+   until the approved CVs pass; **until calibrated, make `unsupported_terms` informational**
+   (remove from `RETRYABLE_LINT_IDS`). Add the 14-run corpus check as a test fixture (data
+   kept outside the repo, as for the master).
+
+### Should-fix
+2. **`spaced_dash` fails 12/14**, largely inherited from the master itself (3 claim fields have
+   ` – `, e.g. "end to end – the market's first B2B API –"). Retryable is fine (prose can be fixed),
+   but fix the master too, together with T008/Q1 (by hand), or every run spends a retry on it.
+3. `master_facts_text` = `json.dumps` of a **denylist** (`_note`, `photo`, `relocation`) → JSON
+   key names ("profile", "title", "roles"…) and any future metadata key count as facts. Use an
+   allowlist of fact fields (Q4: profile, competencies, roles, optional_*, education), values only.
+
+Re-run this check after the fix; then T021 replays.

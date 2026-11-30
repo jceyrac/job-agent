@@ -207,7 +207,7 @@ def _check_interests_present(data: dict) -> dict:
 
 def _iter_claim_text(data: dict):
     """Yield profile, competencies (label + text) and role bullets — the fields
-    where a *claim* is made (spaced_dash / unsupported_terms)."""
+    where a *claim* is made (spaced_dash)."""
     if data.get("profile"):
         yield str(data["profile"])
     for label, text in data.get("competencies") or []:
@@ -222,12 +222,17 @@ def _iter_claim_text(data: dict):
 
 
 def _iter_prose_text(data: dict):
-    """Yield title + profile + competencies — the prose scanned for unsupported
-    claims (US4c: profile and title; US4: competency items)."""
+    """Yield title + profile + competencies only — the prose scanned for
+    unsupported claims (US4c: profile/title/competencies, NOT role bullets)."""
     if data.get("title"):
         yield str(data["title"])
-    for text in _iter_claim_text(data):
-        yield text
+    if data.get("profile"):
+        yield str(data["profile"])
+    for label, text in data.get("competencies") or []:
+        if label:
+            yield str(label)
+        if text:
+            yield str(text)
 
 
 _SPACED_DASH_RE = re.compile(r"\s[-–]\s")  # " - " or " – " (hyphen/en-dash with spaces)
@@ -240,22 +245,37 @@ def _check_spaced_dash(data: dict) -> dict:
     return _result("spaced_dash", not offenders, "; ".join(offenders))
 
 
-# Light in-house stemmer (spec 036b, US4c/Q12) — conservative suffix stripping,
-# enough for "entity-matching" ~ "Entity Resolution" via the shared head "entity".
+# Light in-house stemmer (spec 036b, US4c/Q12). Repeatedly strips a known suffix so
+# related word forms share one root — tokenized/tokenization → "token",
+# stake/staking → "stak", service/services → "servic" (evals round 3). The root is
+# not linguistically exact; it only needs to be *consistent* across target/CV/master.
 _WORD_RE = re.compile(r"[a-z0-9]+")
-_STEM_SUFFIXES = ("ing", "ment", "ies", "ed", "es", "s", "ly")
+_STEM_SUFFIXES = (
+    "ization", "isation", "ized", "ised", "ize", "ise", "ing", "ed", "es", "s", "e",
+)
 
 
 def _stem(word: str) -> str:
     w = word.lower()
-    for suf in _STEM_SUFFIXES:
-        if w.endswith(suf) and len(w) - len(suf) >= 3:
-            return w[: -len(suf)]
+    while len(w) >= 3:
+        stripped = False
+        for suf in _STEM_SUFFIXES:
+            if w.endswith(suf) and len(w) - len(suf) >= 3:
+                w = w[: -len(suf)]
+                stripped = True
+                break
+        if not stripped:
+            break
     return w
 
 
 def _tokenize(text: str) -> list[str]:
     return _WORD_RE.findall(str(text).lower())
+
+
+# Stemmed stop-words, so a plural/suffixed form of a stop word is also skipped
+# ("experiences" ~ "experience").
+_STOP_STEMS = frozenset(_stem(w) for w in STEM_STOP_WORDS)
 
 
 def _check_unsupported_terms(data: dict, master_facts_text: str,
@@ -266,7 +286,7 @@ def _check_unsupported_terms(data: dict, master_facts_text: str,
     for term in list(keywords or []) + list(gaps or []):
         for w in _tokenize(term):
             s = _stem(w)
-            if w in STEM_STOP_WORDS or s in STEM_STOP_WORDS:
+            if w in STEM_STOP_WORDS or s in _STOP_STEMS:
                 continue
             if s:
                 target_stems.setdefault(s, w)
@@ -291,6 +311,38 @@ def _check_notes_applied(note_items: list | None) -> dict:
     return _result("notes_applied", not open_items, "; ".join(open_items))
 
 
+# Master fact fields (Q4/evals round 3): the allowlist of fields that hold facts
+# the CV may legitimately draw from. `_note`/`photo`/`relocation` and any metadata
+# key are excluded by not being listed here.
+_MASTER_FACT_FIELDS = (
+    "profile", "competencies", "roles",
+    "optional_bullets", "optional_roles", "education",
+)
+
+
+def _flatten_values(obj, out: list) -> None:
+    """Recursively collect the leaf string values of a master field (no keys)."""
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _flatten_values(v, out)
+    elif isinstance(obj, list):
+        for item in obj:
+            _flatten_values(item, out)
+    elif obj is not None:
+        out.append(str(obj))
+
+
+def _master_facts_text(master: dict) -> str:
+    """The unsupported_terms allowlist: values only, from the fact fields."""
+    parts: list[str] = []
+    for k in _MASTER_FACT_FIELDS:
+        if k in master:
+            _flatten_values(master[k], parts)
+    return " ".join(parts)
+
+
 # ── public entry ────────────────────────────────────────────────────────────
 
 def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict | None = None,
@@ -307,10 +359,9 @@ def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict |
     allowlist = allowlist or {}
     master_text = json.dumps(master, ensure_ascii=False)
     master_roles = (master.get("roles") or []) + (master.get("optional_roles") or [])
-    # Fact-only master (exclude _note/photo/relocation) — the unsupported_terms
-    # allowlist is the factual fields, not the instruction _note (Q4).
-    fact_master = {k: v for k, v in master.items() if k not in ("_note", "photo", "relocation")}
-    master_facts_text = json.dumps(fact_master, ensure_ascii=False)
+    # Fact-only master values (allowlist of fact fields, values only) — the
+    # unsupported_terms allowlist (Q4, evals round 3: no JSON keys, no _note).
+    master_facts_text = _master_facts_text(master)
     results = [
         _check_pages(pdf_path),
         _check_em_dash(rendered_data),
