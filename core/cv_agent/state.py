@@ -80,6 +80,9 @@ class CVAgentState(TypedDict, total=False):
     thread_ban_list: Annotated[list, operator.add]  # phrases removed by verified notes (reducer)
     revision_diff: list[dict]                    # [{path, before, after}] from the last revision pass (US1)
 
+    # ── spec 036b Phase 1b: deterministic selection metadata (US9) ─────────
+    selection: dict                              # {roles: [{title, included, excluded, scores}], competencies: [{label, score}]}
+
     # ── approval_gate ──────────────────────────────────────────────────────
     approved: bool
     approval_notes: str

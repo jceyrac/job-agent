@@ -19,6 +19,7 @@ from core.cv_agent.lint import (
     _check_notes_applied,
     _check_spaced_dash,
     _check_unsupported_terms,
+    _check_verbatim_from_master,
     _stem,
 )
 from core.cv_agent.review import diff_cv
@@ -144,6 +145,24 @@ def test_stemmer_shared_roots():
     assert _stem("tokenize") == _stem("tokenise")
     assert _stem("stake") == _stem("staking")
     assert _stem("service") == _stem("services")
+
+
+# ── US9: verbatim_from_master ───────────────────────────────────────────────
+
+def test_verbatim_from_master_fails_on_invented():
+    master = {"roles": [{"title": "PM", "dates": "2020", "sub": "Acme", "bullets": ["real bullet"]}],
+              "competencies": [["Product", "roadmap"]], "education": [["MSc", "CS"]]}
+    data = _cv(competencies=[["Product", "roadmap"]], education=[["MSc", "CS"]],
+               roles=[{"title": "PM", "dates": "2020", "sub": "Acme", "bullets": ["INVENTED bullet"]}])
+    assert _check_verbatim_from_master(data, master)["status"] == "fail"
+
+
+def test_verbatim_from_master_passes_on_verbatim():
+    master = {"roles": [{"title": "PM", "dates": "2020", "sub": "Acme", "bullets": ["real bullet"]}],
+              "competencies": [["Product", "roadmap"]], "education": [["MSc", "CS"]]}
+    data = _cv(competencies=[["Product", "roadmap"]], education=[["MSc", "CS"]],
+               roles=[{"title": "PM", "dates": "2020", "sub": "Acme", "bullets": ["real bullet"]}])
+    assert _check_verbatim_from_master(data, master)["status"] == "pass"
 
 
 # ── US1: revision_diff ─────────────────────────────────────────────────────

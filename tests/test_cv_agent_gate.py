@@ -180,7 +180,7 @@ def test_approval_gate_writes_review_json(tmp_path):
         "revision_count", "refine_notes", "output_paths", "thread_id",
         "contact_profile", "contact_profile_source", "contact_profile_flag",
         "revision_diff", "notes_checklist", "uncovered_gaps", "failed_lint",
-        "critique_unresolved",
+        "critique_unresolved", "selection",
     }
     assert "photo" not in bundle["cv"]
     assert "interests" not in bundle["cv"]

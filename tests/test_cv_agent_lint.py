@@ -82,7 +82,7 @@ def test_all_checks_pass_on_clean_fixture(one_page_pdf):
         "pages", "em_dash", "facts_numbers", "roles_match_master",
         "current_role_first", "contact_consistency", "in_progress_courses",
         "banned_phrases", "interests_present",
-        "spaced_dash", "unsupported_terms", "notes_applied",
+        "spaced_dash", "unsupported_terms", "notes_applied", "verbatim_from_master",
     }
     assert all(r["status"] == "pass" for r in results)
 

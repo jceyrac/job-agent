@@ -106,6 +106,7 @@ def write_review(state: dict) -> str:
         "uncovered_gaps": fit_analysis.get("gaps", []),
         "failed_lint": [r["id"] for r in (state.get("lint") or []) if r.get("status") == "fail"],
         "critique_unresolved": bool(state.get("needs_revision")),
+        "selection": state.get("selection") or {},
         "output_paths": output_paths,
         "thread_id": state.get("thread_id"),
     }

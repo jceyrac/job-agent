@@ -58,6 +58,7 @@ from core.cv_agent.notes import (
     split_notes,
 )
 from core.cv_agent.review import diff_cv, write_review
+from core.cv_agent.select import select_cv
 
 REVISION_LIMIT = 3  # hard integer bound on the revise loop (FR-010 / FR-012)
 
@@ -464,66 +465,57 @@ def mark_skipped(state: dict) -> dict:
 # ── node 7: tailor_cv (llm) ────────────────────────────────────────────────
 
 def tailor_cv(state: dict) -> dict:
-    """Re-angle the master CV into ``cv_content`` (FR-008). Increments revision.
+    """Select factual sections deterministically + LLM-write title/profile (US9).
 
-    Revision mode (spec 036b, US1) = any pass that already has a prior
-    ``cv_content`` — a human reject, a lint retry, **or** a critique retry. In
-    revision mode the prompt carries the previous draft + the open note items +
-    the failed lint checks, and instructs the model to change only those — never a
-    fresh re-angle of the master. The master stays as the fact anchor.
+    The factual sections (roles/bullets/competencies/education/languages/interests)
+    are selected verbatim from the master by ``select_cv`` — the LLM never writes
+    them. The LLM writes only ``title`` + ``profile``, from the selected content.
+    Revision mode (US1) = any pass with a prior ``cv_content``: only title/profile
+    regenerate, and note overrides act on the selection (US9-6).
     """
-    _progress("Tailoring the CV (LLM)…")
+    _progress("Selecting CV content + writing title/profile (LLM)…")
     job = state.get("job") or {}
     context = _job_context_str(job, state.get("description_text", ""))
     master = load_master()
+    requirements = state.get("requirements") or {}
+    fit_analysis = state.get("fit_analysis") or {}
+    note_items = state.get("note_items") or []
     prior = state.get("cv_content")
+
+    selected, selection = select_cv(master, requirements, note_items)
 
     user = (
         f"{JOB_CONTEXT.format(context=context)}\n\n"
-        f"Requirements: {json.dumps(state.get('requirements') or {}, ensure_ascii=False)}\n"
-        f"Fit plan: {json.dumps(state.get('fit_analysis') or {}, ensure_ascii=False)}\n"
+        f"Requirements: {json.dumps(requirements, ensure_ascii=False)}\n"
+        f"Fit plan: {json.dumps(fit_analysis, ensure_ascii=False)}\n"
+        f"Selected CV content (verbatim — do not change):\n{json.dumps(selected, ensure_ascii=False)}\n"
     )
     if state.get("user_directives"):
         user += f"User directives: {state['user_directives']}\n"
-
-    note_items = state.get("note_items") or []
     open_notes = [n["text"] for n in note_items if n.get("status") == "open"]
-    failed_lint = [r for r in (state.get("lint") or []) if r.get("status") == "fail"]
-
+    if open_notes:
+        user += "Open notes:\n" + "\n".join(f"- {n}" for n in open_notes) + "\n"
     if prior:
-        targets = [f"note: {n}" for n in open_notes]
-        targets += [f"lint: {r['id']} — {r['detail']}" for r in failed_lint]
-        user += (
-            "REVISION MODE: work from the previous CV below, changing ONLY what the "
-            "open notes or failed lint checks target. Do not re-angle from scratch.\n"
-            f"Previous CV: {json.dumps(prior, ensure_ascii=False)}\n"
-        )
-        if targets:
-            user += "Targets to fix:\n" + "\n".join(f"- {t}" for t in targets) + "\n"
-    else:
-        refine_notes = state.get("refine_notes") or []
-        if refine_notes:
-            notes = "\n".join(f"- {n}" for n in refine_notes)
-            user += f"Revision notes (all prior feedback, newest last):\n{notes}\n"
-    user += "\n" + MASTER_ANCHOR.format(master_json=json.dumps(master, ensure_ascii=False))
+        user += "REVISION MODE: change only the title/profile to address the open notes.\n"
 
     raw = llm.call(
         [
             {"role": "system", "content": TAILOR_CV_PROMPT},
             {"role": "user", "content": user},
         ],
-        json_mode=True, max_tokens=3000,
+        json_mode=True, max_tokens=1000,
     )
-    content = _parse_json(raw)
-    if not content:  # defensive: never render an empty CV — fall back to master
-        content = {k: master.get(k) for k in
-                   ("title", "profile", "competencies", "roles", "education",
-                    "languages", "interests")}
+    data = _parse_json(raw) or {}
+    title = data.get("title") or master.get("title")
+    profile = data.get("profile") or master.get("profile")
+
+    cv_content = {"title": title, "profile": profile, **selected}
 
     slug = _slugify(job.get("title") or "job")
-    out = {"cv_content": content, "slug": slug, "revision_count": 1}
+    out = {"cv_content": cv_content, "slug": slug, "revision_count": 1,
+           "selection": selection}
     if prior:
-        out["revision_diff"] = diff_cv(prior, content)
+        out["revision_diff"] = diff_cv(prior, cv_content)
     return out
 
 

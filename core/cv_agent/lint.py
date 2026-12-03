@@ -343,6 +343,57 @@ def _master_facts_text(master: dict) -> str:
     return " ".join(parts)
 
 
+def _master_strings(master: dict) -> set:
+    """Every exact fact string in the master (roles/bullets/competencies/education)."""
+    strings: set = set()
+    for role in (master.get("roles") or []) + (master.get("optional_roles") or []):
+        for key in ("title", "dates", "sub"):
+            if role.get(key):
+                strings.add(str(role[key]))
+        for b in role.get("bullets") or []:
+            if b:
+                strings.add(str(b))
+    for label, text in (master.get("competencies") or []):
+        if label:
+            strings.add(str(label))
+        if text:
+            strings.add(str(text))
+    for pair in (master.get("education") or []) + (master.get("optional_education") or []):
+        for x in pair:
+            if x:
+                strings.add(str(x))
+    for bullets in (master.get("optional_bullets") or {}).values():
+        for b in bullets:
+            if b:
+                strings.add(str(b))
+    return strings
+
+
+def _check_verbatim_from_master(data: dict, master: dict) -> dict:
+    """Invariant (spec 036b, US9-4): every competency group, bullet, role
+    title/date/sub and education line is an exact master string. A failure is a
+    code bug (selection/assembly), never a revision — so it is not retryable."""
+    strings = _master_strings(master)
+    offenders: list[str] = []
+    for label, text in data.get("competencies") or []:
+        if label and str(label) not in strings:
+            offenders.append(str(label))
+        if text and str(text) not in strings:
+            offenders.append(str(text))
+    for role in data.get("roles") or []:
+        for key in ("title", "dates", "sub"):
+            if role.get(key) and str(role[key]) not in strings:
+                offenders.append(f"{role.get('title')}.{key}")
+        for b in role.get("bullets") or []:
+            if b and str(b) not in strings:
+                offenders.append(str(b))
+    for pair in data.get("education") or []:
+        for x in pair:
+            if x and str(x) not in strings:
+                offenders.append(str(x))
+    return _result("verbatim_from_master", not offenders, "; ".join(offenders[:10]))
+
+
 # ── public entry ────────────────────────────────────────────────────────────
 
 def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict | None = None,
@@ -375,6 +426,7 @@ def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict |
         _check_spaced_dash(rendered_data),
         _check_unsupported_terms(rendered_data, master_facts_text, keywords, gaps),
         _check_notes_applied(note_items),
+        _check_verbatim_from_master(rendered_data, master),
     ]
     return results, all(r["status"] == "pass" for r in results)
 

@@ -46,48 +46,31 @@ IMPORTANT: do NOT include a score — the scorer already decided it.
 IMPORTANT: do NOT propose a contact profile or country — that is decided
 deterministically from the job (spec 038)."""
 
-# ── tailor_cv (FR-008) ─────────────────────────────────────────────────────
-TAILOR_CV_PROMPT = """You re-angle a master CV for a specific job, preserving FACTUAL INTEGRITY:
-reword emphasis and reorder, but NEVER invent a domain, metric, tool, achievement,
-or role the master CV does not contain.
+# ── tailor_cv (US9: title + profile only) ──────────────────────────────────
+TAILOR_CV_PROMPT = """You write the CV header title and the profile summary for a Senior Product Manager applying to the job below.
 
-Output STRICT JSON matching the master CV's shape exactly:
+The roles, bullets, competencies, education, languages and interests are ALREADY
+selected verbatim from the master CV and are fixed — do NOT change, add or remove
+any of them. You produce ONLY these two fields, drawn strictly from the selected
+content:
+
 {
   "title": "...",
-  "profile": "...",
-  "competencies": [["Name", "items separated by commas"], ...],
-  "roles": [{"title": "...", "dates": "...", "sub": "...", "bullets": ["...", "..."]}, ...],
-  "education": [["Title", "Detail"], ...],
-  "languages": [["Language", "Level"], ...],
-  "interests": [["Theme", "items"], ...]
+  "profile": "..."
 }
+
 Rules:
 - title: the header subtitle, ADAPTED to the job's domain (e.g. "Senior Product
   Manager | Data & Analytics", "| Fintech & Payments"). It must be defendable from
-  the candidate's real profile (drawn from real strengths), stay coherent with the
-  re-angled body (if a domain is trimmed or de-emphasised in the body, do not show
-  it here), and NEVER copy the posting's own job title verbatim.
-- profile: 3–5 sentence summary angled to the role and its critical requirements.
-- competencies: 4–6 competency groups, re-worded/re-ordered to lead with what the
-  posting rewards. Keep each group's items as a single comma-separated string.
-- roles: title/dates/sub/employer/figures are FACTUAL — never change them. The
-  BULLETS are prose: actively re-angle their vocabulary and emphasis (as with
-  profile + competencies) so each bullet leads with the existing material that
-  answers the posting. Do NOT copy bullets verbatim when a re-angle would surface
-  relevant material — shift emphasis and word choice, keep the facts. Integrity
-  limits: re-angle only what a role REALLY contained (never attribute a
-  domain/tool/result it lacked); never alter figures, dates, locations or employer
-  names; if a JD keyword has material in no role, do NOT inject it into a bullet.
-  GAP DISCIPLINE: a gap (a JD keyword or requirement with no supporting material)
-  is covered ONLY by a fact already in the master CV (including its optional
-  sections), anchored on the role that actually had it; otherwise the gap stays
-  UNCOVERED — do not claim it, and never hedge it with "awareness", "concept",
-  "familiarity" or "exposure to".
-  ORDER: default anti-chronological, with the CURRENT role (dates ending "Present")
-  ALWAYS first. Reorder away from this only for a STRONG relevance gain, never
-  burying the current role and never producing a run of ASCENDING dates at the top.
-- languages: keep factual (levels may only be adjusted within the master's stated levels).
-- interests: always include (from the master)."""
+  the selected content and coherent with it, and NEVER copy the posting's own job
+  title verbatim.
+- profile: 3–5 sentence summary angled to the role and its critical requirements,
+  using ONLY facts and material present in the selected content. Never invent a
+  domain, metric, tool, achievement or role.
+- GAP DISCIPLINE: a JD keyword with no supporting material in the selected content
+  is left uncovered — never hedge it with "awareness", "concept", "familiarity" or
+  "exposure to".
+Do NOT output any field other than title and profile."""
 
 # ── draft_cover_letter (FR-008, conditional) ───────────────────────────────
 DRAFT_COVER_LETTER_PROMPT = """You write a tailored cover letter for a Senior Product Manager applying to the job below.
