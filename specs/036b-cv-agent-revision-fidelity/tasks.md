@@ -1,73 +1,59 @@
-# Tasks: CV agent revision fidelity — Phase 1
+# Tasks: CV agent — Phase 1b (US9 "Select, don't write")
 
-**Input**: `specs/036b-cv-agent-revision-fidelity/` (spec.md, plan.md, data-model.md, quickstart.md)
-**Scope**: **Phase 1 of the spec's Delivery Phases only** — US3, US1, US2, US4b, US4 + US4c, and the
-US6-4/US6-5 warnings (not the budget split). `jd_echo` / US5 / US6 budget split are Phase 2;
-US7 / US8 / FR-008 are Phase 3.
+**Input**: `specs/036b-cv-agent-revision-fidelity/` (spec.md §US9, plan.md)
+**Scope**: **Phase 1b only** — US9. Phase 1 is shipped as-is; US5 / `jd_echo` are superseded by US9;
+US7 / US8 / FR-008 remain Phase 3.
 
 **Format**: `[ID] [P?] [Story] Description`
 
-**Test-first rule**: each story begins with its seeded regression test, written against the
-Jobgether / Hivemind / Overstory strings and confirmed **failing on the current code** before the fix.
+**Test-first rule**: each story starts with its seeded regression test, confirmed **failing on the
+current code** before the fix.
 
 ---
 
 ## Setup
 
-- [X] T001 Read spec.md, plan.md, data-model.md and the current `core/cv_agent/` sources (`lint.py`, `lint_config.py`, `prompts.py`, `nodes.py`, `state.py`, `review.py`, `cli.py`) to confirm integration points before editing.
+- [ ] T001 Read spec.md §US9, plan.md and the current `core/cv_agent/` sources (`nodes.py`, `lint.py`, `lint_config.py`, `review.py`, `renderer.py`, `state.py`) to confirm integration points.
 
-## US2 — notes checklist + deterministic verifier + `thread_ban_list` (foundational)
+## US9-1 / US9-2 — deterministic selection + assembly (`select.py`)
 
-- [X] T002 [P] [US2] Write the regression test for the note splitter + verifier in `tests/test_cv_agent_gate.py`, seeded with the Hivemind/Overstory/Jobgether reject-note strings (defects 3/4/12/13); confirm it **fails** (module `core/cv_agent/notes.py` does not exist yet).
-- [X] T003 [US2] Add `note_items` (list of `{text, status, source}`) and the per-thread `thread_ban_list` to `core/cv_agent/state.py`, accumulated across passes.
-- [X] T004 [US2] Implement the splitter (one item per line; per sentence when a single paragraph) and the deterministic verifier (`remove`/`drop`/`no "X"` → absent; `replace "X" with "Y"` → X absent + Y present; else `unverified`) as pure functions in new `core/cv_agent/notes.py`; the T002 test now passes.
-- [X] T005 [US2] Wire the splitter + verifier into the reject flow (`core/cv_agent/nodes.py` `approval_gate` + `tailor_cv`); append each verified removal to `thread_ban_list`.
+- [ ] T002 [P] [US9] Write the regression test in `tests/test_cv_agent_select.py`: `select_cv(master, requirements, fit_analysis)` returns roles in master order (current role first), every role title/date/sub, bullet, competency group and education line an **exact master string**, bullets capped 5 (current) / 4 / 4 / 2 (older), 4–6 competency groups, and is deterministic. Confirm it **fails** (`select.py` does not exist).
+- [ ] T003 [US9] Implement `core/cv_agent/select.py`: `select_cv(...)` — score each master/optional item by stem overlap (reuse `_stem` / `_tokenize` from `lint.py`) with `requirements.ats_keywords` + `critical_requirements`; ties keep master order (Q14); apply the caps (Q15); assemble `cv_content`.
+- [ ] T004 [US9] Add a scoring unit test: a bullet overlapping a keyword scores above a non-matching one (seed with a Jobgether keyword), and an `optional_bullet`/`optional_role`/`optional_education` is included only when it scores in.
 
-## US3 — gaps are angles, never claims
+## US9-3 — tailor_cv writes title + profile only
 
-- [X] T006 [P] [US3] Write the regression test: `prompts.py` contains no "concept/awareness" instruction and the tailor node emits `uncovered_gaps` into `review.json`; confirm it **fails**.
-- [X] T007 [US3] Remove the "concept/awareness" instruction from `core/cv_agent/prompts.py`; add the new gap rule (cover a gap only with a master fact anchored on the role that had it; never hedge); emit `uncovered_gaps` via `core/cv_agent/review.py`.
-- [ ] T008 [US3] *(Jean, by hand — prose path)* copy `cv_data_master.json` aside, then remove the `_note` "concept/awareness" line from `.cv_pipeline/cv_data_master.json`.
+- [ ] T005 [P] [US9] Write the regression test: `tailor_cv` output's `roles`/`competencies`/`education`/`languages`/`interests` equal `select_cv`'s verbatim; only `title` and `profile` are LLM-written. Confirm it **fails**.
+- [ ] T006 [US9] Rewrite `tailor_cv` in `core/cv_agent/nodes.py`: call `select_cv` for the factual sections; prompt the LLM for `title` + `profile` only (its sole material is the selected items); merge into `cv_content`. Revision mode (US1) now regenerates title/profile only (factual sections come from the selection).
 
-## US1 — revision mode (reject / lint retry / critique retry)
+## US9-4 — `verbatim_from_master` invariant
 
-- [X] T009 [P] [US1] Write the regression test for `revision_diff`: a **reject** pass, a **lint-retry** pass and a **critique-retry** pass each carry the prior `cv_content` and emit a `revision_diff`; confirm it **fails**.
-- [X] T010 [US1] In revision mode (any `tailor_cv` pass with a prior `cv_content`), make `tailor_cv` (`core/cv_agent/nodes.py`) carry previous `cv_content` + open `note_items` + master-as-anchor, instructing "change only what the notes or failed lint target"; compute `revision_diff` into `review.json`.
+- [ ] T007 [P] [US9] Write the regression test: `verbatim_from_master` fails on a bullet/competency/role-line that is not an exact master string and passes on a verbatim CV. Confirm it **fails**.
+- [ ] T008 [US9] Implement `verbatim_from_master` in `core/cv_agent/lint.py` and add it to `run_lint`; **do not** add it to `RETRYABLE_LINT_IDS` (hard fail — a fail is a code bug, never a revision).
 
-## US4b — critique notes are a checklist too
+## US9-6 — notes map to (de)selection
 
-- [X] T011 [P] [US4b] Write the regression test: a `factuality_violations` entry quoting a CV string becomes a `remove` item (`source="critique"`), gated on verbatim-after-normalisation match; confirm it **fails** (extraction not wired yet).
-- [X] T012 [US4b] Update the critique prompt (`core/cv_agent/prompts.py`) to quote exact CV strings with `"…"` / `« … »` inside `factuality_violations`; extract those spans only (never `notes`/`coverage`), gate on verbatim match (case, whitespace, `&`↔`and`, quote style), and emit `note_items` with `source="critique"` (non-matches → `unverified`).
+- [ ] T009 [P] [US9] Write the regression test: `remove "X"` where X is inside a selected bullet deselects that bullet; `add "X"` selects a master/optional item containing X, else `unverified`; a note on title/profile still routes to the title/profile revision path. Confirm it **fails**.
+- [ ] T010 [US9] Wire note → (de)selection in `core/cv_agent/nodes.py` (and `select.py` where the selection state lives); keep the US1 revision path for title/profile notes.
 
-## US4 + US4c — lint extensions
+## US9-7 — review.json `selection`
 
-- [X] T013 [P] [US4] Write the regression test for `spaced_dash`, `unsupported_terms` (fact-fields + token stem), `notes_applied` and the extended `banned_phrases`, seeded with the Jobgether/Hivemind strings (spec FR-013, FR-017); confirm each **fails**.
-- [X] T014 [P] [US4] Add `spaced_dash` to `core/cv_agent/lint.py` and mark it retryable in `core/cv_agent/lint_config.py`.
-- [X] T015 [P] [US4c] Add the in-house stemmer + stop-list (must include "customer", "success", "partnership") to `core/cv_agent/lint_config.py`; implement `unsupported_terms` scanning `profile`/`title`/competencies token-level against master fact fields.
-- [X] T016 [US4] Add `notes_applied` (fails when any `note_items` entry is `open`) and extend `_check_banned_phrases` to the union of `lint_config.BANNED_PHRASES` + `thread_ban_list` in `core/cv_agent/lint.py`; mark both retryable (depends on T003–T005).
-
-## US6-4 / US6-5 — warnings only (Phase 1, not the budget split)
-
-- [X] T017 [P] [US6-4/US6-5] Write the regression test: a CV reaching Gate 2 with `lint_ok: false` yields `failed_lint` in `review.json` + a Gate 2 warning; an unresolved critique yields `critique_unresolved: true` + the `warn=…` result-line flag; confirm it **fails**.
-- [X] T018 [US6-4/US6-5] Implement the warnings: write `failed_lint` and `critique_unresolved` (+ open notes) into `review.json` (`core/cv_agent/review.py`); show the warning at Gate 2 and append the result-line flag `review <path> <thread_id> warn=critique_unresolved` (`core/cv_agent/cli.py`).
+- [ ] T011 [US9] Emit the `selection` block in `core/cv_agent/review.py` — per role: included bullets with their scores, and the excluded ones — and keep `review.json` ≤ 20 KB (SC-004).
 
 ## Polish & validation
 
-- [X] T019 [P] Add multi-line input to Gate 2 and the Gate 1 directives prompt in `core/cv_agent/cli.py` (read until an empty line; echo the captured note + item count).
-- [X] T020 Ensure `review.json` stays ≤ 20 KB with the new fields (SC-004).
-- [ ] T021 Run `ruff check .` + full `pytest tests/`, then the SC-008 (Jobgether) and SC-001 (Hivemind) replays per quickstart.md.
+- [ ] T012 Run `ruff check .` + full `pytest tests/`, then the SC-009 Jobgether replay (`--auto`), SC-001 Hivemind, and one fresh posting per quickstart.md; Jean rates the result ship / small patch / rewrite.
 
 ---
 
 ## Dependencies & Execution Order
 
-- **US2 (T002–T005) is foundational**: US4b (T012) and `notes_applied`/`banned_phrases` (T016) depend on it.
-- **US3 (T006–T008)** and **US1 (T009–T010)** are independent; run in parallel with US2.
-- **US4/US4c (T013–T016)**: `spaced_dash` (T014) and `unsupported_terms` (T015) are independent; `notes_applied`/`banned_phrases` (T016) wait on US2.
-- **US6-4/US6-5 warnings (T017–T018)** depend on the `review.json` + Gate 2 plumbing from US1/US2/US3.
-- **Polish (T019–T021)** last.
+- **US9-1/US9-2 (T002–T004)** is foundational: `tailor_cv` (T006), `verbatim_from_master` (T008) and notes→selection (T010) all depend on `select_cv`.
+- **US9-4 (T007–T008)** and **US9-6 (T009–T010)** are independent of each other, both depend on `select_cv`.
+- **US9-7 (T011)** depends on `select_cv` returning selection metadata.
+- **Polish (T012)** last.
 
 ## Definition of done
 
-Phase 1 ships whole: **SC-008** (Jobgether) + **SC-001** (Hivemind) both pass, plus `ruff check .`
-and the full `pytest` suite green. Replay both before any Phase 2 work.
+Phase 1b ships whole: **SC-009** (Jobgether) + **SC-001** (Hivemind) + one fresh posting all pass,
+plus `ruff check .` and full `pytest` green.

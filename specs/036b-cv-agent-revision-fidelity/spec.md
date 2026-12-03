@@ -22,6 +22,12 @@
 - **Q13** (US6-5 — `review-warn`) → **resolved (built in Phase 1)**: keep `review` as the first token and append the flag(s) **last** — `warn=failed_lint` and/or `warn=critique_unresolved`.
 - **Deferred**: Q3 (`jd_echo` retryable/informational, shingle size), Q6 (`master_verbatim` N + title), Q7 (master remote), Q8 (`master_check` hard-fail vs warn), Q10 (merge order — moot for Phase 1: US3 is prompts-only, US7 is Phase 3), and the Q11 "gate the revise on ≥1 verified span" note.
 
+### Session 2026-12-03
+
+- **Q14** (US9-2 — selection scoring) → **deterministic stem-overlap scoring** (the US4c stemmer over `requirements.ats_keywords` + `critical_requirements`); **no LLM** decides what is included. Ties keep master order.
+- **Q15** (US9-1 — selection caps) → bullets **5 (current role) / 4 / 4 / 2 (older roles)**; **4–6 competency groups**.
+- **Q16** (US9 — verbatim vs re-angle) → **verbatim for now**; revisit an opt-in light re-angle later (depends on the master bullets being well written, FR-008).
+
 ## Origin
 
 First real review of the spec-036 loop: Hivemind Capital, Director of Product, Tokenization
@@ -137,12 +143,12 @@ are **selected verbatim** from the master and assembled by code; the LLM writes 
 1. **Assembly in code.** A new deterministic step builds `cv_content` from the master plus a
    selection: roles in master order (current role first; titles, dates, subs, employers
    unchanged); per role, a subset of that role's master bullets plus its `optional_bullets`,
-   **verbatim**, ordered by relevance, capped per role (cap at clarify; older roles fewer);
-   `optional_roles` / `optional_education` included only when selected; competency groups
+   **verbatim**, ordered by relevance, capped per role (Q15: 5 current / 4 / 4 / 2 older);
+   `optional_roles` / `optional_education` included only when selected; 4–6 competency groups
    selected and ordered **verbatim**; languages and interests verbatim.
 2. **Selection is deterministic** (Constitution IV): each master item is scored by stem overlap
    (the US4c stemmer) with `requirements.ats_keywords` + `critical_requirements`; ties keep master
-   order. No LLM output decides what is included (alternative at clarify, Q14).
+   order. No LLM output decides what is included (Q14: deterministic stem-overlap, no LLM).
 3. **The LLM writes title + profile only**, from the *selected* items as its only material; same
    title rules as today. `unsupported_terms` (title/profile scope) and the critique apply to these
    two fields only.
@@ -371,7 +377,7 @@ fix a wrong or missing fact, deliberately, by the user.
 
 ## Open questions (for `/speckit.clarify`)
 
-Resolved in Clarifications: Q1, Q2, Q4, Q5, Q9, Q11, Q12, Q13. Deferred: Q3, Q6, Q7, Q8, Q10.
+Resolved in Clarifications: Q1, Q2, Q4, Q5, Q9, Q11, Q12, Q13, Q14, Q15, Q16. Deferred: Q3, Q6, Q7, Q8, Q10.
 
 1. **[resolved]** Accenture budget is €3.5M (a master error; fixed by hand with T008).
 2. **[resolved]** No DAO governance fact — Jean is not really active in it.
@@ -386,9 +392,6 @@ Resolved in Clarifications: Q1, Q2, Q4, Q5, Q9, Q11, Q12, Q13. Deferred: Q3, Q6,
 11. **[resolved]** US4b: deterministic extraction from `factuality_violations` only.
 12. **[resolved]** US4c: token-level stem matching + stop-list, no synonym map.
 13. **[resolved]** `review-warn`: keep `review`, flag(s) last — `warn=failed_lint` / `warn=critique_unresolved`.
-14. US9: selection by deterministic stem-overlap scoring (recommended, Constitution IV clean), or
-    the LLM returns chosen item IDs validated against the master (better relevance, but structured
-    LLM output deciding content: needs a Constitution IV amendment)?
-15. US9: bullet caps per role (proposal: current role 5, previous two roles 4, older roles 2) and
-    competency groups (proposal: 4–6)?
-16. US9: allow an opt-in "light re-angle" of selected bullets later, or verbatim only for good?
+14. **[resolved]** US9: deterministic stem-overlap scoring (no LLM selection).
+15. **[resolved]** US9: bullets 5 (current) / 4 / 4 / 2 (older); 4–6 competency groups.
+16. **[resolved]** US9: verbatim for now; revisit an opt-in light re-angle later.

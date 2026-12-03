@@ -1,78 +1,75 @@
-# Implementation Plan: CV agent revision fidelity — Phase 1
+# Implementation Plan: CV agent — Phase 1b (US9 "Select, don't write")
 
-**Branch**: `036b-cv-agent-revision-fidelity` | **Date**: 2026-11-20 | **Spec**: `specs/036b-cv-agent-revision-fidelity/spec.md`
-
-**Input**: Feature specification from `/specs/036b-cv-agent-revision-fidelity/spec.md`
+**Branch**: `036b-cv-agent-revision-fidelity` | **Date**: 2026-12-03 | **Spec**: `specs/036b-cv-agent-revision-fidelity/spec.md` (§US9)
 
 ## Summary
 
-Phase 1 of the spec-036 revision-fidelity patch. Five user stories plus the
-US6-4/US6-5 warnings, one build scope:
+Phase 1 shipped the *detection* side (notes checklist, lint extensions, warnings). Defect 20
+showed that detection is not enough: even with the master and prompts fixed, the LLM still
+turned `fit_analysis.gaps` into competency/bullet claims and the self-critique stayed silent.
 
-- **US3** — gaps are angles, never claims (gap rule in the prompts only; the master `_note` line is removed by hand).
-- **US1** — revisions patch the *previous* draft instead of re-angling the master; emit `revision_diff` (revision mode = reject / lint retry / critique retry).
-- **US2** — human reject notes become a deterministic checklist (`note_items`) with a pure-Python verifier and the per-thread `thread_ban_list`.
-- **US4b** — critique findings become the same checklist (deterministic extraction from `factuality_violations`).
-- **US4 + US4c** — deterministic lint extensions: `spaced_dash`, `unsupported_terms` (fact-fields allowlist + token-level stem matching), `notes_applied`, and the extended `banned_phrases`.
-- **US6-4/US6-5 warnings** — `failed_lint` + `critique_unresolved` in `review.json`, Gate 2 warning, and the `warn=…` result-line flag (not the budget split).
+Phase 1b removes the failure structurally. The LLM **never writes a factual section**. A new
+deterministic step `select.py` assembles roles, bullets, competencies, education, languages and
+interests **verbatim** from the master, each item scored by stem overlap (the US4c stemmer) with
+`requirements.ats_keywords` + `critical_requirements`, capped per role (5 current / 4 / 4 / 2
+older) and to 4–6 competency groups. The LLM writes only `title` and `profile`, from the selected
+items as its only material. A hard-fail lint `verbatim_from_master` guarantees every factual line
+is an exact master string — an invented claim is now impossible, not just detectable.
 
-Deferred: `jd_echo` (Phase 2), US5 / US6 budget split (Phase 2), US7/US8/FR-008 (Phase 3).
-
-Definition of done is two replays: **SC-008** (Jobgether) and **SC-001** (Hivemind).
+Definition of done: **SC-009** (Jobgether replay) → SC-001 (Hivemind) → one fresh posting.
 
 ## Technical Context
 
 - **Language/Version**: Python 3.11
-- **Primary Dependencies**: LangGraph (`core/cv_agent` graph + `interrupt()` HITL), `pypdf` (lint page count). **No new dependencies** — the stemmer is in-house.
-- **Storage**: files only — `review.json` per run, `.cv_pipeline/cv_data_master.json` (read-only). No DB.
-- **Testing**: `pytest` — extend `tests/test_cv_agent_gate.py` + the spec-036 lint tests.
-- **Target Platform**: macOS CLI (dev) / Docker `agent` container (prod, via API).
-- **Project Type**: Python package / CLI agent.
-- **Performance Goals**: n/a (single-threaded, one run at a time).
-- **Constraints**: `review.json` ≤ 20 KB (SC-004); every new check deterministic (zero LLM); personal data stays out of the repo.
-- **Scale/Scope**: solo; one agent run at a time.
+- **Primary Dependencies**: LangGraph, `pypdf`. **No new dependencies** — reuse the US4c stemmer (`_stem` / `_tokenize` in `lint.py`).
+- **Storage**: files only — `review.json`, `.cv_pipeline/cv_data_master.json` (read-only). No DB.
+- **Testing**: `pytest` — new `tests/test_cv_agent_select.py` + extend `tests/test_cv_agent_revision_fidelity.py`.
+- **Target Platform**: macOS CLI / Docker `agent` container.
+- **Performance Goals**: n/a — single-threaded per run.
+- **Constraints**: `review.json` ≤ 20 KB; selection deterministic (Constitution IV); no new LLM-structured control flow.
+- **Scale/Scope**: solo; one run at a time.
 
 ## Constitution Check
 
-- **IV (deterministic structure)** — PASS. The note verifier, per-thread ban list, `spaced_dash`, `unsupported_terms` stem matching and `notes_applied` are pure Python. The pre-existing `critique.needs_revision` / `factuality_violations` are LLM-structured (spec 036); Phase 1 adds no new LLM-structured control flow — US4b extracts `remove` items **deterministically** from quoted spans (clarify Q11, Option A). The "gate the revise on ≥1 verified span" note is captured in the spec.
-- **V (surgical)** — PASS. Edits confined to `core/cv_agent/` + `tests/`.
-- **II (prose vs code)** — PASS. The master `_note` "concept/awareness" line is a **by-hand prose** edit (Jean); the gap rule is **code** (`prompts.py`).
+- **IV (deterministic structure)** — PASS, and this *is* the fix. Factual sections are assembled by
+  code (stem-overlap scoring, ties keep master order), never by the LLM; the LLM writes only
+  `title` + `profile` (prose). `verbatim_from_master` is a hard-fail deterministic invariant, not a
+  revision target (a failure is a code bug, not a revision loop).
+- **V (surgical)** — PASS: confined to `core/cv_agent/` + `tests/`.
+- **II (prose vs code)** — PASS: no prose/config change; master bullets remain facts (their
+  well-writtenness is the FR-008 responsibility, not this step).
 - I, III, VI–XI — not applicable (no scraping/API/schema/multi-user change).
 
 ## Project Structure
 
-### Documentation (this feature)
-
-```text
-specs/036b-cv-agent-revision-fidelity/
-├── plan.md          # this file
-├── research.md      # clarify outcomes (no open research for Phase 1)
-├── data-model.md    # note_items, ban list, review.json additions, lint ids
-├── quickstart.md    # replay validation (SC-008 / SC-001)
-└── tasks.md         # Phase 1 task list
-```
-
-### Source Code
-
 ```text
 core/cv_agent/
-├── lint.py            # + spaced_dash, unsupported_terms, notes_applied, banned_phrases
-├── lint_config.py     # + stem stop-list ("customer"/"success"/"partnership" + generic heads)
-├── notes.py           # NEW: note splitter + deterministic verifier (pure Python)
-├── prompts.py         # US3 gap rule (drop "concept/awareness"); US4b quoting instruction
-├── nodes.py           # US1 revision mode; US2 note_items wiring; US4b critique extraction
-├── state.py           # + note_items, per-thread ban list
-├── review.py          # + revision_diff, notes_checklist, uncovered_gaps
-└── cli.py             # US2 multi-line input (Gate 1 directives + Gate 2)
+├── select.py          # NEW: select_cv() — deterministic scoring, selection, assembly
+├── nodes.py           # tailor_cv → select + LLM(title/profile) only; revision mode limited to title/profile
+├── lint.py            # + verbatim_from_master (hard fail; NOT retryable)
+├── review.py          # + selection block (included bullets + scores, excluded)
+└── lint_config.py     # no change (verbatim_from_master is intentionally not in RETRYABLE_LINT_IDS)
 
 tests/
-└── test_cv_agent_gate.py   # + regression tests seeded with Jobgether/Hivemind/Overstory strings
+├── test_cv_agent_select.py               # NEW: scoring / caps / assembly / determinism
+└── test_cv_agent_revision_fidelity.py    # + US9 seeded tests (verbatim_from_master, notes→selection)
 ```
 
-**Structure Decision**: single package `core/cv_agent/`; one new small module `notes.py`
-holds the splitter + verifier (the only new unit of code; everything else extends
-existing files).
+**Structure Decision**: one new module `select.py`. The stemmer stays in `lint.py` and is imported
+by `select.py`; if an import cycle appears, promote `_stem`/`_tokenize` to a small `stem.py` (no
+behaviour change).
+
+## Key design points
+
+- **Scoring** = overlap of item stems with keyword/`critical_requirements` stems; ties keep master
+  order (Q14). Caps per Q15 (5 / 4 / 4 / 2 bullets, 4–6 competency groups).
+- **`tailor_cv`** builds `cv_content` = `select_cv(...)` merged with LLM `title` + `profile`; the
+  cover letter / recruiter message / self-critique keep reading the assembled CV.
+- **`verbatim_from_master`** runs in `run_lint` and returns `fail` on any non-exact factual line —
+  informational-only in the sense that it never routes to `tailor_cv` (a fail means a code bug).
+- **Notes** `remove "X"` / `add "X"` act on the *selection* (deselect / select a master item), not
+  on wording; title/profile notes use the existing US1 revision path.
 
 ## Complexity Tracking
 
-None — no constitution violations to justify.
+None.
