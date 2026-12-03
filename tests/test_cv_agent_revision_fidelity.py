@@ -20,8 +20,8 @@ from core.cv_agent.lint import (
     _check_spaced_dash,
     _check_unsupported_terms,
     _check_verbatim_from_master,
-    _stem,
 )
+from core.cv_agent.stem import stem
 from core.cv_agent.review import diff_cv
 
 
@@ -140,11 +140,11 @@ def test_banned_phrases_thread_union():
 
 def test_stemmer_shared_roots():
     # evals round 3: related word forms must share one root (false neg/pos fix).
-    assert _stem("tokenized") == _stem("tokenization")
-    assert _stem("tokenisation") == _stem("tokenization")
-    assert _stem("tokenize") == _stem("tokenise")
-    assert _stem("stake") == _stem("staking")
-    assert _stem("service") == _stem("services")
+    assert stem("tokenized") == stem("tokenization")
+    assert stem("tokenisation") == stem("tokenization")
+    assert stem("tokenize") == stem("tokenise")
+    assert stem("stake") == stem("staking")
+    assert stem("service") == stem("services")
 
 
 # ── US9: verbatim_from_master ───────────────────────────────────────────────

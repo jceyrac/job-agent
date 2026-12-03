@@ -51,8 +51,8 @@ TAILOR_CV_PROMPT = """You write the CV header title and the profile summary for 
 
 The roles, bullets, competencies, education, languages and interests are ALREADY
 selected verbatim from the master CV and are fixed — do NOT change, add or remove
-any of them. You produce ONLY these two fields, drawn strictly from the selected
-content:
+any of them. Return STRICT JSON with exactly these two fields, drawn strictly from
+the selected content:
 
 {
   "title": "...",

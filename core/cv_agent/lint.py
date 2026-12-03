@@ -24,6 +24,7 @@ from core.cv_agent.lint_config import (
     RETRYABLE_LINT_IDS,
     STEM_STOP_WORDS,
 )
+from core.cv_agent.stem import stem, tokenize
 
 EM_DASH = "—"  # U+2014 — banned in checked fields (en-dash – is allowed)
 
@@ -245,37 +246,9 @@ def _check_spaced_dash(data: dict) -> dict:
     return _result("spaced_dash", not offenders, "; ".join(offenders))
 
 
-# Light in-house stemmer (spec 036b, US4c/Q12). Repeatedly strips a known suffix so
-# related word forms share one root — tokenized/tokenization → "token",
-# stake/staking → "stak", service/services → "servic" (evals round 3). The root is
-# not linguistically exact; it only needs to be *consistent* across target/CV/master.
-_WORD_RE = re.compile(r"[a-z0-9]+")
-_STEM_SUFFIXES = (
-    "ization", "isation", "ized", "ised", "ize", "ise", "ing", "ed", "es", "s", "e",
-)
-
-
-def _stem(word: str) -> str:
-    w = word.lower()
-    while len(w) >= 3:
-        stripped = False
-        for suf in _STEM_SUFFIXES:
-            if w.endswith(suf) and len(w) - len(suf) >= 3:
-                w = w[: -len(suf)]
-                stripped = True
-                break
-        if not stripped:
-            break
-    return w
-
-
-def _tokenize(text: str) -> list[str]:
-    return _WORD_RE.findall(str(text).lower())
-
-
 # Stemmed stop-words, so a plural/suffixed form of a stop word is also skipped
-# ("experiences" ~ "experience").
-_STOP_STEMS = frozenset(_stem(w) for w in STEM_STOP_WORDS)
+# ("experiences" ~ "experience"). The stemmer itself lives in `stem.py` (public).
+_STOP_STEMS = frozenset(stem(w) for w in STEM_STOP_WORDS)
 
 
 def _check_unsupported_terms(data: dict, master_facts_text: str,
@@ -284,8 +257,8 @@ def _check_unsupported_terms(data: dict, master_facts_text: str,
     (title/profile/competencies) and in no master fact field → flag (US4/US4c)."""
     target_stems: dict[str, str] = {}
     for term in list(keywords or []) + list(gaps or []):
-        for w in _tokenize(term):
-            s = _stem(w)
+        for w in tokenize(term):
+            s = stem(w)
             if w in STEM_STOP_WORDS or s in _STOP_STEMS:
                 continue
             if s:
@@ -294,8 +267,8 @@ def _check_unsupported_terms(data: dict, master_facts_text: str,
     if not target_stems:
         return _result("unsupported_terms", True)
 
-    cv_stems = {_stem(w) for w in _tokenize(" ".join(_iter_prose_text(data)))}
-    master_stems = {_stem(w) for w in _tokenize(master_facts_text)}
+    cv_stems = {stem(w) for w in tokenize(" ".join(_iter_prose_text(data)))}
+    master_stems = {stem(w) for w in tokenize(master_facts_text)}
 
     offenders = sorted(
         w for s, w in target_stems.items() if s in cv_stems and s not in master_stems

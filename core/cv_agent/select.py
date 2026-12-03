@@ -10,8 +10,8 @@ merely detectable after the fact (defect 20).
 import json
 import re
 
-from core.cv_agent.lint import _stem, _tokenize
 from core.cv_agent.notes import removed_phrase
+from core.cv_agent.stem import stem, tokenize
 
 # Bullet caps per role position (Q15): current role 5, next two 4, older 2.
 _BULLET_CAPS = (5, 4, 4, 2)
@@ -22,11 +22,11 @@ _ADD_RE = re.compile(r'^\s*add\s+["“”«»](.+?)["“”«»]\s*$', re.IGNORE
 def _keyword_stems(requirements: dict) -> set:
     terms = (requirements.get("ats_keywords") or []) + \
             (requirements.get("critical_requirements") or [])
-    return {_stem(w) for term in terms for w in _tokenize(term)}
+    return {stem(w) for term in terms for w in tokenize(term)}
 
 
 def _score(text: str, kw_stems: set) -> int:
-    return len({_stem(w) for w in _tokenize(text)} & kw_stems)
+    return len({stem(w) for w in tokenize(text)} & kw_stems)
 
 
 def _cap_for(index: int) -> int:
