@@ -88,6 +88,26 @@ def test_select_cv_add_note_selects():
     assert any("roadmap" in b.lower() for b in all_bullets)
 
 
+def test_select_cv_present_optional_role_first():
+    master = {
+        "roles": [
+            {"title": "Past PM", "dates": "2020 – 2023", "sub": "Acme", "bullets": ["led roadmap"]},
+        ],
+        "competencies": [["Product", "roadmap"]],
+        "education": [["MSc", "CS"]],
+        "languages": [["English", "Fluent"]],
+        "interests": [["Tech", "AI"]],
+        "optional_roles": [
+            {"title": "AI Product", "dates": "2025 – Present", "sub": "Independent",
+             "bullets": ["built job-agent"]},
+        ],
+    }
+    cv, _ = select_cv(master, _req(["agent"]))
+    # the selected optional role with "Present" dates must be first (current_role_first)
+    assert cv["roles"][0]["title"] == "AI Product"
+    assert "present" in cv["roles"][0]["dates"].lower()
+
+
 def test_tailor_cv_verbatim_factual_sections():
     state = {
         "job": {"title": "Product Manager", "company": "Acme", "url": "https://x/job"},

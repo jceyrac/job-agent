@@ -69,6 +69,10 @@ def select_cv(master: dict, requirements: dict, note_items: list | None = None):
             roles.append({"title": r.get("title"), "dates": r.get("dates"),
                           "sub": r.get("sub"), "bullets": list(r.get("bullets") or [])})
 
+    # "Present" roles must be first (current_role_first invariant) — a selected
+    # optional role ending "Present" (e.g. a personal project) sorts to the front.
+    roles.sort(key=lambda r: 0 if "present" in (r.get("dates") or "").lower() else 1)
+
     # competencies: select min(6, n) groups by score (Q15: 4–6).
     comps = list(master.get("competencies") or [])
     scored = [(c, _score(f"{c[0]} {c[1]}", kw_stems)) for c in comps]
