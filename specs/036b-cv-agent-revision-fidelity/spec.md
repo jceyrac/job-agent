@@ -99,6 +99,15 @@ One human reject before approval.
 18. **Gap-filler again (defect 1).** Every invented claim came straight from `fit_analysis.gaps`.
 19. **"23 scrapers" leaked again (defect 8).**
 
+20. **Phase 1 replay still invents (2026-11-30).** SC-008 replay on `c99b45b` with the master
+    already fixed (no "concept/awareness", `CV_PIPELINE_DIR` = `~/AI-Suite/.cv_pipeline`, read at
+    run time) and the new gap rule in the prompt: the tailor still wrote "subscription & checkout
+    lifecycle" and "Data Quality & Entity Resolution" into competencies from `fit_analysis.gaps`;
+    `self_critique` returned no violations and empty `coverage`. Only the deterministic
+    `unsupported_terms` (informational) caught it (`warn=failed_lint`). Conclusion: prompt rules +
+    LLM self-critique cannot guarantee factual integrity while the LLM writes the factual sections.
+    This motivates US9.
+
 ## Delivery Phases
 
 - **Phase 1 (build scope of this spec)** — US3 (gap rule in the prompts only; the master `_note`
@@ -107,11 +116,52 @@ One human reject before approval.
   and **US6-4 + US6-5 warnings only** (failed-lint list + `critique_unresolved` in `review.json`,
   Gate 2 warning, result-line flag — **not** the budget split). Success: **SC-008** (Jobgether)
   and **SC-001** (Hivemind).
-- **Phase 2** — US5, US6 (the budget split, US6-1/2/3), and the `jd_echo` lint rule. Replay
-  Jobgether and Hivemind before starting Phase 2.
+- **Phase 1b — select, don't write (US9)** — next build scope, decided 2026-11-30 after defect 20.
+  Keeps Phase 1 as built (notes checklist, warnings, multi-line input, revision mode now limited
+  to title/profile). Success: **SC-009**, then SC-008 / SC-001.
+- **Phase 2** — US6 (the budget split, US6-1/2/3) only if still needed after US9. **US5 and
+  `jd_echo` are superseded by US9** (bullets and competencies are no longer written by the LLM;
+  the critique only reviews title/profile).
 - **Phase 3** — US7, US8, FR-008 (master hygiene; consider moving to a separate spec 036c).
 
 ## User Scenarios & Testing *(mandatory)*
+
+### User Story 9 — Select, don't write (Phase 1b, Priority: P1)
+
+Principle: the LLM never writes a factual section. Roles, bullets, competencies and education
+are **selected verbatim** from the master and assembled by code; the LLM writes only the CV
+`title` and the `profile`. An invented competency or bullet becomes structurally impossible
+(defects 1, 3, 13, 15, 18, 20), instead of being detected after the fact.
+
+**Acceptance**
+1. **Assembly in code.** A new deterministic step builds `cv_content` from the master plus a
+   selection: roles in master order (current role first; titles, dates, subs, employers
+   unchanged); per role, a subset of that role's master bullets plus its `optional_bullets`,
+   **verbatim**, ordered by relevance, capped per role (cap at clarify; older roles fewer);
+   `optional_roles` / `optional_education` included only when selected; competency groups
+   selected and ordered **verbatim**; languages and interests verbatim.
+2. **Selection is deterministic** (Constitution IV): each master item is scored by stem overlap
+   (the US4c stemmer) with `requirements.ats_keywords` + `critical_requirements`; ties keep master
+   order. No LLM output decides what is included (alternative at clarify, Q14).
+3. **The LLM writes title + profile only**, from the *selected* items as its only material; same
+   title rules as today. `unsupported_terms` (title/profile scope) and the critique apply to these
+   two fields only.
+4. **Invariant check (new lint `verbatim_from_master`, retryable = no, hard fail):** every
+   competency group, bullet, role title/date/sub and education line in the CV is an exact string
+   from the master. A failure is a code bug, never a revision.
+5. **Gaps** not matched by any selected item go to `uncovered_gaps` (US3-2), by construction.
+6. **Notes map to selection where possible:** `remove "X"` where X is inside a selected item →
+   deselect that item (no rewording); `add "X"` → select a master/optional item containing X,
+   else `unverified`; any note on title/profile → regenerate those two fields only (US1 revision
+   mode, now limited to them). Directives at Gate 1 (`--directives`) can force-include or exclude
+   items by text.
+7. `review.json` gains `selection`: per role, the included bullets with their scores, and the
+   excluded ones, so the reviewer sees what was left out and can ask for it.
+
+**Trade-off (accepted):** bullets are no longer re-angled per posting; wording quality now
+depends on the master. Master bullets must therefore be well written, and `optional_bullets`
+carry alternative angles (FR-008 work). US7-2 `master_verbatim` (which fails on verbatim master
+text) is **superseded** for competencies; it only applies to `profile`.
 
 ### User Story 1 — Revisions patch the previous draft (Phase 1)
 
@@ -281,6 +331,11 @@ fix a wrong or missing fact, deliberately, by the user.
 - **FR-016** (Phase 1) `critique_unresolved` flag + failed-lint list in `review.json`, Gate 2 warning, and the `warn=…` result-line flag(s) — `warn=failed_lint` and `warn=critique_unresolved` (US6-4/US6-5).
 - **FR-017** Seed tests with the Jobgether strings (defects 15–16).
 
+- **FR-018** (Phase 1b) Deterministic selection + assembly of roles/bullets/competencies/education
+  from the master; LLM writes `title` + `profile` only (US9-1..3).
+- **FR-019** (Phase 1b) `verbatim_from_master` invariant lint, hard fail (US9-4).
+- **FR-020** (Phase 1b) Notes mapped to (de)selection; `selection` block in `review.json` (US9-6, US9-7).
+
 ## Non-goals
 
 - An LLM-as-judge inside the agent; the reviewer (Claude in chat or the human) stays outside.
@@ -308,6 +363,12 @@ fix a wrong or missing fact, deliberately, by the user.
   "entity-matching", "Customer Success"; or, if the budget runs out, it carries
   `critique_unresolved: true` and the `warn=critique_unresolved` result-line flag.
 
+- **SC-009** (Phase 1b) Replay Jobgether (`14e26a4c64ffddf932a9`) in `--auto`: `verbatim_from_master`
+  passes (no competency or bullet text absent from the master); none of "subscription", "checkout",
+  "entity resolution", "entity-matching", "Customer Success" appears anywhere in the CV; the CV fits
+  the page limit. Then replay Hivemind (SC-001) and one fresh posting, and Jean rates the
+  result ship / small patch / rewrite.
+
 ## Open questions (for `/speckit.clarify`)
 
 Resolved in Clarifications: Q1, Q2, Q4, Q5, Q9, Q11, Q12, Q13. Deferred: Q3, Q6, Q7, Q8, Q10.
@@ -325,3 +386,9 @@ Resolved in Clarifications: Q1, Q2, Q4, Q5, Q9, Q11, Q12, Q13. Deferred: Q3, Q6,
 11. **[resolved]** US4b: deterministic extraction from `factuality_violations` only.
 12. **[resolved]** US4c: token-level stem matching + stop-list, no synonym map.
 13. **[resolved]** `review-warn`: keep `review`, flag(s) last — `warn=failed_lint` / `warn=critique_unresolved`.
+14. US9: selection by deterministic stem-overlap scoring (recommended, Constitution IV clean), or
+    the LLM returns chosen item IDs validated against the master (better relevance, but structured
+    LLM output deciding content: needs a Constitution IV amendment)?
+15. US9: bullet caps per role (proposal: current role 5, previous two roles 4, older roles 2) and
+    competency groups (proposal: 4–6)?
+16. US9: allow an opt-in "light re-angle" of selected bullets later, or verbatim only for good?

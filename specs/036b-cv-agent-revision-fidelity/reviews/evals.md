@@ -106,3 +106,15 @@ historical runs in `data/cv_outputs/` against the real master.
    allowlist of fact fields (Q4: profile, competencies, roles, optional_*, education), values only.
 
 Re-run this check after the fix; then T021 replays.
+
+---
+## Post-impl round 2 — 2026-11-30 (c99b45b) · verdict: code fixes OK, calibration approach to change
+Verified independently: prose-only scan, symmetric stemmer, fact-field allowlist and
+informational status are in the code; flags on the 16-run corpus are unchanged because every
+flagged word already came from profile/competencies (not bullets). Remaining problem is the design
+of the stop-list: hand-labelling 15 runs fits these JDs only, and every new posting brings new
+generic words (strategy, growth, quality, use, case, go, off, view…).
+Recommend: replace the hand-grown stop-list with a **common-English frequency list** (top ~10k
+words, public data committed as a file, no runtime dependency) + the existing PM stop-list. Only
+rare/domain words remain (saas, okrs, sql, figma, stablecoin, vaults, guardrails, observability…),
+which Jean labels: missing master fact (add to master) vs invented claim. Then retryable again.
