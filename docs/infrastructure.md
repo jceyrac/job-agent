@@ -22,6 +22,33 @@ loopback port.
 - `tailscale serve` (a persistent tailscaled setting) forwards tailnet TCP 8501
   to `127.0.0.1:8501`. It survives a reboot of verva with no manual step.
 
+## Docker subnets and firewall (spec 046)
+
+The API runs two host-network listeners (FR-003): the **edge** listener on
+`127.0.0.1:8601` (Tailscale only) and the **internal** listener on the Docker
+bridge gateway, reached by the other containers via `host.docker.internal`.
+
+Subnets are pinned so the gateway (the internal listener's bind) is deterministic:
+
+| Network | Subnet | Gateway (internal listener) |
+|---|---|---|
+| prod compose (`default`) | `172.31.251.0/24` | `172.31.251.1:8600` |
+| staging (`job-agent-staging`) | `172.31.250.0/24` | `172.31.250.1:8610` |
+
+The host firewall (ufw) must allow the containers to reach the internal listener
+on the gateway — and **only** that. The edge listener stays loopback-only, never
+firewalled open.
+
+```bash
+# prod: compose containers → internal API listener
+ufw allow from 172.31.251.0/24 to 172.31.251.1 port 8600 proto tcp
+# staging: staging containers → staging internal API listener
+ufw allow from 172.31.250.0/24 to 172.31.250.1 port 8610 proto tcp
+```
+
+`scripts/staging.sh up` verifies the staging internal listener is reachable from
+the staging network and fails loudly if a firewall rule is missing.
+
 ## Prerequisite (run once on verva)
 
 `tailscale serve` is a privileged operation. On a fresh install it needs root, so

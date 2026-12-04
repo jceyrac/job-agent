@@ -137,8 +137,9 @@ up() {
     "$IMAGE" \
     sh -c 'umask 077; T=$(python -m scripts.api_token create --name staging-ingest --scopes ingest --user platform | head -n 1); [ -n "$T" ] || { echo "ERROR: empty ingest token" >&2; exit 1; }; printf "%s" "$T" > '"$INGEST_TOKEN_FILE"
 
-  # 4b. The dedicated bridge the worker/run use to reach the API as `api`.
-  docker network create "$NETWORK" >/dev/null
+  # 4b. The dedicated bridge the worker/run use to reach the API. Pinned subnet so
+  #     the gateway (172.31.250.1) — the internal listener's bind — is deterministic.
+  docker network create --subnet 172.31.250.0/24 "$NETWORK" >/dev/null
 
   # 5. Start the tracker. Streamlit binds 0.0.0.0 inside the container (same as
   #    the prod compose command) so the port mapping reaches it; the host
@@ -180,7 +181,7 @@ up() {
   # 8. Start the API internal listener on the Docker bridge gateway (R1, R6): it
   #    strips the identity headers and is reached by the worker/run containers via
   #    host.docker.internal:${API_INTERNAL_PORT}. Refuse 0.0.0.0/::.
-  local gateway="${DOCKER_GATEWAY_IP:-172.17.0.1}"
+  local gateway="${DOCKER_GATEWAY_IP:-172.31.250.1}"
   [ "$gateway" != "0.0.0.0" ] && [ "$gateway" != "::" ] \
     || die "DOCKER_GATEWAY_IP must not be 0.0.0.0/:: (got '$gateway')"
   docker run -d --name "$API_INTERNAL_CONTAINER" \
@@ -194,6 +195,17 @@ up() {
     -v "$VOLUME":/app/data \
     "$IMAGE" \
     uvicorn api.main:app --host "$gateway" --port "${API_INTERNAL_PORT}"
+
+  # 8b. Verify the internal listener is reachable from the staging network (the
+  #     worker's path). A host firewall (ufw) that drops container→gateway traffic
+  #     must fail loudly here, not as a silent 000/401 later.
+  local code
+  code="$(docker run --rm --network "$NETWORK" --add-host host.docker.internal:host-gateway \
+          "$IMAGE" curl -m 8 -s -o /dev/null -w '%{http_code}' \
+          "http://host.docker.internal:${API_INTERNAL_PORT}/health" 2>/dev/null || true)"
+  if [ "$code" != "200" ]; then
+    die "internal listener :${API_INTERNAL_PORT} is not reachable from the staging network (got '${code:-no response}') — check the host firewall allows container→gateway traffic."
+  fi
 
   # 9. Expose the API on the tailnet under /api (TLS, path-stripped). The front at
   #    `/` (FR-001) is served by the same edge listener once T013 lands; its Serve

@@ -61,3 +61,25 @@ verdict: **changes-requested** · reviewer: cto (Claude chat; replaces Claude au
 
 ### Gate
 Fix R1–R3 (and R4–R6 if done together), then T010 + staging topology test. The topology test should also check, from another LAN machine or the Mac off-tailnet, that `verva:8600` refuses connections (R1).
+
+### Re-review — commit `36d9cc6`, 2026-12-04: **approve, with two small fixes to land first in T010**
+- R1 ✅ `api-internal` binds `${DOCKER_GATEWAY_IP:-172.17.0.1}:8600`, and its start command refuses `0.0.0.0`/`::`.
+- R2 ✅ `strip_identity_headers` is default-deny: only `_EDGE_PORTS` trust the headers.
+- R3 ~ The middleware now delegates to the helper, and the tests go through ASGI with `scope["server"]` ports 8600/8601/9999. **But they use a test-only app** (`tests/test_identity.py` `_app()` adds the middlewares itself). The real wiring in `api/main.py:84-85` is untested: deleting those lines would keep every test green. **F1:** add one test on `create_app()` (reuse the existing API test DB fixture) where a forged `Tailscale-User-Login` on port 8600 to `/v1/me` returns 401, and the edge port with an allowed login returns 200.
+- R4 ✅ The Origin allow-list replaces the Host comparison. **F2 (bug):** `OriginCheckMiddleware` tests `startswith("bearer ")` on the raw header, but clients send `Bearer …`, so the bearer exemption never applies. Lower-case the value first and add a test (cross-origin POST with `Authorization: Bearer …` is not rejected by the Origin check).
+- R5 ✅ Both are pure ASGI, with an SSE test through them.
+- R6 ✅ Two services, `api` and `api-internal`, exec'd uvicorn, so SIGTERM reaches it.
+
+**Watch at T010/T011 (staging):**
+- Staging's edge listener is `:8602`, so the staging `api` must set `TAILSCALE_EDGE_PORTS=8602` (otherwise identity is stripped: safe, but the app won't sign in), and `WEB_ALLOWED_ORIGINS` must include `https://verva.taild1340b.ts.net:10000`.
+- If verva runs a host firewall (ufw), traffic from containers to `172.17.0.1:8600` may be dropped. Allow only the Docker subnets to that address and port, and document it in T024.
+- Topology test: from `worker`, `host.docker.internal:8601` refuses the connection and `:8600` returns 401. From the Mac on the LAN, `verva:8600` and `verva:8601` both refuse.
+
+### Staging topology test (T011), 2026-12-04: **blocked by the host firewall (expected risk), design holds**
+- 3 of 4 probes as expected. Worker → internal `:8610` fails although `ss -ltn` shows `172.17.0.1:8610 LISTEN`, which points to the host firewall (ufw, default deny incoming) dropping container → host traffic.
+- **Caveat on the passing probe:** worker → edge `:8602` *timed out* rather than being *refused*. A timeout means the packet was dropped by the firewall, so that probe currently proves nothing about the loopback bind. The proof of the bind is `ss -ltn` showing `127.0.0.1:8602` only. Keep that output as evidence.
+- **Recommended fix (PO applies on verva; it needs his sudo):**
+  1. **Pin the subnets** so the rules survive `docker compose down/up` and staging re-creation: in prod compose, `networks.default.ipam.config[0].subnet: 172.31.251.0/24`; in staging, `docker network create --subnet 172.31.250.0/24 "$NETWORK"`. Today both get a random subnet, and staging's changes on every `up`.
+  2. **Two narrow firewall rules, no interface match.** Compose-network containers enter through `br-<id>`, not `docker0`, so `in on docker0` would not match. Allow tcp from `172.31.251.0/24` to `172.17.0.1` port `8600` (prod), and from `172.31.250.0/24` to `172.17.0.1` port `8610` (staging). Exact commands are in the chat of 2026-12-04.
+  3. Document both in `docs/infrastructure.md` (T024), and make `scripts/staging.sh up` fail with a clear message when `:8610` is unreachable from the staging network.
+- Alternative considered: a Unix socket shared through a volume (no TCP, no firewall). Cleaner, but every API client (tracker, worker, agent, the `core/` HTTP client) needs a transport change. Not worth it for R0.
