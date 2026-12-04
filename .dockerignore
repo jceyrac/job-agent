@@ -11,3 +11,5 @@ outputs/
 .pytest_cache/
 tests/
 docker-compose.override.yml
+web/node_modules/
+web/dist/

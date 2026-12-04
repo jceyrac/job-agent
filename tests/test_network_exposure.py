@@ -61,19 +61,24 @@ def test_compose_tracker_loopback_only_and_binds_all_interfaces():
     assert _flag_value(svc["command"], "--server.address") == "0.0.0.0"
 
 
-def test_compose_api_loopback_only_and_binds_all_interfaces():
+def test_compose_api_host_networking_edge_loopback():
+    # FR-003 (spec 046): `api` runs on the host network — no `ports` publish. The
+    # edge listener (tailscale serve's only target) binds 127.0.0.1:8601; the
+    # internal listener binds 0.0.0.0:8600 (bridge gateway, identity stripped).
     svc = _compose()["services"]["api"]
-    _assert_publish_loopback(svc["ports"])
-    assert _flag_value(svc["command"], "--host") == "0.0.0.0"
+    assert svc.get("network_mode") == "host"
+    assert "ports" not in svc
+    cmd = svc["command"]
+    assert "127.0.0.1 --port 8601" in cmd   # edge → host loopback only
+    assert "0.0.0.0 --port 8600" in cmd    # internal → all interfaces
 
 
-def test_compose_tracker_health_check_reaches_api_by_service_name():
-    # The post-deploy health check runs `docker exec job-tracker …`, so it sees
-    # the tracker container's environment: the API must be addressed by the
-    # compose service name (http://api:8601), never the host loopback.
+def test_compose_tracker_reaches_api_internal_listener():
+    # The tracker reaches the API on the internal listener (host.docker.internal:8600),
+    # where identity headers are stripped — never the host loopback.
     svc = _compose()["services"]["tracker"]
     env = dict(e.split("=", 1) for e in svc["environment"])
-    assert env["JOB_AGENT_API_URL"] == "http://api:8601"
+    assert env["JOB_AGENT_API_URL"] == "http://host.docker.internal:8600"
 
 
 # ── Staging (scripts/staging.sh) ──────────────────────────────────────────────

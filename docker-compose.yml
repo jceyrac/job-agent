@@ -6,6 +6,8 @@ services:
     command: streamlit run tracker.py --server.port 8501 --server.address 0.0.0.0 --server.fileWatcherType none
     ports:
       - "127.0.0.1:8501:8501"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - job_data:/app/data
     env_file:
@@ -13,17 +15,20 @@ services:
     environment:
       - JOB_AGENT_DATA_DIR=/app/data
       - JOB_AGENT_REQUIRE_DB=1
-      # In-container the API is reached by compose service name; the host-side
-      # loopback (127.0.0.1:8601) is NOT the api container's loopback.
-      - JOB_AGENT_API_URL=http://api:8601
+      # The API moved to host networking; internal clients reach it on the
+      # bridge gateway's internal listener (:8600), which strips identity headers.
+      - JOB_AGENT_API_URL=http://host.docker.internal:8600
     restart: unless-stopped
 
   api:
     build: .
     container_name: job-api
-    command: uvicorn api.main:app --host 0.0.0.0 --port 8601
-    ports:
-      - "127.0.0.1:8601:8601"
+    network_mode: host
+    # FR-003: two listeners, trust keyed by the local port. The edge listener
+    # (127.0.0.1:8601) is tailscale serve's only target → trust the Tailscale
+    # identity headers. The internal listener (:8600) strips them. `0.0.0.0:8600`
+    # is a first cut — restrict to the bridge gateway at staging (T010).
+    command: sh -c "uvicorn api.main:app --host 127.0.0.1 --port 8601 & uvicorn api.main:app --host 0.0.0.0 --port 8600 & wait"
     volumes:
       - job_data:/app/data
     env_file:
@@ -42,6 +47,8 @@ services:
     build: .
     container_name: job-worker
     command: python -m core.worker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - job_data:/app/data
     env_file:
@@ -49,9 +56,8 @@ services:
     environment:
       - JOB_AGENT_DATA_DIR=/app/data
       - JOB_AGENT_REQUIRE_DB=1
-      # In-network API base — the ingest path (spec 045) POSTs to the api service
-      # by compose name; 127.0.0.1 is the host's loopback, not the api container's.
-      - JOB_AGENT_API_URL=http://api:8601
+      # Internal listener (:8600) — identity headers are stripped there.
+      - JOB_AGENT_API_URL=http://host.docker.internal:8600
     restart: unless-stopped
     logging:
       driver: json-file
@@ -63,6 +69,8 @@ services:
     build: .
     container_name: job-agent
     command: python -m core.main
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - job_data:/app/data
     env_file:
@@ -70,8 +78,8 @@ services:
     environment:
       - JOB_AGENT_DATA_DIR=/app/data
       - JOB_AGENT_REQUIRE_DB=1
-      # In-network API base — same as worker (spec 045 ingest path).
-      - JOB_AGENT_API_URL=http://api:8601
+      # Internal listener (:8600) — identity headers are stripped there.
+      - JOB_AGENT_API_URL=http://host.docker.internal:8600
     profiles:
       - manual   # triggered by cron, not kept alive
 

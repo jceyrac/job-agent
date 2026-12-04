@@ -21,6 +21,7 @@ from core.storage import (
     JobNotFoundError,
 )
 from api.deps import get_db, get_user_db, require_scope
+from api.identity import IdentityTrustMiddleware, OriginCheckMiddleware
 from api.logging_config import configure_logging
 from api.middleware import RequestSizeLimitMiddleware
 from api.routers import catalogue, ingest, me, tasks
@@ -80,6 +81,8 @@ def create_app() -> FastAPI:
         swagger_ui_parameters={"persistAuthorization": False},
     )
     app.add_middleware(RequestSizeLimitMiddleware)
+    app.add_middleware(IdentityTrustMiddleware)
+    app.add_middleware(OriginCheckMiddleware)
 
     @app.get("/health", response_model=HealthResponse)
     def health(db: JobStorage = Depends(get_db)) -> HealthResponse:

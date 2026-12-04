@@ -20,6 +20,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from core.paths import DB_PATH
 from core.storage import JobStorage
+from api.identity import IDENTITY_SCOPES, resolve_identity
 
 logger = logging.getLogger("api.auth")
 
@@ -86,6 +87,16 @@ def get_current_user(
     """
     token = (credentials.credentials if credentials else "").strip()
     if not token:
+        # No bearer → Tailscale identity (FR-002/FR-005). The identity middleware
+        # strips the headers on the internal listener, so a header present here is
+        # authentic (the tailscale-serve path only).
+        login = request.headers.get("Tailscale-User-Login")
+        if login:
+            user_id = resolve_identity(login)
+            if user_id is None:
+                _log_failed_auth(request, "identity_not_allowed")
+                raise HTTPException(status_code=401, detail="This device isn't allowed")
+            return AuthContext(user_id=user_id, scopes=IDENTITY_SCOPES, token_id="identity")
         _log_failed_auth(request, "missing")
         raise HTTPException(status_code=401, detail="Missing bearer token")
 

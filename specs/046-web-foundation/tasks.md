@@ -15,18 +15,18 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] Scaffold `web/` with Vite + React + TypeScript (`web/package.json`, `web/vite.config.ts`, `web/index.html`); pin `react`, `react-dom`, `react-router`, `vite`, `typescript`, `vitest`, `openapi-typescript`, `lucide-react`, and `eslint` to versions ≥ 14 days old; add self-hosted Inter in `web/src/styles/`.
-- [ ] T002 Multi-stage `Dockerfile`: a Node stage builds `web/` into static assets; the runtime image copies them and ships **without Node** (build arg `GIT_SHA` preserved).
-- [ ] T003 [P] CI for `web/` (`.github/workflows/`): `npm ci`, `npm run lint` (eslint), `npm run typecheck`, `npm run test`, `npm run build`, gated on `web/**` changes; build `web/` before the image so a broken front fails CI, not the deploy.
+- [X] T001 [P] Scaffold `web/` with Vite + React + TypeScript (`web/package.json`, `web/vite.config.ts`, `web/index.html`); pin `react`, `react-dom`, `react-router`, `vite`, `typescript`, `vitest`, `openapi-typescript`, `lucide-react`, and `eslint` to versions ≥ 14 days old; add self-hosted Inter in `web/src/styles/`.
+- [X] T002 Multi-stage `Dockerfile`: a Node stage builds `web/` into static assets; the runtime image copies them and ships **without Node** (build arg `GIT_SHA` preserved).
+- [X] T003 [P] CI for `web/` (`.github/workflows/`): `npm ci`, `npm run lint` (eslint), `npm run typecheck`, `npm run test`, `npm run build`, gated on `web/**` changes; build `web/` before the image so a broken front fails CI, not the deploy.
 
 ## Phase 2: Foundational — identity + topology (release A, blocking)
 
-- [ ] T004 [US1] Write the FR-003 unit regression test in `tests/test_identity.py`: a request to the **internal** listener with a forged `Tailscale-User-Login` is anonymous → 401, no session. **Must fail first** (before the middleware exists).
-- [ ] T005 [Claude] Write the identity middleware in `api/identity.py`: trust keyed by the local listener port (`request.scope["server"][1]`) — **trust** `Tailscale-User-Login`/`Tailscale-User-Name` on the edge listener, **strip** both on the internal listener before auth (FR-003).
-- [ ] T006 Put `api` on `network_mode: host` in `docker-compose.yml`; bind the edge listener to `127.0.0.1:8601` and the internal listener to the bridge gateway `:8600`; keep `/v1` bearer-token auth unchanged (FR-008).
-- [ ] T007 Move the `tracker`, `worker` and `agent` API base URL to `http://host.docker.internal:8600` (`docker-compose.yml`, `JOB_AGENT_API_URL` env).
-- [ ] T008 [Claude] Allowed-list config → `user_id` map (`api/identity.py`), resolved at startup; per-request identity resolution on the edge listener (FR-002, FR-004, FR-005). **Grant the identity path exactly `read:me`, `write:me`, `tasks:run`** — never `tasks:pipeline`/`ingest` — and add a test that a `tasks:pipeline` or `ingest` route returns **403** for a Tailscale-identified request (FR-007).
-- [ ] T009 [Claude] Origin/Referer check on state-changing requests identified by Tailscale identity (FR-006).
+- [X] T004 [US1] Write the FR-003 unit regression test in `tests/test_identity.py`: a request to the **internal** listener with a forged `Tailscale-User-Login` is anonymous → 401, no session. **Must fail first** (before the middleware exists).
+- [X] T005 [review: Claude chat before staging] Write the identity middleware in `api/identity.py`: trust keyed by the local listener port (`request.scope["server"][1]`) — **trust** `Tailscale-User-Login`/`Tailscale-User-Name` on the edge listener, **strip** both on the internal listener before auth (FR-003).
+- [X] T006 Put `api` on `network_mode: host` in `docker-compose.yml`; bind the edge listener to `127.0.0.1:8601` and the internal listener to the bridge gateway `:8600`; keep `/v1` bearer-token auth unchanged (FR-008).
+- [X] T007 Move the `tracker`, `worker` and `agent` API base URL to `http://host.docker.internal:8600` (`docker-compose.yml`, `JOB_AGENT_API_URL` env).
+- [X] T008 [review: Claude chat before staging] Allowed-list config → `user_id` map (`api/identity.py`), resolved at startup; per-request identity resolution on the edge listener (FR-002, FR-004, FR-005). **Grant the identity path exactly `read:me`, `write:me`, `tasks:run`** — never `tasks:pipeline`/`ingest` — and add a test that a `tasks:pipeline` or `ingest` route returns **403** for a Tailscale-identified request (FR-007). Add the **C2 guard test**: the built `web/` bundle contains no token/secret string, and the app writes nothing to `localStorage` except UI preferences.
+- [X] T009 [review: Claude chat before staging] Origin/Referer check on state-changing requests identified by Tailscale identity (FR-006).
 - [ ] T010 Update `scripts/staging.sh` for host networking: its own edge/internal ports (e.g. `127.0.0.1:8602` / gateway `:8610`) and its own `tailscale serve` `/` mapping on `10000`, so staging never binds the prod ports (B4).
 - [ ] T011 Staging topology test (from inside the `worker` container): `curl -H 'Tailscale-User-Login: x' http://host.docker.internal:8601/v1/me` must **fail to connect** (edge bound to host loopback only), and the same request to `http://host.docker.internal:8600/v1/me` must return **401** (header stripped).
 - [ ] T012 **Deploy release A** through the release flow (staging → ff-merge → deploy → SHA check); then confirm **one nightly cron run completes** before any front work deploys.
