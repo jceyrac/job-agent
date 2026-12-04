@@ -178,7 +178,7 @@ When R1 starts, the developer (Claude Code) finds: the design tokens wired in, t
 
 ## Assumptions
 
-- **Verified 2026-12-04 (Tailscale docs):** `tailscale serve` adds `Tailscale-User-Login` and `Tailscale-User-Name` to proxied requests and strips those headers if a client sends them itself; it does not set them for traffic from tagged devices, and Tailscale advises that the backend listen on localhost only. Consequence for the plan: the `api` container listens on `0.0.0.0:8601` inside the compose network, so FR-003 needs a path that only `tailscale serve` can reach. Jean Claude's phone and Mac must be user (untagged) devices.
+- **Verified 2026-12-04 (Tailscale docs):** `tailscale serve` adds `Tailscale-User-Login` and `Tailscale-User-Name` to proxied requests and strips those headers if a client sends them itself; it does not set them for traffic from tagged devices, and Tailscale advises that the backend listen on localhost only. Consequence: before R0 the `api` container listened on `0.0.0.0:8601` inside the compose network, reachable by the other containers; R0 therefore moves `api` to host networking with the trusted listener on verva's loopback (Clarifications 2026-12-04, FR-003). Jean Claude's phone and Mac must be user (untagged) devices.
 - The built front is static files served next to the API (by the API process or a small static server); no new always-on runtime beyond that.
 - Only Jean Claude is on the allowed list; the `user_id` seam stays as in Principle III.
 - Staging uses the existing staging port (`:10000`) per `docs/api-exposure.md`.

@@ -39,10 +39,10 @@ their own). Only root on verva (or `tailscale serve`) can reach the edge listene
 trust as today. The trust decision is keyed by the **local listener port** (`scope["server"][1]`).
 
 **Topology test on staging (SC-002) — fails before the fix.** From inside the `worker` container:
-`curl -H 'Tailscale-User-Login: x' http://127.0.0.1:8601/v1/me` (or `http://api:8601`) must **fail to
-connect**, and the same forged request to `http://host.docker.internal:8600/v1/me` must return **401**
-(identity stripped). The unit test on `scope["server"]` proves the middleware logic; the topology test
-proves the network.
+`curl -H 'Tailscale-User-Login: x' http://host.docker.internal:8601/v1/me` must **fail to connect**
+(the edge is bound to the host loopback only), and the same forged request to
+`http://host.docker.internal:8600/v1/me` must return **401** (identity stripped). The unit test on
+`scope["server"]` proves the middleware logic; the topology test proves the network.
 
 ## Technical Context
 
@@ -131,4 +131,9 @@ host networking).
 
 ## Complexity Tracking
 
-None — no constitution violation to justify.
+The host-networking / identity change is a **topology change that `web_front_enabled` cannot roll
+back** — undoing it requires redeploying the previous SHA (Constitution XI). It is therefore shipped
+as **release A first** (identity middleware + host networking + moving clients to `:8600` + the
+topology test), with one good nightly cron observed, before the front (release B) deploys. Staging
+also needs its own host-network ports (`127.0.0.1:8602` / gateway `:8610`) so it never binds the prod
+ports. No other violation to justify.

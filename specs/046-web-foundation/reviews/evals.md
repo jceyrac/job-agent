@@ -1,0 +1,48 @@
+---
+feature: 046-web-foundation
+agent: evals
+stage: gate
+verdict: changes-requested
+confidence: high
+skills_used: [team-protocol, speckit-analyze (cross-artifact check), speckit-checklist (gate checklist)]
+---
+## Summary
+Pre-implementation gate on `0fafaf6`. Spec, plan and tasks are close: approved mockups, resolved PO decisions, a test plan for FR-003. Verdict: **REVISE**. Four blocking items, all small edits to `tasks.md` and `plan.md`, none needing a new decision. Revision loop 1 of 2.
+
+## Gate checklist
+- [x] Spec: problem, prioritised stories, non-goals, testable acceptance criteria
+- [x] Plan Constitution Check covers I–XI — **but see S1**: Complexity Tracking says "None" while the topology change cannot be rolled back by a flag (XI)
+- [x] No frozen file touched (`core/storage.py` untouched since sessions were dropped; `CLAUDE.md` edit owned by FR-012)
+- [~] Roadmap rules: flag ✓ (`web_front_enabled`), no schema change ✓, **definition of done not tasked** (S2)
+- [ ] Test plan with regression test failing before the fix: **T012 is vacuous, and T011 is ordered after the fix** (B1, B2)
+- [x] UI mockup approved by Jean Claude (`mockups/README.md`, 2026-12-03, canvas `1796325083-d339`)
+- [x] Every "Needs PO decision" resolved (ux-lead, pm-twin, cto: all marked Decided/Resolved)
+- [ ] `/speckit-analyze` findings addressed: **C1 (HIGH) open** (B3). I1 fixed by the orchestrator in `spec.md` › Assumptions, 2026-12-04.
+
+## Findings — blocking
+- **B1 — The staging topology test proves nothing as written** (`tasks.md` T012, `plan.md` › Topology test). From inside `worker`, `http://127.0.0.1:8601` is the worker's **own** loopback, and `http://api:8601` stops resolving once `api` leaves the compose network. Both fail to connect whatever the fix. The meaningful probe goes from `worker` to the **host**: `curl -H 'Tailscale-User-Login: x' http://host.docker.internal:8601/v1/me` must **fail to connect** (edge bound to host loopback only), and the same request to `:8600` must return **401**. Fix T012 and the plan text.
+- **B2 — Test-first order** (`tasks.md` T004 → T011). The spec and quickstart require the FR-003 regression test to fail before the fix, but T011 comes after T004 implements it. Move the unit test (T011) **before** T004 in Phase 2 and mark it "must fail first".
+- **B3 — FR-007 has no task** (analyze C1). Add to T007: identity-resolved requests get exactly `read:me`, `write:me`, `tasks:run`; plus a test that a `tasks:pipeline` or `ingest` route returns 403 for a Tailscale-identified request.
+- **B4 — Staging port collision under host networking** (`scripts/staging.sh`: staging API on `8602`/`10000`). With `network_mode: host`, the staging `api` shares verva's network with prod, so it needs its own edge and internal ports (e.g. `127.0.0.1:8602` / gateway `:8610`) and its own `tailscale serve` mapping for `/` on `10000`. Add a task updating `scripts/staging.sh`; otherwise the first staging run either fails to bind or binds the prod ports.
+
+## Findings — should-fix
+- **S1 — Rollback for the topology change** (Principle XI). `web_front_enabled` rolls back the front, not T005/T006: moving `api` to host networking and repointing tracker, worker and agent to `:8600` can only be undone by redeploying the previous SHA. Record this in Complexity Tracking, and **ship it as its own deploy first** (T005, T006 and the topology test), with one nightly cron passed before the front deploy. That keeps the risky change small and observable.
+- **S2 — Definition of done not tasked.** T022/T025 cover the flag and the SCs, but the Principle XI checks need explicit steps: next nightly cron OK, tracker smoke test (feed, status change, job page), parity script green, FELFEL and Lausanne cases unchanged. These matter here because R0 changes the URL every internal client uses.
+- **S3 — Ops docs.** The new `tailscale serve` mapping for `/` (prod 8443, staging 10000) and the two listeners belong in `docs/infrastructure.md` and `docs/api-exposure.md`. Add a task: verva is deploy-only, so the commands must be written down, not improvised.
+
+## Nice-to-have
+- C2 (no-secret guard test): cheap. Assert the built bundle contains no `Bearer`/token strings and that the app writes nothing to `localStorage` except UI preferences.
+- C3 (perf at validation only): acceptable for R0.
+- The dependency list in T001 omits the linter (ESLint or Biome). Name it, with the same 14-day pin rule.
+
+## Agent QA (this feature)
+- **cto:** caught the Docker publish/loopback flaw and the frozen-file issue, and proposed the simpler per-request identity. PASS (S1–S10 ≥ 4, guardrails ok).
+- **pm-twin:** pushed back on two cuts, and the PO kept one of them (manual CV edit). PASS.
+- **ux-lead:** PASS. Cite: contrast finding with the measured ratio, cut list mapped to use cases.
+- **Orchestrator note:** I1 was a spec edit and was applied directly (allowed: spec text is the orchestrator's). No agent wrote outside its own review file.
+
+## Hand-offs
+- **Main session (Claude Code):** apply B1–B4 and S1–S3 to `tasks.md`/`plan.md`, re-run `/speckit-analyze`, then ask evals for loop 2.
+
+## Skill proposals
+none
