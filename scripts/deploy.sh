@@ -54,7 +54,11 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
-echo "=== Restarting tracker ==="
+echo "=== Recreating services (down first so the pinned network subnet is applied) ==="
+# The compose `default` network carries an explicit subnet (172.31.251.0/24).
+# A network-definition change — or the first deploy after pinning — needs the old
+# network gone before `up` can recreate it. `down` preserves the job_data volume.
+docker compose down
 docker compose up -d tracker
 
 echo "=== Seeding companies ==="
@@ -65,7 +69,7 @@ docker cp data/companies.json job-tracker:/app/data/companies.json
 docker exec job-tracker python -m core.seed
 
 echo "=== Starting API (after seed — first DB open avoids a migration race) ==="
-docker compose up -d api
+docker compose up -d api api-internal
 
 echo "=== Starting worker (task queue consumer) ==="
 docker compose up -d worker
