@@ -43,11 +43,11 @@ services:
     build: .
     container_name: job-api-internal
     network_mode: host
-    # Internal listener — the Docker host gateway only (R1). Refuses 0.0.0.0/:: so the
-    # bearer-token API is never bound in clear text on the LAN. Identity headers are
-    # stripped on this port.
+    # Internal listener — docker0's gateway (172.17.0.1), what the other containers'
+    # host.docker.internal resolves to. Refuses 0.0.0.0/:: so the bearer-token API is
+    # never bound in clear text on the LAN. Identity headers are stripped on this port.
     command: |
-      sh -c 'h="$${DOCKER_GATEWAY_IP:-172.31.251.1}"; [ "$$h" != "0.0.0.0" ] && [ "$$h" != "::" ] || { echo "refusing 0.0.0.0/:: for internal listener" >&2; exit 1; }; exec uvicorn api.main:app --host "$$h" --port 8600'
+      sh -c 'h="$${DOCKER_GATEWAY_IP:-172.17.0.1}"; [ "$$h" != "0.0.0.0" ] && [ "$$h" != "::" ] || { echo "refusing 0.0.0.0/:: for internal listener" >&2; exit 1; }; exec uvicorn api.main:app --host "$$h" --port 8600'
     volumes:
       - job_data:/app/data
     env_file:

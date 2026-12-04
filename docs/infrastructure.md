@@ -25,25 +25,28 @@ loopback port.
 ## Docker subnets and firewall (spec 046)
 
 The API runs two host-network listeners (FR-003): the **edge** listener on
-`127.0.0.1:8601` (Tailscale only) and the **internal** listener on the Docker
-bridge gateway, reached by the other containers via `host.docker.internal`.
+`127.0.0.1:8601` (Tailscale only) and the **internal** listener on docker0's
+gateway (`172.17.0.1`), which is what `host.docker.internal` resolves to inside
+the other containers.
 
-Subnets are pinned so the gateway (the internal listener's bind) is deterministic:
+The compose/staging bridge subnets are pinned so the containers' **source** IPs
+are stable — the `from` side of the firewall rule. The internal listener's
+**destination** is always docker0's gateway:
 
-| Network | Subnet | Gateway (internal listener) |
+| Network | Containers live on (source) | Internal listener (destination) |
 |---|---|---|
-| prod compose (`default`) | `172.31.251.0/24` | `172.31.251.1:8600` |
-| staging (`job-agent-staging`) | `172.31.250.0/24` | `172.31.250.1:8610` |
+| prod compose (`default`) | `172.31.251.0/24` | `172.17.0.1:8600` |
+| staging (`job-agent-staging`) | `172.31.250.0/24` | `172.17.0.1:8610` |
 
 The host firewall (ufw) must allow the containers to reach the internal listener
-on the gateway — and **only** that. The edge listener stays loopback-only, never
-firewalled open.
+on docker0's gateway — and **only** that. The edge listener stays loopback-only,
+never firewalled open.
 
 ```bash
-# prod: compose containers → internal API listener
-ufw allow from 172.31.251.0/24 to 172.31.251.1 port 8600 proto tcp
+# prod: compose containers → internal API listener (docker0 gateway)
+ufw allow from 172.31.251.0/24 to 172.17.0.1 port 8600 proto tcp
 # staging: staging containers → staging internal API listener
-ufw allow from 172.31.250.0/24 to 172.31.250.1 port 8610 proto tcp
+ufw allow from 172.31.250.0/24 to 172.17.0.1 port 8610 proto tcp
 ```
 
 `scripts/staging.sh up` verifies the staging internal listener is reachable from

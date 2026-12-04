@@ -138,7 +138,9 @@ up() {
     sh -c 'umask 077; T=$(python -m scripts.api_token create --name staging-ingest --scopes ingest --user platform | head -n 1); [ -n "$T" ] || { echo "ERROR: empty ingest token" >&2; exit 1; }; printf "%s" "$T" > '"$INGEST_TOKEN_FILE"
 
   # 4b. The dedicated bridge the worker/run use to reach the API. Pinned subnet so
-  #     the gateway (172.31.250.1) — the internal listener's bind — is deterministic.
+  #     the containers' source IPs (172.31.250.0/24) are stable — the `from` side of
+  #     the ufw rule admitting container→host traffic. The internal listener itself
+  #     binds to docker0's gateway (172.17.0.1), what host.docker.internal resolves to.
   docker network create --subnet 172.31.250.0/24 "$NETWORK" >/dev/null
 
   # 5. Start the tracker. Streamlit binds 0.0.0.0 inside the container (same as
@@ -181,7 +183,7 @@ up() {
   # 8. Start the API internal listener on the Docker bridge gateway (R1, R6): it
   #    strips the identity headers and is reached by the worker/run containers via
   #    host.docker.internal:${API_INTERNAL_PORT}. Refuse 0.0.0.0/::.
-  local gateway="${DOCKER_GATEWAY_IP:-172.31.250.1}"
+  local gateway="${DOCKER_GATEWAY_IP:-172.17.0.1}"
   [ "$gateway" != "0.0.0.0" ] && [ "$gateway" != "::" ] \
     || die "DOCKER_GATEWAY_IP must not be 0.0.0.0/:: (got '$gateway')"
   docker run -d --name "$API_INTERNAL_CONTAINER" \
