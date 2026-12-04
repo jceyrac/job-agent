@@ -2,7 +2,7 @@
 feature: 046-web-foundation
 agent: evals
 stage: gate
-verdict: changes-requested
+verdict: approve
 confidence: high
 skills_used: [team-protocol, speckit-analyze (cross-artifact check), speckit-checklist (gate checklist)]
 ---
@@ -46,3 +46,18 @@ Pre-implementation gate on `0fafaf6`. Spec, plan and tasks are close: approved m
 
 ## Skill proposals
 none
+
+---
+## Loop 2 — 2026-12-04, commit `e2f2b30`: **PASS**
+Verified in the files, not from the analyze report:
+- **B1** fixed: `tasks.md` T011 and `plan.md` › Topology test probe `host.docker.internal:8601` (must fail to connect) and `:8600` (must return 401).
+- **B2** fixed: the FR-003 unit test is T004, ahead of the middleware (T005), marked "Must fail first".
+- **B3** fixed: T008 grants exactly `read:me`/`write:me`/`tasks:run`, with a 403 test on `tasks:pipeline`/`ingest`. Analyze coverage is 19/19.
+- **B4** fixed: T010 gives staging its own host ports (`127.0.0.1:8602` / gateway `:8610`, `/` on `10000`). `scripts/staging.sh` itself is changed during implementation.
+- **S1** fixed: release A (T004–T012) ships first and waits for one nightly cron before release B. Recorded in `plan.md` › Complexity Tracking.
+- **S2** fixed: T025 runs the definition of done (nightly cron, tracker smoke test, parity script, FELFEL/Lausanne, flag off/on).
+- **S3** fixed: T024 covers the ops docs. ESLint is named in T001/T003.
+- Still open, not blocking: C2 (no-secret guard test, recommended into T008 or the front tests) and C3 (perf measured at validation).
+- Wording leftover: T004 still says "no session", meaning no identity is minted. Harmless.
+
+**Gate: PASS → `/speckit-implement` may start with release A (Phase 2).** Post-implementation gate after T012 (release A) and after T028.
