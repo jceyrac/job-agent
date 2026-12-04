@@ -6,10 +6,10 @@
 
 R0 delivers the foundation of the `web/` front on the phone: a React + Vite + TypeScript
 static app served on the **same tailnet origin as the API** (`https://<verva>.<tailnet>.ts.net:8443/`,
-API at `/api`), signed in **from the device's Tailscale identity** (no password, no token),
-with the four-section app shell, design tokens, and a **read-only Feed** (score chips,
-infinite scroll, job view). Streamlit, bearer-token clients, the worker and the nightly cron
-are untouched (Constitution XI). This spec is also the **first spec** that fixes the `web/`
+API at `/api`), signed in **from the device's Tailscale identity on every request** (no password,
+no token, no session store), with the four-section app shell, design tokens, and a **read-only
+Feed** (score chips, infinite scroll, job view). Streamlit, bearer-token clients, the worker and
+the nightly cron are untouched (Constitution XI). This spec is the **first** that fixes the `web/`
 stack (Constitution › Architecture Constraints › Dépendances) and scopes the "Streamlit-native"
 rule in `CLAUDE.md` to `tracker/` only.
 
@@ -17,73 +17,73 @@ The security-critical piece is **FR-003** — resolved first, below.
 
 ## FR-003 resolution (identity trust boundary)
 
-**Problem.** `tailscale serve` adds `Tailscale-User-Login` / `Tailscale-User-Name` to the
-requests it proxies and strips any copy a client sends itself, so those headers are authentic
-*only* on the tailscale-serve path. But the `api` container binds `0.0.0.0:8601`, so the same
-port is also reachable directly on the compose network at `http://api:8601` by the worker,
-agent and tracker — and those peers could forge the two headers. Trusting the headers on the
-shared port would let any container impersonate the signed-in user.
+**Problem.** `tailscale serve` adds `Tailscale-User-Login` / `Tailscale-User-Name` to the requests
+it proxies and strips any copy a client sends itself, so those headers are authentic *only* on the
+tailscale-serve path. The other compose containers reach the API on the compose network, where
+they could forge the two headers. Trusting the headers on a shared port would let any container
+impersonate the signed-in user.
 
-**Decision — trust by listener, not by header.** The API runs **two listeners on two ports**:
+**Decision — isolate the edge listener with host networking, trust by listener.** The `api` service
+runs with **`network_mode: host`** and binds two sockets:
 
-1. **Edge listener** — the only port `tailscale serve` proxies to (host-published
-   `127.0.0.1:8601`). Here the identity middleware **trusts** `Tailscale-User-Login` /
-   `Tailscale-User-Name`, because `tailscale serve` guarantees them.
-2. **Internal listener** — `http://api:8600` on the compose network, **not published to the
-   host**. Here the middleware **strips** both headers before authentication, so a forged
-   header from any other container is ignored (the request is anonymous).
+1. **Edge listener** — `127.0.0.1:8601`, verva's true loopback (Tailscale's recommendation), the
+   only port `tailscale serve` proxies to. Here the identity middleware **trusts**
+   `Tailscale-User-Login` / `Tailscale-User-Name`.
+2. **Internal listener** — the Docker bridge gateway `:8600` (e.g. `172.17.0.1:8600`), reached by
+   the `tracker`, `worker` and `agent` via `host.docker.internal:host-gateway`. Here the middleware
+   **strips** both headers before authentication, so a forged header from any container is ignored.
 
-The trust decision is keyed by the **local listener port** (`request.scope["server"][1]`), so
-"is this identity header trustworthy" is a property of *which socket the request arrived on* —
-determined by the deployment topology, never by a header a client can set. The worker/agent/
-tracker move their API base URL to `http://api:8600`. The edge listener is bound so compose
-peers cannot reach it (container-loopback bind + host-loopback publish); the exact binding is
-finalized in tasks. `tailscale serve` keeps proxying `https://verva…:8443/api` to the edge port.
+Because `network_mode: host` puts the `api` on the host network namespace, the edge listener's
+`127.0.0.1` is the **host** loopback — unreachable from any other container (their `127.0.0.1` is
+their own). Only root on verva (or `tailscale serve`) can reach the edge listener, which is the same
+trust as today. The trust decision is keyed by the **local listener port** (`scope["server"][1]`).
 
-**Regression test (SC-002) — fails before the fix.** A request to the **internal** listener
-carrying a forged `Tailscale-User-Login` header must be treated as anonymous: no session is
-minted and `GET /v1/me` returns 401. Before the fix the single shared port trusts the forged
-header and mints a session — the test asserts the failure first, then the fix.
+**Topology test on staging (SC-002) — fails before the fix.** From inside the `worker` container:
+`curl -H 'Tailscale-User-Login: x' http://127.0.0.1:8601/v1/me` (or `http://api:8601`) must **fail to
+connect**, and the same forged request to `http://host.docker.internal:8600/v1/me` must return **401**
+(identity stripped). The unit test on `scope["server"]` proves the middleware logic; the topology test
+proves the network.
 
 ## Technical Context
 
-- **Front**: React + Vite + TypeScript (D1), Node build only — **no Node server at runtime**.
-  Inter self-hosted; no third-party runtime resources (FR-011).
-- **API**: FastAPI (unchanged) gains the **session + identity** layer and a static-file mount
-  for the built front (FR-001, FR-013). The API serves both `/` (static) and `/api` (routes).
-- **Auth**: Tailscale identity (D2) → server-side session, HTTP-only/Secure/SameSite cookie,
-  12 h lifetime, silent renewal (FR-002, FR-005). Allowed-login → `user_id` map in config (FR-004).
-- **Session store**: one new expand-only `sessions` table in the existing SQLite DB via
-  `JobStorage` (the browser holds only an opaque cookie). Month-end rule applies (Principle XI).
-- **Storage**: existing SQLite (`data/jobs.db`) + a new `sessions` table.
-- **Testing**: `pytest` (API session/identity/CSRF, incl. the FR-003 regression test) + Vitest
-  for `web/`, typed API client from `api/openapi.json`, lint + type-check in CI (FR-014).
+- **Front**: React + Vite + TypeScript (D1), Node build only — **no Node server at runtime**. Inter
+  self-hosted; no third-party runtime resources (FR-011). SPA deep links (`/jobs/:id`) fall back to
+  `index.html` for non-API paths only.
+- **API**: FastAPI (unchanged) gains the **identity** layer, a static-file mount for the built front,
+  and the `web_front_enabled` flag; `api` moves to host networking (above).
+- **Auth**: per-request Tailscale identity on the trusted path (D2); **no session store, no auth
+  cookie** in R0 (FR-005). Allowed-login → `user_id` map in configuration (FR-004). An `Origin` check
+  guards state-changing requests (FR-006), because `tailscale serve` adds the identity to any request
+  the browser sends, including cross-site ones.
+- **Storage**: **none new** — no `sessions` table, no change to `core/storage.py` (which is frozen).
+- **Testing**: `pytest` (identity/Origin, incl. the FR-003 unit + staging topology tests) + Vitest for
+  `web/`, a typed API client from `api/openapi.json`, lint + type-check in CI (FR-014).
 - **Target platform**: iPhone (Safari, Tailscale) + desktop browser; Docker compose on verva.
-- **Deploy**: existing flow (branch → exact-SHA staging → ff-only merge → deploy → SHA check),
-  front switchable off by a flag without redeploying the API (FR-013).
-- **Constraints**: tailnet-only (Principle VII); no schema deploy in the last 5 days of the month.
+- **Deploy**: existing flow (branch → exact-SHA staging → ff-only merge → deploy → SHA check); the
+  front is switchable off via the `web_front_enabled` config key (FR-013) without redeploying the API.
 
 ## Model assignment (PO directive)
 
 - **DeepSeek** (the session's model): the React **shell**, the **Feed**, and the **CI** config.
-- **Claude model**: the **session and identity code** (the API middleware, cookie/session store,
-  allowed-login mapping, and the FR-003 boundary) — the security-critical path.
+- **Claude model**: the **session and identity code** — the identity middleware, allowed-login map,
+  and the FR-003 boundary (the security-critical path). (No session *store*, but the trust boundary
+  and identity mapping are still Claude's.)
 
 ## Constitution Check
 
-- **VII (security, least privilege)** — PASS. Tailnet-only; sessions carry only user-space
-  read/write + `tasks:run`, never `tasks:pipeline`/`ingest` (FR-007); no secret in the bundle or
-  `localStorage` (FR-005); FR-003 makes identity headers unforgeable from the compose network.
-- **IV (deterministic structure)** — PASS. No LLM in R0; the front reads `/v1` and renders; the
-  signed-in user and allowed-list are deterministic.
-- **X (user space)** — PASS. The front is keyed by `user_id` via `/v1/me`; the allowed-login map
-  is configuration, not user data; `sessions` is user-scoped.
+- **VII (security, least privilege)** — PASS. Tailnet-only; identity requests carry only
+  `read:me`/`write:me`/`tasks:run`, never `tasks:pipeline`/`ingest` (FR-007); no secret in the bundle
+  or `localStorage` (FR-005); FR-003 makes identity unforgeable from any container.
+- **IV (deterministic structure)** — PASS. No LLM in R0; the front reads `/v1` and renders; identity
+  and allowed-list are deterministic.
+- **X (user space)** — PASS. The front is keyed by `user_id` via `/v1/me`; the allowed-login map is
+  configuration, not user data.
 - **XI (migration, always operational)** — PASS. Streamlit and bearer-token clients untouched
-  (FR-008); the front is behind a flag (FR-013); the `sessions` table is expand-only and
-  gated by the month-end rule.
-- **V (surgical)** — PASS. New `web/` tree + a thin `api/` session/identity layer; no change to
-  `core/storage.py` beyond the `sessions` table (the spec explicitly owns this).
-- I, II, III, VI, VIII, IX — not applicable to R0 (no scraping/scoring/profile changes).
+  (FR-008); the front is behind the `web_front_enabled` flag (FR-013); **no schema change**, so the
+  month-end rule is moot.
+- **V (surgical)** — PASS. New `web/` tree + a thin `api/` identity layer; `core/storage.py` is not
+  touched (frozen).
+- I, II, III, VI, VIII, IX — not applicable to R0.
 
 ## Project Structure
 
@@ -101,18 +101,33 @@ web/                          # NEW — React + Vite + TypeScript (Node build on
 └── package.json
 
 api/
-├── session.py                # server-side session store (opaque cookie) — Claude
 ├── identity.py               # Tailscale identity middleware + FR-003 trust boundary — Claude
-├── static.py                 # static front mount at `/`
-└── routers/session.py        # sign-in/refresh/CSRF endpoints — Claude
+├── static.py                 # static front mount at `/` + SPA fallback + web_front_enabled flag
+└── routers/                  # (unchanged) /v1 routers
+
+Dockerfile                    # multi-stage: Node build stage → runtime image without Node
+docker-compose.yml            # api → network_mode: host; tracker/worker/agent → host.docker.internal:8600
 
 tests/
-├── test_session_identity.py  # FR-003 regression test + session/CSRF tests
-└── web/ (vitest)             # front tests (in web/ or tests/web/)
+├── test_identity.py          # FR-003 unit + topology test, Origin/CSRF test
+└── web/ (vitest)             # front tests
 ```
 
-**Structure Decision**: a new `web/` tree (static SPA) + a thin session/identity layer in `api/`;
-the API serves the built front, so no new always-on runtime beyond the existing `api` service.
+**Structure Decision**: a new `web/` tree (static SPA) + a thin identity/static layer in `api/`; the
+API serves the built front, so no new always-on runtime beyond the existing `api` service (now on
+host networking).
+
+## Key tasks to make explicit (cto should-fix 3–7)
+
+1. Static + API routing on one edge port (second `tailscale serve` mapping for `/`, SPA fallback for
+   non-`/v1`, `/docs`, `/openapi.json` paths) + tests.
+2. `web_front_enabled` config key read at request time (rolls the front off in seconds, FR-013).
+3. New dependencies pinned with versions ≥ 14 days old (react, react-dom, react-router, vite,
+   typescript, vitest, openapi-typescript, lucide-react, self-hosted Inter).
+4. Multi-stage Docker build (Node build stage, Node absent at runtime); CI builds `web/` before the
+   image so a broken front fails CI, not the deploy.
+5. Constitution PATCH recording the `web/` stack; `CLAUDE.md` edit scoping "Streamlit-native" to
+   `tracker/`; moving the three internal clients to `:8600` (FR-012).
 
 ## Complexity Tracking
 

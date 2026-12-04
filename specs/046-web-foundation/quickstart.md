@@ -4,40 +4,42 @@
 
 - `pip install -e ".[dev]"`; Node ≥ 20 (Vite build only, no server at runtime).
 - `web/` deps: `cd web && npm ci`.
-- Tailscale on the Mac/phone, with both as user (untagged) devices on the allowed list.
+- Tailscale on the Mac/phone, both as user (untagged) devices on the allowed list.
 
 ## Static + unit
 
 ```bash
 ruff check .
-python -m pytest tests/                     # incl. FR-003 + session/CSRF regression tests
+python -m pytest tests/                     # incl. identity/Origin + FR-003 tests
 cd web && npm run lint && npm run typecheck && npm run test
 ```
 
-## FR-003 regression test (must fail before the fix)
+## FR-003 topology test (must fail before the fix, run on staging)
 
 ```bash
-python -m pytest tests/test_session_identity.py -k forged_header_on_internal_port
+# from inside the worker container:
+curl -H 'Tailscale-User-Login: x' http://127.0.0.1:8601/v1/me     # MUST fail to connect (edge unreachable)
+curl -H 'Tailscale-User-Login: x' http://host.docker.internal:8600/v1/me  # MUST return 401 (header stripped)
 ```
 
-Expected: a request to the **internal** listener (`http://api:8600`) with a forged
-`Tailscale-User-Login` header is anonymous — `GET /v1/me` → 401, no session minted. Before the
-fix the shared port trusts it and a session is minted.
+The unit test on `scope["server"]` proves the middleware logic; this proves the network split.
+Before the fix, the forged header on the shared port is trusted and a request is treated as
+signed-in.
 
 ## End-to-end on the tailnet
 
-1. **US1 (sign-in)**: from the phone on the tailnet, open `https://<verva>…:8443/` → shell loads,
-   shows the signed-in name from `/v1/me`, no login form. Off-tailnet → unreachable. A tailnet
-   device not on the allowed list → "This device isn't allowed", all `/v1` calls 401.
-2. **US2 (shell)**: at 390 px and 1440 px, the four sections show (bottom bar / left rail); the
-   three placeholders link to the Streamlit page; keyboard reaches every tab.
-3. **US3 (Feed)**: first page of scored jobs (score first, then newest), scroll loads the next
-   page ("Loading more jobs…"), Hot/Solid/Maybe chips filter, tapping a row opens the job with
-   score/reason/attributes/sources/description + "Open in Streamlit".
-4. **US4 (ship)**: staging `:10000` first, then prod; nightly cron OK, tracker smoke test OK; the
-   flag turns the front off in < 1 min without touching `/api` or Streamlit.
+1. **US1 (identity)**: phone on the tailnet → shell shows the signed-in name from `/v1/me`, no login
+   form. Off-tailnet → unreachable. A tailnet device not on the allowed list → "This device isn't
+   allowed", all `/v1` calls 401.
+2. **US2 (shell)**: 390 px and 1440 px, four sections (bottom bar / left rail), placeholders link to
+   the Streamlit page, keyboard reaches every tab.
+3. **US3 (Feed)**: first page of scored jobs (score first, then newest), scroll loads the next page,
+   Hot/Solid/Maybe chips filter, tapping a row opens the job + "Open in Streamlit".
+4. **US4 (ship)**: staging `:10000` first, then prod; nightly cron OK, tracker smoke test OK;
+   `web_front_enabled` off → the front stops serving in < 1 min, `/api` and Streamlit unaffected.
 
 ## Definition of done
 
-SC-001…SC-007 per spec.md — phone sign-in < 2 s, zero credentials; SC-002 (forged header rejected);
-allowed-list isolation; Principle XI checks; flag on/off < 1 min; Lighthouse accessibility ≥ 95.
+SC-001…SC-007 per spec.md — phone sign-in < 2 s, zero credentials; SC-002 (forged header rejected on
+the internal listener, edge unreachable from containers); allowed-list isolation; Principle XI checks;
+flag on/off < 1 min; Lighthouse accessibility ≥ 95.
