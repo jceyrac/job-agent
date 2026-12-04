@@ -103,7 +103,10 @@ def test_staging_sh_loopback_only_and_binds_all_interfaces():
         )
 
     assert _flag_value(src, "--server.address") == "0.0.0.0"
-    assert _flag_value(src, "--host") == "0.0.0.0"
+    # API edge listener binds loopback; internal listener binds the bridge gateway
+    # (R1/R6), never 0.0.0.0.
+    assert "--host 127.0.0.1" in src
+    assert '--host "$gateway"' in src
 
 
 # ── Negative fixtures — the scanners must catch each violation ────────────────

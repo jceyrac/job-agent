@@ -32,6 +32,10 @@ API_PORT="8602"
 # Tailscale HTTPS port for the staging API. Must never collide with prod
 # (8443) or nginx (443 — Nextcloud): staging uses 10000.
 API_HTTPS_PORT="10000"
+# Internal listener (host networking, R1/R6): the Docker bridge gateway, reached
+# by the worker/one-shot containers via host.docker.internal. Identity stripped.
+API_INTERNAL_CONTAINER="job-agent-staging-api-internal"
+API_INTERNAL_PORT="8610"
 WORKER_CONTAINER="job-agent-staging-worker"
 # Dedicated bridge so the worker/one-shot `run` containers can reach the staging
 # API by its compose-style service name `api` (spec 045 — the ingest client's
@@ -156,14 +160,31 @@ up() {
   assert_serve_port_free "$PORT"
   tailscale serve --bg "--tcp=${PORT}" "tcp://127.0.0.1:${PORT}"
 
-  # 7. Start the API on the same image/volume/env (spec 041, FR-011). It joins
-  #    the staging bridge under the alias `api` so the worker/run containers can
-  #    reach it by the compose-style name `http://api:8601` (spec 045). uvicorn
-  #    binds 0.0.0.0 inside the container — like the tracker's streamlit — so the
-  #    port mapping reaches it; the host publishes loopback-only.
+  # 7. Start the API edge listener on the host network (FR-003, spec 046): it
+  #    binds verva's loopback on ${API_PORT} — tailscale serve's only target, and
+  #    the only port that trusts the Tailscale identity headers.
   docker run -d --name "$API_CONTAINER" \
-    --network "$NETWORK" --network-alias api \
-    -p "127.0.0.1:${API_PORT}:8601" \
+    --network host \
+    --env-file "$ENV_FILE" \
+    -e JOB_AGENT_DATA_DIR=/app/data \
+    -e JOB_AGENT_REQUIRE_DB=1 \
+    -e TAILSCALE_EDGE_PORTS="${API_PORT}" \
+    -e WEB_ALLOWED_ORIGINS="https://verva.taild1340b.ts.net:${API_HTTPS_PORT}" \
+    -e GMAIL_APP_PASSWORD= \
+    -e NOTIFY_TO= \
+    -e JOPLIN_TOKEN= \
+    -v "$VOLUME":/app/data \
+    "$IMAGE" \
+    uvicorn api.main:app --host 127.0.0.1 --port "${API_PORT}"
+
+  # 8. Start the API internal listener on the Docker bridge gateway (R1, R6): it
+  #    strips the identity headers and is reached by the worker/run containers via
+  #    host.docker.internal:${API_INTERNAL_PORT}. Refuse 0.0.0.0/::.
+  local gateway="${DOCKER_GATEWAY_IP:-172.17.0.1}"
+  [ "$gateway" != "0.0.0.0" ] && [ "$gateway" != "::" ] \
+    || die "DOCKER_GATEWAY_IP must not be 0.0.0.0/:: (got '$gateway')"
+  docker run -d --name "$API_INTERNAL_CONTAINER" \
+    --network host \
     --env-file "$ENV_FILE" \
     -e JOB_AGENT_DATA_DIR=/app/data \
     -e JOB_AGENT_REQUIRE_DB=1 \
@@ -172,9 +193,11 @@ up() {
     -e JOPLIN_TOKEN= \
     -v "$VOLUME":/app/data \
     "$IMAGE" \
-    uvicorn api.main:app --host 0.0.0.0 --port 8601
+    uvicorn api.main:app --host "$gateway" --port "${API_INTERNAL_PORT}"
 
-  # 8. Expose the API on the tailnet under /api (TLS, path-stripped).
+  # 9. Expose the API on the tailnet under /api (TLS, path-stripped). The front at
+  #    `/` (FR-001) is served by the same edge listener once T013 lands; its Serve
+  #    mapping is added then.
   assert_serve_port_free "$API_HTTPS_PORT"
   tailscale serve --bg "--https=${API_HTTPS_PORT}" --set-path /api "http://127.0.0.1:${API_PORT}"
 
@@ -185,10 +208,11 @@ up() {
   #    `scrape`/`scrape_monitored` task goes through the API (spec 045, US4).
   docker run -d --name "$WORKER_CONTAINER" \
     --network "$NETWORK" \
+    --add-host host.docker.internal:host-gateway \
     --env-file "$ENV_FILE" \
     -e JOB_AGENT_DATA_DIR=/app/data \
     -e JOB_AGENT_REQUIRE_DB=1 \
-    -e JOB_AGENT_API_URL=http://api:8601 \
+    -e JOB_AGENT_API_URL=http://host.docker.internal:${API_INTERNAL_PORT} \
     -e JOB_AGENT_API_TOKEN= \
     -e JOB_AGENT_API_TOKEN_FILE="$INGEST_TOKEN_FILE" \
     -e INGEST_VIA_API=on \
@@ -229,10 +253,11 @@ run() {
 
   docker run --rm \
     --network "$NETWORK" \
+    --add-host host.docker.internal:host-gateway \
     --env-file "$ENV_FILE" \
     -e JOB_AGENT_DATA_DIR=/app/data \
     -e JOB_AGENT_REQUIRE_DB=1 \
-    -e JOB_AGENT_API_URL=http://api:8601 \
+    -e JOB_AGENT_API_URL=http://host.docker.internal:${API_INTERNAL_PORT} \
     -e JOB_AGENT_API_TOKEN="$api_token" \
     -e JOB_AGENT_API_TOKEN_FILE="$api_token_file" \
     -e INGEST_VIA_API="$ingest_via_api" \
@@ -246,6 +271,7 @@ run() {
 down() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
   docker rm -f "$API_CONTAINER" >/dev/null 2>&1 || true
+  docker rm -f "$API_INTERNAL_CONTAINER" >/dev/null 2>&1 || true
   docker rm -f "$WORKER_CONTAINER" >/dev/null 2>&1 || true
   tailscale serve --bg "--tcp=${PORT}" off >/dev/null 2>&1 || true
   tailscale serve --bg "--https=${API_HTTPS_PORT}" off >/dev/null 2>&1 || true
@@ -262,6 +288,9 @@ down() {
   fi
   if docker ps -a --format '{{.Names}}' | grep -qx "$API_CONTAINER"; then
     echo "leftover: container $API_CONTAINER" >&2; leftover=1
+  fi
+  if docker ps -a --format '{{.Names}}' | grep -qx "$API_INTERNAL_CONTAINER"; then
+    echo "leftover: container $API_INTERNAL_CONTAINER" >&2; leftover=1
   fi
   if docker ps -a --format '{{.Names}}' | grep -qx "$WORKER_CONTAINER"; then
     echo "leftover: container $WORKER_CONTAINER" >&2; leftover=1
