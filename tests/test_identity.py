@@ -172,3 +172,22 @@ def test_sse_streams_through_middlewares(app):
     r = _client(app, 8601).get("/stream")
     assert r.status_code == 200
     assert "data: one" in r.text and "data: two" in r.text
+
+
+def test_cross_origin_post_with_bearer_not_rejected(app):
+    # F2: the bearer exemption must match "Bearer …" (capitalized), not just "bearer ".
+    r = _client(app, 8601).post("/change", headers={
+        "Authorization": "Bearer secret-token",
+        "Origin": "https://evil.example.com",
+    })
+    assert r.status_code == 200
+
+
+def test_real_app_wiring_forged_401_edge_200(api_env, monkeypatch):
+    # F1: exercise the real create_app() wiring (api/main.py middlewares), not the
+    # test-only app — deleting the add_middleware lines must fail this test.
+    monkeypatch.setenv("TAILSCALE_ALLOWED_USERS", json.dumps({"jean@example.com": "user-a"}))
+    internal = TestClient(api_env.app, base_url="http://verva:8600")
+    assert internal.get("/v1/me", headers={"Tailscale-User-Login": "jean@example.com"}).status_code == 401
+    edge = TestClient(api_env.app, base_url="http://verva:8601")
+    assert edge.get("/v1/me", headers={"Tailscale-User-Login": "jean@example.com"}).status_code == 200

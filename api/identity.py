@@ -126,7 +126,7 @@ class OriginCheckMiddleware:
         if (
             scope["type"] == "http"
             and scope.get("method") in ("POST", "PUT", "PATCH", "DELETE")
-            and not (_get_header(scope, "authorization") or "").startswith("bearer ")
+            and not (_get_header(scope, "authorization") or "").lower().startswith("bearer ")
             and not _same_origin(scope)
         ):
             await _reject(send, 403, "Cross-origin request rejected")
