@@ -12,5 +12,5 @@ python-docx>=1.0.0
 pypdf>=3.0.0
 langgraph>=1.2,<2
 langgraph-checkpoint-sqlite>=3.0,<4
-fastapi>=0.110,<0.143
+fastapi>=0.110,<0.142
 uvicorn>=0.29,<1
