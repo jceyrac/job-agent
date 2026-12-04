@@ -41,3 +41,23 @@ Good plan: same origin, no new runtime, Claude on the security path, FR-003 trea
 
 ## Skill proposals
 none
+
+---
+## Post-implementation review: release A (T001–T009), commit `cf46a2d`, 2026-12-04
+verdict: **changes-requested** · reviewer: cto (Claude chat; replaces Claude authorship, per PO)
+
+### Blocking (fix before T010/staging)
+- **R1 — The internal listener binds every host interface.** With `network_mode: host`, `uvicorn … --host 0.0.0.0 --port 8600` (`docker-compose.yml`, api `command`) listens on verva's LAN interface and on `tailscale0`, in plain HTTP. Today the API is reachable only on `127.0.0.1` plus Serve's TLS. This exposes the bearer-token API in clear text on the LAN: a Principle VII regression, even though identity headers are stripped there. Bind the Docker host gateway only (`${DOCKER_GATEWAY_IP:-172.17.0.1}`, the address `host-gateway` resolves to), and add a startup guard that refuses `0.0.0.0`/`::` for the internal listener.
+- **R2 — Trust is default-allow.** `api/identity.py`: `IdentityTrustMiddleware` strips headers only when the port is in `_INTERNAL_PORTS`, and `_EDGE_PORTS` is never used. Any port not listed is therefore **trusted**, including staging's internal `:8610` unless someone remembers `TAILSCALE_INTERNAL_PORTS`, and any future listener. Invert it: **strip unless the port is in `_EDGE_PORTS`**. Drop `TAILSCALE_INTERNAL_PORTS`.
+- **R3 — The FR-003 regression test doesn't exercise the real path.** `tests/test_identity.py:69` tests the helper `strip_identity_headers()`, but the middleware re-implements the filter inline rather than calling the helper. A bug in the middleware would pass the test. Add an app-level test that sends an ASGI request with `scope["server"] = ("172.17.0.1", 8600)` and a forged header to `/v1/me`, expecting 401, plus the same request on an **unlisted** port (expect 401, which proves R2). Make the middleware call the helper.
+
+### Should-fix (before release B, can ride with the above)
+- **R4 — Origin check versus Serve's Host header.** `_same_origin` compares `Origin` with `Host`. If `tailscale serve` forwards a rewritten `Host` (backend address), every legitimate same-origin POST from the front gets a 403. Read-only R0 won't notice; R1 will. Compare instead against an explicit `WEB_ALLOWED_ORIGINS` (prod `https://verva.taild1340b.ts.net:8443`, staging `:10000`). Check during staging what Host Serve actually forwards, and record it in T024 docs.
+- **R5 — Use pure ASGI middleware rather than `BaseHTTPMiddleware`.** The tasks router streams SSE (`api/routers/tasks.py:64`, `StreamingResponse`). `BaseHTTPMiddleware` wraps responses and is the documented source of streaming and cancellation issues in Starlette (1.8.0 here). Both new middlewares are a few lines as plain ASGI (`scope`/`receive`/`send`). Add an SSE smoke test through the middlewares.
+- **R6 — Process supervision.** `sh -c "uvicorn … & uvicorn … & wait"`: if one uvicorn dies, the container stays "up" with half an API, and `sh` doesn't forward SIGTERM (10 s kill on every deploy). Run two compose services from the same image instead (`api` = edge 127.0.0.1:8601, `api-internal` = gateway:8600, both `network_mode: host`, `restart: unless-stopped`). SQLite WAL with `BEGIN IMMEDIATE` already handles several processes (worker today).
+
+### Good
+- Bearer wins over identity, keeping its own scopes (`api/deps.py`). Identity path gets exactly `IDENTITY_SCOPES`. Case-insensitive stripping of all duplicates. Allowed list empty or invalid refuses everyone. 841 tests green.
+
+### Gate
+Fix R1–R3 (and R4–R6 if done together), then T010 + staging topology test. The topology test should also check, from another LAN machine or the Mac off-tailnet, that `verva:8600` refuses connections (R1).

@@ -15,8 +15,7 @@ services:
     environment:
       - JOB_AGENT_DATA_DIR=/app/data
       - JOB_AGENT_REQUIRE_DB=1
-      # The API moved to host networking; internal clients reach it on the
-      # bridge gateway's internal listener (:8600), which strips identity headers.
+      # Internal listener (api-internal) — identity headers are stripped there.
       - JOB_AGENT_API_URL=http://host.docker.internal:8600
     restart: unless-stopped
 
@@ -24,11 +23,31 @@ services:
     build: .
     container_name: job-api
     network_mode: host
-    # FR-003: two listeners, trust keyed by the local port. The edge listener
-    # (127.0.0.1:8601) is tailscale serve's only target → trust the Tailscale
-    # identity headers. The internal listener (:8600) strips them. `0.0.0.0:8600`
-    # is a first cut — restrict to the bridge gateway at staging (T010).
-    command: sh -c "uvicorn api.main:app --host 127.0.0.1 --port 8601 & uvicorn api.main:app --host 0.0.0.0 --port 8600 & wait"
+    # Edge listener — tailscale serve's only target. Trusts the identity headers.
+    command: uvicorn api.main:app --host 127.0.0.1 --port 8601
+    volumes:
+      - job_data:/app/data
+    env_file:
+      - .env
+    environment:
+      - JOB_AGENT_DATA_DIR=/app/data
+      - JOB_AGENT_REQUIRE_DB=1
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  api-internal:
+    build: .
+    container_name: job-api-internal
+    network_mode: host
+    # Internal listener — the Docker host gateway only (R1). Refuses 0.0.0.0/:: so the
+    # bearer-token API is never bound in clear text on the LAN. Identity headers are
+    # stripped on this port.
+    command: |
+      sh -c 'h="$${DOCKER_GATEWAY_IP:-172.17.0.1}"; [ "$$h" != "0.0.0.0" ] && [ "$$h" != "::" ] || { echo "refusing 0.0.0.0/:: for internal listener" >&2; exit 1; }; exec uvicorn api.main:app --host "$$h" --port 8600'
     volumes:
       - job_data:/app/data
     env_file:
@@ -56,7 +75,7 @@ services:
     environment:
       - JOB_AGENT_DATA_DIR=/app/data
       - JOB_AGENT_REQUIRE_DB=1
-      # Internal listener (:8600) — identity headers are stripped there.
+      # Internal listener (api-internal) — identity headers are stripped there.
       - JOB_AGENT_API_URL=http://host.docker.internal:8600
     restart: unless-stopped
     logging:
@@ -78,7 +97,7 @@ services:
     environment:
       - JOB_AGENT_DATA_DIR=/app/data
       - JOB_AGENT_REQUIRE_DB=1
-      # Internal listener (:8600) — identity headers are stripped there.
+      # Internal listener (api-internal) — identity headers are stripped there.
       - JOB_AGENT_API_URL=http://host.docker.internal:8600
     profiles:
       - manual   # triggered by cron, not kept alive

@@ -61,16 +61,25 @@ def test_compose_tracker_loopback_only_and_binds_all_interfaces():
     assert _flag_value(svc["command"], "--server.address") == "0.0.0.0"
 
 
-def test_compose_api_host_networking_edge_loopback():
-    # FR-003 (spec 046): `api` runs on the host network — no `ports` publish. The
-    # edge listener (tailscale serve's only target) binds 127.0.0.1:8601; the
-    # internal listener binds 0.0.0.0:8600 (bridge gateway, identity stripped).
+def test_compose_api_edge_loopback_host_networking():
+    # FR-003 (spec 046): `api` runs on the host network, no `ports` publish; the edge
+    # listener (tailscale serve's only target) binds 127.0.0.1:8601.
     svc = _compose()["services"]["api"]
     assert svc.get("network_mode") == "host"
     assert "ports" not in svc
+    assert "127.0.0.1 --port 8601" in svc["command"]
+
+
+def test_compose_api_internal_binds_gateway_not_wildcard():
+    # R1: the internal listener binds the Docker host gateway (not 0.0.0.0/::) so the
+    # bearer-token API is never in clear text on the LAN.
+    svc = _compose()["services"]["api-internal"]
+    assert svc.get("network_mode") == "host"
+    assert "ports" not in svc
     cmd = svc["command"]
-    assert "127.0.0.1 --port 8601" in cmd   # edge → host loopback only
-    assert "0.0.0.0 --port 8600" in cmd    # internal → all interfaces
+    assert "DOCKER_GATEWAY_IP" in cmd
+    assert "0.0.0.0" in cmd and "::" in cmd  # the guard mentions both
+    assert "--port 8600" in cmd
 
 
 def test_compose_tracker_reaches_api_internal_listener():

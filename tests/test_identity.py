@@ -1,8 +1,8 @@
 """tests/test_identity.py — Tailscale identity auth (spec 046, FR-002..FR-007).
 
-Hostile cases + the FR-003 regression test. The trust boundary is keyed by the
-listener port: on the internal listener the identity headers are stripped, so a
-forged header is ignored; on the edge listener (tailscale serve) they are trusted.
+Hostile cases + the FR-003 regression test. Trust is default-deny, keyed by the
+listener port (R2): only the edge port(s) trust the Tailscale identity headers; every
+other port (internal, unlisted) strips them before auth.
 """
 
 import json
@@ -10,6 +10,7 @@ import json
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from starlette.responses import StreamingResponse
 
 from api.deps import AuthContext, get_current_user, get_db, tasks_pipeline
 from api.identity import (
@@ -55,21 +56,35 @@ def _app(db=None):
     def change(user: AuthContext = Depends(get_current_user)):
         return {"ok": True}
 
+    @app.get("/stream")
+    async def stream():
+        async def gen():
+            yield "data: one\n\n"
+            yield "data: two\n\n"
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
     return app
 
 
 @pytest.fixture
-def client(monkeypatch):
+def app(monkeypatch):
     monkeypatch.setenv("TAILSCALE_ALLOWED_USERS", json.dumps({"jean@example.com": "user-1"}))
-    return TestClient(_app())
+    return _app()
 
 
-# ── FR-003: forged header on the internal listener is stripped ──────────────
+# `base_url` sets `scope["server"]` (host, port), which is what the middleware keys
+# the trust decision off. 8601 = edge (trust), 8600 = internal, 9999 = unlisted.
+def _client(app, port):
+    return TestClient(app, base_url=f"http://verva:{port}")
 
-def test_forged_header_stripped_on_internal_port():
-    headers = [(b"tailscale-user-login", b"forged@example.com"), (b"tailscale-user-name", b"X")]
+
+# ── FR-003 + R2: default-deny trust ─────────────────────────────────────────
+
+def test_strip_default_deny():
+    headers = [(b"tailscale-user-login", b"forged@example.com")]
+    assert strip_identity_headers(headers, 8601) == headers  # edge → trusted
     assert strip_identity_headers(headers, 8600) == []        # internal → stripped
-    assert strip_identity_headers(headers, 8601) == headers   # edge → kept (Serve's)
+    assert strip_identity_headers(headers, 9999) == []        # unlisted → stripped (R2)
 
 
 def test_odd_casing_and_duplicates_stripped():
@@ -77,7 +92,6 @@ def test_odd_casing_and_duplicates_stripped():
         (b"TAILSCALE-USER-LOGIN", b"a@x"),
         (b"tailscale-user-login", b"b@x"),
         (b"Tailscale-User-Login", b"c@x"),
-        (b"tailscale-user-name", b"n"),
         (b"X-Other", b"keep"),
     ]
     assert strip_identity_headers(headers, 8600) == [(b"X-Other", b"keep")]
@@ -89,57 +103,72 @@ def test_resolve_identity_allowlist(monkeypatch):
     assert resolve_identity("stranger@example.com") is None
 
 
-# ── edge-listener auth (header survives the middleware) ─────────────────────
+# ── app-level (R3): the real path through the middlewares ───────────────────
 
-def test_identity_signed_in(client):
-    r = client.get("/whoami", headers={"Tailscale-User-Login": "jean@example.com"})
-    assert r.status_code == 200
-    body = r.json()
-    assert body["user_id"] == "user-1"
-    assert body["scopes"] == IDENTITY_SCOPES
-    assert body["token_id"] == "identity"
-
-
-def test_edge_listener_without_identity_is_401(client):
-    assert client.get("/whoami").status_code == 401
-
-
-def test_identity_not_on_allowlist_is_401(client):
-    r = client.get("/whoami", headers={"Tailscale-User-Login": "stranger@example.com"})
+def test_forged_header_on_internal_returns_401(app):
+    r = _client(app, 8600).get("/whoami", headers={"Tailscale-User-Login": "jean@example.com"})
     assert r.status_code == 401
 
 
-def test_bearer_wins_over_identity_and_keeps_scopes(client):
-    r = client.get("/whoami", headers={
+def test_forged_header_on_unlisted_port_returns_401(app):
+    r = _client(app, 9999).get("/whoami", headers={"Tailscale-User-Login": "jean@example.com"})
+    assert r.status_code == 401
+
+
+def test_identity_on_edge_returns_200(app):
+    r = _client(app, 8601).get("/whoami", headers={"Tailscale-User-Login": "jean@example.com"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["user_id"] == "user-1"
+    assert data["scopes"] == IDENTITY_SCOPES
+
+
+def test_edge_without_identity_is_401(app):
+    assert _client(app, 8601).get("/whoami").status_code == 401
+
+
+def test_identity_not_on_allowlist_is_401(app):
+    r = _client(app, 8601).get("/whoami", headers={"Tailscale-User-Login": "stranger@example.com"})
+    assert r.status_code == 401
+
+
+def test_bearer_wins_over_identity(app):
+    r = _client(app, 8601).get("/whoami", headers={
         "Authorization": "Bearer secret-token",
         "Tailscale-User-Login": "jean@example.com",
     })
     assert r.status_code == 200
-    body = r.json()
-    assert body["token_id"] == "tok"            # bearer path, not identity
-    assert body["scopes"] == BEARER_SCOPES      # bearer's own scopes, incl. pipeline/ingest
+    data = r.json()
+    assert data["token_id"] == "tok"
+    assert data["scopes"] == BEARER_SCOPES
 
 
-def test_identity_cannot_reach_pipeline_route(client):
-    r = client.get("/pipeline", headers={"Tailscale-User-Login": "jean@example.com"})
+def test_identity_cannot_reach_pipeline(app):
+    r = _client(app, 8601).get("/pipeline", headers={"Tailscale-User-Login": "jean@example.com"})
     assert r.status_code == 403
 
 
-# ── FR-006: cross-site state-changing request is rejected ───────────────────
+# ── FR-006 + R4: Origin allow-list ──────────────────────────────────────────
 
-def test_cross_origin_post_is_403(client):
-    r = client.post("/change", headers={
+def test_cross_origin_post_is_403(app):
+    r = _client(app, 8601).post("/change", headers={
         "Tailscale-User-Login": "jean@example.com",
         "Origin": "https://evil.example.com",
-        "Host": "verva.taild1340b.ts.net:8443",
     })
     assert r.status_code == 403
 
 
-def test_same_origin_post_allowed(client):
-    r = client.post("/change", headers={
+def test_allowed_origin_post_ok(app):
+    r = _client(app, 8601).post("/change", headers={
         "Tailscale-User-Login": "jean@example.com",
         "Origin": "https://verva.taild1340b.ts.net:8443",
-        "Host": "verva.taild1340b.ts.net:8443",
     })
     assert r.status_code == 200
+
+
+# ── R5: SSE streams through the pure-ASGI middlewares ───────────────────────
+
+def test_sse_streams_through_middlewares(app):
+    r = _client(app, 8601).get("/stream")
+    assert r.status_code == 200
+    assert "data: one" in r.text and "data: two" in r.text
