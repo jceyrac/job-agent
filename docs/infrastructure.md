@@ -52,6 +52,27 @@ ufw allow from 172.31.250.0/24 to 172.17.0.1 port 8610 proto tcp
 `scripts/staging.sh up` verifies the staging internal listener is reachable from
 the staging network and fails loudly if a firewall rule is missing.
 
+## Identity allow-list (spec 046, FR-004)
+
+The web front signs in from the device's Tailscale identity on every request — no
+password, token or session. `tailscale serve` adds `Tailscale-User-Login` /
+`Tailscale-User-Name` to the requests it proxies and strips any client-sent copy, so
+those headers are authentic only on the edge listener (the internal listener strips
+them before auth and never consults the allow-list).
+
+`TAILSCALE_ALLOWED_USERS` maps `Tailscale-User-Login` → `users.id` as a JSON object.
+It is **default-deny**: empty or missing means everyone is refused. Set it in `.env`
+(see `.env.example`) so both listeners carry it.
+
+```bash
+# get the user id from the live DB:
+sqlite3 data/jobs.db "SELECT id FROM users WHERE display_name='Jean Claude'"
+# then in .env:
+TAILSCALE_ALLOWED_USERS={"jceyrac@github":"<user_id>"}
+```
+
+The user id is server configuration, never shipped in the `web/` bundle.
+
 ## Prerequisite (run once on verva)
 
 `tailscale serve` is a privileged operation. On a fresh install it needs root, so

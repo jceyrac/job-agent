@@ -83,3 +83,15 @@ Fix R1–R3 (and R4–R6 if done together), then T010 + staging topology test. T
   2. **Two narrow firewall rules, no interface match.** Compose-network containers enter through `br-<id>`, not `docker0`, so `in on docker0` would not match. Allow tcp from `172.31.251.0/24` to `172.17.0.1` port `8600` (prod), and from `172.31.250.0/24` to `172.17.0.1` port `8610` (staging). Exact commands are in the chat of 2026-12-04.
   3. Document both in `docs/infrastructure.md` (T024), and make `scripts/staging.sh up` fail with a clear message when `:8610` is unreachable from the staging network.
 - Alternative considered: a Unix socket shared through a volume (no TCP, no firewall). Cleaner, but every API client (tracker, worker, agent, the `core/` HTTP client) needs a transport change. Not worth it for R0.
+
+### Exposure probes from the Mac, staging `31814d1`, 2026-12-04 22:10: **PASS**
+- `ss -ltn` on verva: `127.0.0.1:8601`, `127.0.0.1:8602`, `172.17.0.1:8610`. Nothing on `0.0.0.0`, the LAN or the Tailscale address.
+- LAN `192.168.1.35` on 8600/8601/8610: refused; 8602: timed out, no HTTP. Tailscale `100.74.139.28` on all four: refused. No HTTP answer anywhere.
+- Public `77.196.233.23` (a second address on `eno1`) on all four: TCP accepted in ~9 ms but no HTTP answer within 5 s. Nothing listens on that address for these ports (see `ss`), so the handshake comes from the router/NAT path, not job_agent. Not a job_agent finding; it feeds the separate firewall review.
+- Front door `https://verva.taild1340b.ts.net:10000/api/health`: 200. `/api/v1/me` from the Mac: 401 "This device isn't allowed". The identity headers reach the edge listener; only the allowed list (`jceyrac@github`) is still unset on staging.
+
+### Identity allow-list live, staging `31814d1`, 2026-12-04: **PASS**
+- Set `TAILSCALE_ALLOWED_USERS={"jceyrac@github":"d3095043acd547b58c4195b4207a85fd"}` on the staging `api` + `api-internal` containers (edge uses it; internal strips the headers so it never consults it). `d3095043…` is the human `users.id` (the only non-`platform` row).
+- `/api/v1/me` from the Mac → **200**, `id=d3095043…` "Jean Claude".
+- T011 probes (worker): internal `:8610` → **401** (forged header stripped); edge `:8602` → **unreachable** (loopback-only, `ss -ltn` shows `127.0.0.1:8602` + `172.17.0.1:8610`).
+- `TAILSCALE_ALLOWED_USERS` documented in `.env.example` + `docs/infrastructure.md` so release A can't ship empty.
