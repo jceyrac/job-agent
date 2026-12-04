@@ -28,8 +28,10 @@
 
 - Q: What should R0 let the user do? → A: Foundation plus a **read-only Feed** (infinite-scroll list, open a job); no status changes yet (those stay in Streamlit until R1).
 - Q: Which Feed filters in R0? → A: Score chips only (All / Hot / Solid / Maybe); the full filter sheet and text search move to R1.
-- Q: How long does a sign-in session last? → A: 12 hours, renewed silently from the Tailscale identity while the device is on the tailnet.
+- Q: How long does a sign-in session last? → A: ~~12 hours, renewed silently~~ superseded the same day by the next answer.
 - Q: Should the app install on the phone's home screen? → A: Yes: home-screen icon and full-screen launch; no offline mode.
+- Q (cto plan review): Do we need server-side sessions in R0? → A: No. The Tailscale identity is checked on every request on the trusted path; no cookie, no session store, no schema change. Sessions come later with the public-exposure login (`docs/api-exposure.md`).
+- Q (cto plan review): How is the trusted path isolated from the other containers? → A: The `api` service runs on the host network; the trusted listener binds verva's loopback (`tailscale serve`'s only target), the listener for the other containers binds the Docker bridge gateway. Proven by a topology test on staging.
 
 
 ## User Scenarios & Testing *(mandatory)*
@@ -44,10 +46,10 @@ Jean Claude opens the web app's address on his iPhone (Tailscale connected). He 
 
 **Acceptance Scenarios**:
 
-1. **Given** the phone is on the tailnet and its Tailscale login is on the allowed list, **When** Jean Claude opens the app, **Then** a session is created and the shell shows his name, with no login form.
-2. **Given** a valid session, **When** he closes the tab and comes back within the session lifetime, **Then** he is still signed in.
+1. **Given** the phone is on the tailnet and its Tailscale login is on the allowed list, **When** Jean Claude opens the app, **Then** the shell shows his name, with no login form.
+2. **Given** he closes the tab or the home-screen app, **When** he opens it again later, **Then** he is signed in straight away, with nothing to type.
 3. **Given** a tailnet device whose login is not on the allowed list, **When** it opens the app, **Then** it sees "This device isn't allowed" and every `/v1` call returns 401.
-4. **Given** the session has expired, **When** he opens the app, **Then** a new session is created silently from his Tailscale identity.
+4. **Given** a device is removed from the tailnet, **When** it tries to open the app, **Then** it is refused immediately (it can no longer reach the address).
 5. **Given** an existing agent or the Streamlit tracker using a bearer token, **When** they call the API after this change, **Then** they behave exactly as before.
 
 ---
@@ -120,11 +122,10 @@ When R1 starts, the developer (Claude Code) finds: the design tokens wired in, t
 
 - Tailscale on the phone is off or disconnected → the address does not resolve; nothing to handle in the app, but the PWA/bookmark must not cache a stale signed-in state that shows data offline.
 - A request reaches the API **with Tailscale identity headers but not through `tailscale serve`** (e.g. from another container on the compose network) → it must not be trusted as a signed-in user.
-- A device is removed from the tailnet → it can't reach the app at all, and any session it held expires within 12 hours at most.
-- Two tabs open, one session expires → both recover on the next request without a loop.
-- A state-changing request carries the session cookie but comes from another origin → rejected (CSRF).
+- A device is removed from the tailnet → it can't reach the app at all, immediately.
+- A state-changing request comes from another origin (a page on another site open in the same browser) → rejected (Origin check).
 - The allowed-users list is empty or misconfigured → the app refuses everyone and logs why; the API's bearer-token clients keep working.
-- Month end → no schema change is shipped in the last 5 days of the month (only the session store, if any, is new storage — see Assumptions).
+- Month end → R0 has no schema change, so it is not blocked by the month-end rule.
 
 ## Requirements *(mandatory)*
 
@@ -132,11 +133,11 @@ When R1 starts, the developer (Claude Code) finds: the design tokens wired in, t
 
 - **FR-001**: The web front MUST be served on the same tailnet origin as the API (`https://<verva>.<tailnet>.ts.net:8443/`), with the API remaining at `/api`, so the browser needs no CORS.
 - **FR-002**: The system MUST sign the user in from the Tailscale identity of the requesting device and MUST NOT ask for a password or a pasted token.
-- **FR-003**: Tailscale identity MUST be trusted only on requests that arrived through `tailscale serve`; the same headers on any other path (compose network, loopback without the proxy) MUST be ignored.
+- **FR-003**: Tailscale identity MUST be trusted only on requests that arrived through `tailscale serve`; the same headers on any other path MUST be ignored. The trusted listener MUST NOT be reachable from any other container (verified on staging: a request from the `worker` container to it fails to connect).
 - **FR-004**: A Tailscale login MUST map to a `user_id` only through an explicit allowed list in configuration; unknown logins get no access.
-- **FR-005**: The browser session MUST use an HTTP-only, Secure, SameSite cookie, with a lifetime of 12 hours and silent renewal from the Tailscale identity; no API secret is ever exposed to the page's script or stored in `localStorage`.
-- **FR-006**: State-changing requests authenticated by the session cookie MUST be protected against cross-site requests (Origin check or CSRF token).
-- **FR-007**: A browser session MUST carry only the scopes the front needs (user-space read and write, `tasks:run`); `tasks:pipeline` and `ingest` MUST NOT be granted to it.
+- **FR-005**: The user MUST be identified on every request from the Tailscale identity on the trusted path; R0 has no session store and sets no auth cookie. No API secret is ever exposed to the page's script or stored in `localStorage`.
+- **FR-006**: State-changing requests identified by Tailscale identity MUST be protected against cross-site requests (Origin check), because Serve adds the identity to any request the browser sends, including ones triggered by another site.
+- **FR-007**: A request identified by Tailscale identity MUST carry only the scopes the front needs (user-space read and write, `tasks:run`); `tasks:pipeline` and `ingest` MUST NOT be granted to it.
 - **FR-008**: Existing bearer-token authentication MUST keep working unchanged for the tracker, worker, agents and scripts.
 - **FR-009**: The front MUST render the app shell from the approved mockups: bottom bar on narrow screens, left rail ≥ 1024 px, four sections, light and dark themes from the design-system tokens, Inter self-hosted.
 - **FR-010**: Applications, Network and More MUST show a placeholder with a link to the Streamlit page that covers it today, until their release replaces them.
@@ -152,7 +153,6 @@ When R1 starts, the developer (Claude Code) finds: the design tokens wired in, t
 
 ### Key Entities
 
-- **Browser session**: who is signed in (`user_id`), the Tailscale login it came from, created/expires times, granted scopes. Server-side; the browser holds only an opaque cookie.
 - **Allowed Tailscale login**: a Tailscale user login mapped to a `user_id`. Configuration, not user data.
 
 ### Non-goals
@@ -179,7 +179,6 @@ When R1 starts, the developer (Claude Code) finds: the design tokens wired in, t
 ## Assumptions
 
 - **Verified 2026-12-04 (Tailscale docs):** `tailscale serve` adds `Tailscale-User-Login` and `Tailscale-User-Name` to proxied requests and strips those headers if a client sends them itself; it does not set them for traffic from tagged devices, and Tailscale advises that the backend listen on localhost only. Consequence for the plan: the `api` container listens on `0.0.0.0:8601` inside the compose network, so FR-003 needs a path that only `tailscale serve` can reach. Jean Claude's phone and Mac must be user (untagged) devices.
-- The session store can live in the existing SQLite DB through `JobStorage` (one new table, expand-only) or in signed stateless cookies; the choice is the plan's, with the month-end rule if a table is added.
 - The built front is static files served next to the API (by the API process or a small static server); no new always-on runtime beyond that.
 - Only Jean Claude is on the allowed list; the `user_id` seam stays as in Principle III.
 - Staging uses the existing staging port (`:10000`) per `docs/api-exposure.md`.
