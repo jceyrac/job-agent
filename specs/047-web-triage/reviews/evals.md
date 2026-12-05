@@ -32,3 +32,13 @@ cto fixes carried into the docs: B1 ✅ (offered/system edges, API-layer enforce
 
 ## Coverage after fixes (expected)
 FR-001–003 T011–T012 · FR-004 T002/T012 · FR-005 T001/E2/T011 · FR-006 T013 · FR-007 E2/T011 · FR-008 E4 · FR-009 E2/T017 · FR-010 T014 · FR-011 T018 · FR-012 T021 parity · FR-013 F1 · FR-014 S1/F2 · FR-015 T019 · FR-016 E1 · FR-017–022 E2/T015–T016 · SC-001/002 PO check after release · SC-003 T021 · SC-004 T002 · SC-005 T019 · SC-006 T021 · SC-007 T021.
+
+---
+## Loop 2 (`e7c1827`), 2026-12-05: **PASS → Phase 1 (T001–T013) may start**
+
+E1 → T013 + T029 ✅ · E2 → T004–T006 ✅ · E3 → contracts/data-model + T002 both cases ✅ · E4 → T018 ✅ · F1 T011 ✅ · F2 T016/T025 ✅ · F3 T014/T021 ✅ · F4 T029 ✅ · F5 T028 ✅. Every FR and SC now maps to a task (task IDs above are loop-1 numbering).
+
+One fix to make while implementing T009/T010 (not a re-gate):
+- **"Did a `job_tracking` row exist before?" can't be inferred from `previous`.** A `new` job can already have a row with no history (e.g. a note saved with `PUT /note`, which creates the row without a status change). Record it explicitly: the write adds `previous.had_row: bool`, the undo deletes the row only when it's `false`. T002 adds a third case: note saved on a `new` job → archive → undo keeps the row and the note.
+
+T028 mockups: drafted on the design canvas 2026-12-05 (five R1 artboards, version `1796495361-8a28`), **awaiting PO approval**. Phase 2+ (UI) waits on it. Prod deploy also waits for the release-B nightly check (2026-12-06 07:00 UTC).

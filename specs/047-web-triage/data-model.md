@@ -37,7 +37,7 @@ OR within a facet, AND across facets (FR-018). The query returns `{items, total,
 
 ```json
 { "id": "…", "status": "archived", "…": "…",
-  "undo": { "history_id": 123, "interaction_id": null, "previous": {"status": "new", "notes": "…"} } }
+  "undo": { "history_id": 123, "interaction_id": null, "previous": {"status": "new", "notes": "…", "had_row": false} } }
 ```
 
-`undo` is `null` for non-undoable moves. `previous` carries the exact prior `status`/`notes` (the server has no other record of the note). `interaction_id` is `null` for undoable moves today (`queued`/`archived` aren't in `_STATUS_INTERACTION_MAP`) — kept for symmetry. `POST /undo` restores state and deletes the `status_history` + `interactions` rows in one transaction, and **deletes the `job_tracking` row when none existed before** (a `new` job with no tracking row), so the restore is byte-identical (D4).
+`undo` is `null` for non-undoable moves. `previous` carries the exact prior `status`/`notes` and **`had_row`** — whether a `job_tracking` row existed before the write (a `new` job can already have a row with no history, e.g. a note saved via `PUT /note`). `interaction_id` is `null` for undoable moves today (`queued`/`archived` aren't in `_STATUS_INTERACTION_MAP`) — kept for symmetry. `POST /undo` restores state and deletes the `status_history` + `interactions` rows in one transaction, and **deletes the `job_tracking` row only when `had_row` is `false`**; when `true` it restores the row's `status`/`notes` (loop-2 fix, D4).
