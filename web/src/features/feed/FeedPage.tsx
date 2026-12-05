@@ -71,7 +71,7 @@ export function FeedPage() {
         </p>
       </header>
 
-      <div className="feed__chips" role="tablist" aria-label="Score filter">
+      <div className="feed__chips" role="group" aria-label="Score filter">
         {CHIPS.map(({ key, label }) => (
           <button
             key={key}
@@ -84,17 +84,17 @@ export function FeedPage() {
         ))}
       </div>
 
-      {error && <div className="empty">Couldn't load the feed.</div>}
+      {error && <div className="empty" role="status">Couldn't load the feed.</div>}
 
       {!error &&
         shown.map((job) => <JobRow key={job.id} job={job} />)}
 
       {!error && shown.length === 0 && (
-        <div className="empty">No jobs in this view. Try another chip.</div>
+        <div className="empty" role="status">No jobs in this view. Try another chip.</div>
       )}
 
       {!error && shown.length < filtered.length && (
-        <div className="loading-row" ref={sentinelRef}>
+        <div className="loading-row" ref={sentinelRef} role="status">
           Loading more jobs…
         </div>
       )}

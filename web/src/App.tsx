@@ -1,18 +1,11 @@
 import { useEffect, useState } from "react";
-import { Routes, Route, NavLink } from "react-router-dom";
-import { Newspaper, FileText, Network, Menu } from "lucide-react";
+import { Routes, Route } from "react-router-dom";
 import { api, UnauthorizedError } from "./lib/api";
 import { MeContext } from "./lib/me-context";
 import { STREAMLIT_BASE } from "./lib/config";
+import { BottomNav } from "./components/BottomNav";
 import { FeedPage } from "./features/feed/FeedPage";
 import { JobPage } from "./features/feed/JobPage";
-
-const NAV = [
-  { to: "/", label: "Feed", icon: Newspaper, end: true },
-  { to: "/applications", label: "Applications", icon: FileText, end: false },
-  { to: "/network", label: "Network", icon: Network, end: false },
-  { to: "/more", label: "More", icon: Menu, end: false },
-];
 
 function Placeholder({
   title,
@@ -74,14 +67,7 @@ export function App() {
   return (
     <MeContext.Provider value={{ displayName, activeProfileId }}>
       <div className="shell">
-        <nav className="rail" aria-label="Primary">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? "active" : "")}>
-              <Icon size={20} strokeWidth={1.75} aria-hidden />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
+        <BottomNav className="rail" />
 
         <main className="shell__main">
           <Routes>
@@ -120,14 +106,7 @@ export function App() {
           </Routes>
         </main>
 
-        <nav className="bottom-nav" aria-label="Primary">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? "active" : "")}>
-              <Icon size={20} strokeWidth={1.75} aria-hidden />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
+        <BottomNav className="bottom-nav" />
       </div>
     </MeContext.Provider>
   );

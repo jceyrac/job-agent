@@ -1,5 +1,11 @@
 /* Component styles — "Quiet Cockpit" */
 
+/* Visible keyboard focus (WCAG 2.2 AA) */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Score badge */
 .score-badge {
   display: inline-flex;
@@ -43,9 +49,11 @@
   min-width: 0;
   padding: var(--space-4);
   padding-bottom: calc(var(--bottom-nav-h) + var(--space-4));
+}
+/* Cap the content at the DESIGN.md content width (V2), centered in the shell. */
+.shell__main > * {
   max-width: 960px;
   margin: 0 auto;
-  width: 100%;
 }
 
 /* Bottom nav (mobile) */
@@ -124,6 +132,7 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  min-height: var(--hit);
 }
 .chip.active {
   background: var(--accent-soft);

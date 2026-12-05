@@ -73,6 +73,27 @@ TAILSCALE_ALLOWED_USERS={"jceyrac@github":"<user_id>"}
 
 The user id is server configuration, never shipped in the `web/` bundle.
 
+## Front serving at `/` (spec 046, FR-001)
+
+The built `web/` front is served on the **same tailnet origin** as the API, at the
+root path `/`, next to `/api`. `tailscale serve` proxies both paths to the same
+edge listener (`127.0.0.1:8601` prod, `127.0.0.1:8602` staging); it matches the
+longest path first, so `/api/*` strips the prefix and reaches the API while `/*`
+reaches the front (SPA fallback to `index.html`).
+
+```bash
+# prod (8443)
+tailscale serve --bg --https=8443 --set-path /api http://127.0.0.1:8601
+tailscale serve --bg --https=8443 --set-path /    http://127.0.0.1:8601
+# staging (10000) — scripts/staging.sh does this
+tailscale serve --bg --https=10000 --set-path /api http://127.0.0.1:8602
+tailscale serve --bg --https=10000 --set-path /    http://127.0.0.1:8602
+```
+
+The front is gated by the `web_front_enabled` config key (off → `/` serves
+nothing, `/api` and Streamlit unaffected). There is **no service worker** — the
+PWA installs to the home screen (manifest + icon) but caches nothing offline.
+
 ## Prerequisite (run once on verva)
 
 `tailscale serve` is a privileged operation. On a fresh install it needs root, so

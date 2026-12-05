@@ -145,7 +145,7 @@ Any spec touching the tracker UI (or the future `web/` front) requires a mockup 
 ## Code style
 
 - **Surgical edits only** — change the minimum needed. No opportunistic refactors. Roadmap steps are planned refactors, each with its own spec and non-goals.
-- **Dependencies** — Streamlit UI stays Streamlit-native (`st.html()` for targeted CSS only). FastAPI, uvicorn and pydantic are allowed for `api/`. Any other new dependency must be justified in its spec.
+- **Dependencies** — the `tracker/` UI stays Streamlit-native (`st.html()` for targeted CSS only). `web/` uses React + Vite + TypeScript (Node build only — no Node server at runtime, no third-party runtime resources; see the constitution). FastAPI, uvicorn and pydantic are allowed for `api/`. Any other new dependency must be justified in its spec.
 - **Preserve existing logic** — when reorganising, move code verbatim; don't rewrite it.
 - Python 3.11: use `X | Y` union types, f-strings, dataclasses with defaults.
 - No type annotations required unless the function is new and complex.

@@ -33,25 +33,25 @@
 
 ## Phase 3: Front routing + flag
 
-- [ ] T013 Static routing on one edge port: second `tailscale serve` mapping for `/`; `api/static.py` serves the built front at `/` with SPA fallback (`index.html`) for non-`/v1`, non-`/docs`, non-`/openapi.json` paths (FR-001).
-- [ ] T014 Add the `web_front_enabled` config key read at request time; off → `/` serves nothing, `/api` unaffected (FR-013).
+- [X] T013 Static routing on one edge port: second `tailscale serve` mapping for `/`; `api/static.py` serves the built front at `/` with SPA fallback (`index.html`) for non-`/v1`, non-`/docs`, non-`/openapi.json` paths (FR-001).
+- [X] T014 Add the `web_front_enabled` config key read at request time; off → `/` serves nothing, `/api` unaffected (FR-013).
 
 ## Phase 4: US1 — open the app, already signed in (P1)
 
 **Goal**: the shell shows the signed-in user from `/v1/me` with no login form, from the device's Tailscale identity.
 
-- [ ] T015 [US1] The front reads `/v1/me` to show the signed-in name; render the "This device isn't allowed" state when identity is refused (`web/src/app/`).
+- [X] T015 [US1] The front reads `/v1/me` to show the signed-in name; render the "This device isn't allowed" state when identity is refused (`web/src/app/`).
 
 ## Phase 5: US2 — navigate the app shell (P1)
 
-- [ ] T016 [P] [US2] Wire the design tokens (`specs/046-web-foundation/design-system/tokens.css`) into `web/src/styles/`; self-host Inter.
-- [ ] T017 [US2] Build the shell: bottom bar / left rail, Feed + Applications + Network + More, placeholders linking to the matching Streamlit page (`web/src/app/`, `web/src/components/`), dark theme via `prefers-color-scheme`.
+- [X] T016 [P] [US2] Wire the design tokens (`specs/046-web-foundation/design-system/tokens.css`) into `web/src/styles/`; self-host Inter.
+- [X] T017 [US2] Build the shell: bottom bar / left rail, Feed + Applications + Network + More, placeholders linking to the matching Streamlit page (`web/src/app/`, `web/src/components/`), dark theme via `prefers-color-scheme`.
 
 ## Phase 6: US3 — browse my feed, read-only (P1)
 
-- [ ] T018 [P] [US3] Generate the typed API client from `api/openapi.json` (`openapi-typescript` → `web/src/lib/api/`).
-- [ ] T019 [US3] Feed list from `/v1/me/feed` (score first then newest), compact rows, Hot/Solid/Maybe/All chips, infinite scroll with `limit`/`offset` and a "Loading more jobs…" row (`web/src/features/feed/`).
-- [ ] T020 [US3] Job view: title, company, location, age, score + reason, attributes, sources, description, read-only, "Open in Streamlit" link; empty state.
+- [X] T018 [P] [US3] Generate the typed API client from `api/openapi.json` (`openapi-typescript` → `web/src/lib/api/`).
+- [X] T019 [US3] Feed list from `/v1/me/feed` (score first then newest), compact rows, Hot/Solid/Maybe/All chips, infinite scroll with `limit`/`offset` and a "Loading more jobs…" row (`web/src/features/feed/`).
+- [X] T020 [US3] Job view: title, company, location, age, score + reason, attributes, sources, description, read-only, "Open in Streamlit" link; empty state.
 
 ## Phase 7: US4 — ship it without risk (release B) (P1)
 

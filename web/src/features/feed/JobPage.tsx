@@ -10,6 +10,7 @@ import { useMe } from "../../lib/me-context";
 import { STREAMLIT_BASE } from "../../lib/config";
 import { ScoreBadge } from "../../components/ScoreBadge";
 import { StatusPill } from "../../components/StatusPill";
+import { AttrPill } from "../../components/AttrPill";
 
 export function JobPage() {
   const { id } = useParams<{ id: string }>();
@@ -55,7 +56,7 @@ export function JobPage() {
 
       <div className="job__badges">
         <ScoreBadge score={job.score} />
-        <StatusPill status={job.status} />
+        {job.status !== "new" && <StatusPill status={job.status} />}
       </div>
 
       {job.reason && (
@@ -69,9 +70,7 @@ export function JobPage() {
         <h2>Attributes</h2>
         <div className="job__badges">
           {attrs.map((a) => (
-            <span key={a} className="attr-pill">
-              {a}
-            </span>
+            <AttrPill key={a}>{a}</AttrPill>
           ))}
         </div>
       </section>

@@ -1,7 +1,18 @@
 <!--
   Sync Impact Report
   ==================
-  Version change: 2.1.0 → 2.1.1
+  Version change: 2.1.1 → 2.1.2
+  Bump rationale: PATCH — la stack de `web/` est enregistrée explicitement
+  dans Architecture Constraints › Dépendances (React + Vite + TypeScript,
+  build Node uniquement), fixée par sa première spec (046-web-foundation).
+  Aucun principe existant ne change de sens.
+
+  Modified sections:
+    - Architecture Constraints › Dépendances — la stack de `web/` est
+      enregistrée (React + Vite + TypeScript, build Node seul, aucune
+      ressource tierce au runtime).
+
+  Prior version (2.1.1) :
   Bump rationale: PATCH — le gap du Principe I (zones de recherche et boards
   Greenhouse dérivés du profil) est fermé par l'étape 7 (spec 045) :
   `search_locations` et `greenhouse_boards` sont désormais des champs du
@@ -361,8 +372,11 @@ secondes dans une requête HTTP. Batch → table `tasks` + worker ;
 conversationnel → session pilotant le graphe LangGraph, progression en SSE.
 
 **Dépendances** : FastAPI, uvicorn et pydantic sont autorisés pour `api/`.
-La stack de `web/` est fixée par sa première spec. Toute autre nouvelle
-dépendance MUST être justifiée dans la spec correspondante.
+La stack de `web/` est fixée par sa première spec (046-web-foundation) :
+**React + Vite + TypeScript, build Node uniquement** — pas de serveur Node à
+l'exécution, pas de ressource tierce au runtime (police Inter auto-hébergée,
+icônes lucide bundlées au build). Toute autre nouvelle dépendance MUST être
+justifiée dans la spec correspondante.
 
 **Stable core** : `core/storage.py`, `core/models.py`, `core/profiles.py`,
 `core/scrape.py`, `core/scorer.py`, `core/main.py`, les fichiers de
@@ -439,4 +453,4 @@ constitution, la constitution prévaut.
 - Les violations connues listées dans le Sync Impact Report sont tolérées
   jusqu'à l'étape de roadmap qui les résout.
 
-**Version**: 2.1.1 | **Ratified**: 2026-06-12 | **Last Amended**: 2026-10-28
+**Version**: 2.1.2 | **Ratified**: 2026-06-12 | **Last Amended**: 2026-12-05

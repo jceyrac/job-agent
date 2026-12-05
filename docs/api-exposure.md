@@ -7,10 +7,11 @@ tokens. This document records what must exist **before** any public exposure —
 **nothing here is implemented.** Opening the API publicly is a deliberate,
 separate step, not a config flip.
 
-The future `web/` front is served from the **same 8443 origin**, at the root path
+The `web/` front is served from the **same 8443 origin**, at the root path
 next to `/api` (`tailscale serve --https=8443` with the front at `/` and the API
 under `/api`), so the browser never needs CORS. Port 443 stays with nginx
-(Nextcloud); staging uses `:10000`.
+(Nextcloud); staging uses `:10000`. (See `docs/infrastructure.md` › "Front
+serving at `/`" for the exact `tailscale serve` commands.)
 
 ## Prerequisites (all required before any public exposure)
 

@@ -83,3 +83,9 @@ verdict: **changes-requested** · Checked in the built-in browser at 375×812 (d
 ### Not checked
 - Light theme, desktop left rail at 1440 px, infinite-scroll loading row, empty state, keyboard focus. Check these with U1–U9 on the next pass.
 - Noted for the product, not R0: the same Tether job appears twice from two sources (cross-source dedup is a planned catalogue spec).
+
+### Second pass: staging `c779c05`, 2026-12-05 (mobile light, job page, desktop 1440): **approve, with V1 to fix**
+- U1–U9 all fixed: Feed shows status `new` only (2,279 jobs); compact rows (~10 per screen); "Feed" title plus count; chips carry their ranges; job page score matches the Feed (7); "Why this score" card; labelled pills in the mockup order; Markdown description; "Open in Streamlit →" present (`ref_32`, links to `…:8501/job_detail?id=…`). Light theme renders correctly.
+- **V1 (fix before prod): the job page shows a "new" status pill.** The PO decided on 2026-12-03 (canvas comment) that a status pill appears only once a job has moved past `new`. Hide it for `new`.
+- **V2 (minor, can wait for R1): at 1440 px the Feed rows stretch the full width**, with the age about 1,000 px from the title. Cap the list at the DESIGN.md content width (`max-width: 960px`) until the R1 list/detail split.
+- Left rail present at 1440 px. Infinite-scroll loading row, empty state and keyboard focus are left to T027 (accessibility pass) and T028 (validation).
