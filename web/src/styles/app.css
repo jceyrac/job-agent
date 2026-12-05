@@ -294,3 +294,43 @@
 }
 .undo-bar span { color: var(--text); font-size: var(--fs-body); }
 .undo-bar button { color: var(--accent-fg); border: none; background: none; }
+
+/* Bottom sheet (archive reason) + action-bar error */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  display: flex;
+  align-items: flex-end;
+  z-index: 30;
+}
+.sheet {
+  width: 100%;
+  max-width: var(--sheet-w);
+  margin: 0 auto;
+  background: var(--surface);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 80dvh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-float);
+}
+.sheet__title { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
+.sheet__list { display: flex; flex-direction: column; gap: var(--space-1); }
+.sheet__option {
+  text-align: left;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+.sheet__option.active { border-color: var(--accent); color: var(--accent-fg); }
+.sheet__actions { display: flex; gap: var(--space-2); }
+.action-bar__error { margin: 0 0 var(--space-2); color: var(--danger); font-size: var(--fs-body-sm); }

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, FeedJob, toFeedJob } from "../../lib/api";
+import { useLocation, useNavigate } from "react-router-dom";
+import { api, FeedJob, toFeedJob, UndoPayload } from "../../lib/api";
 import { bandFor } from "../../lib/score";
 import { formatCount } from "../../lib/format";
 import { JobRow } from "../../components/JobRow";
+import { UndoToast } from "../../components/UndoToast";
 
 type Chip = "all" | "hot" | "solid" | "maybe";
 
@@ -24,11 +26,15 @@ function chipPasses(score: number | null, chip: Chip): boolean {
 }
 
 export function FeedPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<FeedJob[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
   const [chip, setChip] = useState<Chip>("all");
   const [visible, setVisible] = useState(PAGE);
+  const [undo, setUndo] = useState<{ jobId: string; message: string; undo: UndoPayload } | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -48,10 +54,21 @@ export function FeedPage() {
       .catch(() => setError(true));
   }, []);
 
-  const filtered = useMemo(
-    () => jobs.filter((j) => chipPasses(j.score, chip)),
-    [jobs, chip],
-  );
+  // I5: consume the undo payload the job page passed back.
+  useEffect(() => {
+    const s = location.state as
+      | { pendingUndo?: { jobId: string; message: string; undo: UndoPayload } }
+      | null;
+    if (s?.pendingUndo) {
+      setUndo(s.pendingUndo);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
+
+  const filtered = useMemo(() => {
+    const base = undo ? jobs.filter((j) => j.id !== undo.jobId) : jobs;
+    return base.filter((j) => chipPasses(j.score, chip));
+  }, [jobs, chip, undo]);
 
   useEffect(() => {
     setVisible(PAGE);
@@ -70,14 +87,34 @@ export function FeedPage() {
     return () => obs.disconnect();
   }, [filtered.length]);
 
+  async function handleUndo() {
+    if (!undo) return;
+    setUndoError(null);
+    try {
+      await api.undo(undo.jobId, undo.undo);
+      setUndo(null);
+      api
+        .feed(500, 0)
+        .then((r) => {
+          setJobs(r.items.map(toFeedJob));
+          setTotal(r.total);
+        })
+        .catch(() => {});
+    } catch {
+      setUndo(null);
+      setUndoError("Couldn't undo — the job changed elsewhere.");
+    }
+  }
+
   const shown = filtered.slice(0, visible);
+  const displayTotal = total - (undo ? 1 : 0);
 
   return (
     <div>
       <header className="feed__header">
         <h1 className="feed__title">Feed</h1>
         <p className="feed__count">
-          {formatCount(total)} jobs · score, then newest
+          {formatCount(displayTotal)} jobs · score, then newest
         </p>
       </header>
 
@@ -107,6 +144,16 @@ export function FeedPage() {
         <div className="loading-row" ref={sentinelRef} role="status">
           Loading more jobs…
         </div>
+      )}
+
+      {undoError && (
+        <div className="empty" role="status">
+          {undoError}
+        </div>
+      )}
+
+      {undo && (
+        <UndoToast message={undo.message} onUndo={handleUndo} onClose={() => setUndo(null)} />
       )}
     </div>
   );

@@ -5739,6 +5739,17 @@
           "had_row": {
             "type": "boolean",
             "title": "Had Row"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
           }
         },
         "additionalProperties": false,

@@ -4,7 +4,12 @@ import { api, UndoPayload } from "./api";
 const undo: UndoPayload = {
   history_id: 123,
   interaction_id: null,
-  previous: { status: "new", notes: "old note", had_row: true },
+  previous: {
+    status: "new",
+    notes: "old note",
+    had_row: true,
+    changed_at: "2026-12-05T00:00:00+00:00",
+  },
 };
 
 function mockFetch(status: number, body: unknown) {

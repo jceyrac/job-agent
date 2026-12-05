@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
@@ -11,16 +11,14 @@ import { STREAMLIT_BASE } from "../../lib/config";
 import { ScoreBadge } from "../../components/ScoreBadge";
 import { StatusPill } from "../../components/StatusPill";
 import { AttrPill } from "../../components/AttrPill";
-import { UndoToast } from "../../components/UndoToast";
 import { ActionBar } from "../job/ActionBar";
 
 export function JobPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { activeProfileId, webActionsEnabled } = useMe();
   const [job, setJob] = useState<FeedJob | null>(null);
   const [error, setError] = useState(false);
-  const [toast, setToast] = useState<{ message: string; undo: UndoPayload } | null>(null);
-  const [undoError, setUndoError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -39,25 +37,15 @@ export function JobPage() {
 
   useEffect(load, [load]);
 
+  // I5: after archive/queue, return to the Feed with the undo payload (the Feed
+  // removes the job and shows the Undo bar there).
   function handleChanged(status: string, undo: UndoPayload | null) {
-    setUndoError(null);
-    load();
     if (undo) {
       const message =
         status === "archived" ? "Archived" : status === "queued" ? "To prepare" : status;
-      setToast({ message, undo });
-    }
-  }
-
-  async function handleUndo() {
-    if (!id || !toast) return;
-    try {
-      await api.undo(id, toast.undo);
-      setToast(null);
+      navigate("/", { state: { pendingUndo: { jobId: id, message, undo } } });
+    } else {
       load();
-    } catch {
-      setToast(null);
-      setUndoError("Couldn't undo — the job changed elsewhere.");
     }
   }
 
@@ -129,25 +117,12 @@ export function JobPage() {
         </section>
       )}
 
-      {undoError && (
-        <div className="empty" role="status">
-          {undoError}
-        </div>
-      )}
-
       {webActionsEnabled && <ActionBar jobId={job.id} onChanged={handleChanged} />}
 
       <a className="streamlit-link" href={`${STREAMLIT_BASE}/job_detail?id=${job.id}`}>
         Open in Streamlit →
       </a>
-
-      {toast && (
-        <UndoToast
-          message={toast.message}
-          onUndo={handleUndo}
-          onClose={() => setToast(null)}
-        />
-      )}
     </div>
   );
 }
+

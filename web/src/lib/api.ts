@@ -135,7 +135,12 @@ export interface NextStatuses {
 export interface UndoPayload {
   history_id: number | null;
   interaction_id: number | null;
-  previous: { status: string; notes: string | null; had_row: boolean };
+  previous: {
+    status: string;
+    notes: string | null;
+    had_row: boolean;
+    changed_at: string | null;
+  };
 }
 
 export interface StatusChange {

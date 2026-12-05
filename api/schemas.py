@@ -519,6 +519,7 @@ class UndoPrevious(ApiModel):
     status: str
     notes: str | None = None
     had_row: bool
+    changed_at: str | None = None
 
 
 class UndoPayload(ApiModel):

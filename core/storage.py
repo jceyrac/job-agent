@@ -2698,28 +2698,32 @@ class JobStorage:
     # ------------------------------------------------------------------
 
     def set_note(self, job_id: str, note: str) -> None:
-        """Save a note without changing status or adding history (FR-009)."""
+        """Save a note without changing status or adding history (FR-009).
+
+        `changed_at` is set only on create (I6) — editing a note must not
+        reorder Applications or change "status changed" dates.
+        """
         now = _now()
         with self._conn() as conn:
             conn.execute(
                 """INSERT INTO job_tracking (user_id, job_id, status, notes, changed_at)
                    VALUES (?, ?, 'new', ?, ?)
                    ON CONFLICT(user_id, job_id) DO UPDATE SET
-                       notes = excluded.notes,
-                       changed_at = excluded.changed_at""",
+                       notes = excluded.notes""",
                 (self.user_id, job_id, note, now),
             )
 
     def get_undo_context(self, job_id: str) -> dict:
-        """The pre-write tracking state: status, notes and whether a row existed."""
+        """The pre-write tracking state: status, notes, changed_at, had_row."""
         with self._conn() as conn:
             row = conn.execute(
-                "SELECT status, notes FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                "SELECT status, notes, changed_at FROM job_tracking WHERE job_id = ? AND user_id = ?",
                 (job_id, self.user_id),
             ).fetchone()
         return {
             "status": row["status"] if row else "new",
             "notes": row["notes"] if row else None,
+            "changed_at": row["changed_at"] if row else None,
             "had_row": row is not None,
         }
 
@@ -2745,24 +2749,26 @@ class JobStorage:
         }
 
     def undo_status_change(self, job_id: str, undo: dict) -> None:
-        """Revert a plain status change to byte-identical state (FR-004, cto B3).
+        """Revert a plain status change to byte-identical state (FR-004, cto B3/I1/I2).
 
-        ``undo`` = the payload from ``set_status_with_undo``: ``{history_id,
-        interaction_id, previous: {status, notes, had_row}}``. Deletes the
-        ``status_history`` row (and any ``interactions`` row) and restores
-        ``job_tracking`` — deleting the row when it did not pre-exist (loop-2).
-        Raises ``ValueError`` when the job changed elsewhere.
+        ``undo`` = ``{history_id, interaction_id, previous: {status, notes,
+        changed_at, had_row}}``. In one transaction the server verifies the
+        payload against the DB — forged ``previous.status``/``had_row`` and
+        >10-minute rows are refused — then deletes the ``status_history`` row and
+        restores ``job_tracking`` (deleting the row when it did not pre-exist).
         """
         history_id = undo.get("history_id")
         previous = undo.get("previous") or {}
         with self._conn() as conn:
             if history_id is not None:
                 row = conn.execute(
-                    "SELECT id, status FROM status_history WHERE id = ? AND user_id = ? AND job_id = ?",
+                    "SELECT id, status, changed_at FROM status_history WHERE id = ? AND user_id = ? AND job_id = ?",
                     (history_id, self.user_id, job_id),
                 ).fetchone()
                 if row is None:
                     raise ValueError("undo: history row not found")
+                if _older_than(row["changed_at"], 10 * 60):  # I1
+                    raise ValueError("undo: too old")
                 latest = conn.execute(
                     "SELECT id FROM status_history WHERE job_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
                     (job_id, self.user_id),
@@ -2775,6 +2781,17 @@ class JobStorage:
                 ).fetchone()
                 if cur is None or cur["status"] != row["status"]:
                     raise ValueError("undo: job changed elsewhere")
+                # I1: previous.status must equal the row before history_id (or "new").
+                prev_row = conn.execute(
+                    "SELECT status FROM status_history WHERE job_id = ? AND user_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+                    (job_id, self.user_id, history_id),
+                ).fetchone()
+                expected_prev = prev_row["status"] if prev_row else "new"
+                if previous.get("status") != expected_prev:
+                    raise ValueError("undo: previous status mismatch")
+                # I1: had_row=false only when there was no earlier history row.
+                if previous.get("had_row") is False and prev_row is not None:
+                    raise ValueError("undo: had_row mismatch")
                 conn.execute("DELETE FROM status_history WHERE id = ?", (history_id,))
             interaction_id = undo.get("interaction_id")
             if interaction_id is not None:
@@ -2785,7 +2802,8 @@ class JobStorage:
             if previous.get("had_row"):
                 conn.execute(
                     "UPDATE job_tracking SET status = ?, notes = ?, changed_at = ? WHERE job_id = ? AND user_id = ?",
-                    (previous.get("status", "new"), previous.get("notes"), _now(), job_id, self.user_id),
+                    (previous.get("status", "new"), previous.get("notes"),
+                     previous.get("changed_at"), job_id, self.user_id),
                 )
             else:
                 conn.execute(
@@ -5949,6 +5967,19 @@ class JobStorage:
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _older_than(iso, seconds: float) -> bool:
+    """True when an ISO timestamp is more than `seconds` in the past."""
+    if not iso:
+        return False
+    try:
+        dt = datetime.fromisoformat(str(iso))
+    except (ValueError, TypeError):
+        return False
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - dt).total_seconds() > seconds
 
 
 def _date_prefix(ts) -> str:

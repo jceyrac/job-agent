@@ -42,3 +42,32 @@ Fix:
 - No schema change, no new scope, no new dependency.
 
 **Next:** fix B1–B3 and S1–S7 in the plan docs, then `/speckit-tasks`, then the evals gate.
+
+---
+# Implementation review — Phase 1 + US1 (`2715f63`, `a55a06d`), 2026-12-05: **CHANGES REQUESTED**
+
+Good: `core/transitions.py` matches the agreed graph (offered/system, cv_agent edges, reopen, `offer → archived`); enforcement sits in the API, `set_status` is untouched; `PUT /status` stays `JobPrepare` + optional `undo` (subclass); `set_note` adds no history; `had_row` is in; writes are logged; actions are hidden when `web_actions_enabled` is off.
+
+## Blocking
+
+**I1 — Undo trusts the client.** `undo_status_change` uses `previous.status`, `previous.notes` and `had_row` as sent, and only checks that `history_id` is the latest row. A crafted body can set any status without going through the graph (e.g. `offer` with no lifecycle event), or delete a tracking row that has history. Fix, in the same transaction:
+- `previous.status` must equal the status of the `status_history` row just before `history_id` for this job, or `new` when there is none.
+- `had_row: false` is only accepted when there is no earlier `status_history` row for the job.
+- Refuse with 409 when the `history_id` row is older than **10 minutes** (`changed_at`). The contract promises this; it isn't implemented.
+- Tests: forged `previous.status`, forged `had_row`, an 11-minute-old row → 409, nothing changed.
+
+**I2 — Undo isn't byte-identical.** On restore, `changed_at` is set to now, and T002 doesn't check `changed_at`. The Applications lists sort by it, so an undone archive jumps to the top. Add `previous.changed_at` to the payload (from `get_undo_context`) and restore it; T002 compares the whole `job_tracking` row including `changed_at`.
+
+**I3 — Lifecycle buttons break before US2.** `ActionBar` renders every non-archive transition as a one-tap button, so on a `new`/`queued` job "Applied" calls `PUT /status` without a date → 422. Until the date sheet (T019) lands, hide transitions with `requires_date`. Decide archive vs other actions from `requires_reason`, not from the status name (Principle IV).
+
+**I4 — Errors aren't shown (FR-007).** `act()` has no `catch`: a refused or failed write leaves the button re-enabled and says nothing. Show a plain message ("Couldn't archive — try again" / the server's refusal).
+
+**I5 — After archive/queue the user stays on the job page (FR-003, approved mockup).** The spec and the `R1-Feed-filtered` mockup: return to the Feed at the same scroll position, the job gone, the Undo bar shown there. Today the toast lives on `JobPage`. Move the Undo state to the Feed (route state or a small store), remove the job from the loaded list, and restore it on Undo.
+
+## Should fix
+- **I6 — `set_note` bumps `changed_at`** on an existing row, so editing a note reorders Applications and changes "status changed" dates. Leave `changed_at` alone on note-only saves (set it only when the row is created).
+- **I7 — Match the approved mockup:** "To prepare" is the primary button, Archive secondary; the reason picker is a bottom sheet with a single-choice list and Cancel/Archive, not inline chips in the bar.
+- **I8 — UndoToast timer** resets whenever the parent passes a new `onClose`; keep it stable (`useCallback`) so the bar really closes after 5 s. Disable Undo while its request is pending.
+- **I9 — Known limit, accepted:** the cv_agent can no longer move an `archived` or `expired` job to `ready` (no edge). That's consistent with the graph; it only matters if a CV is generated for an archived job, which the PO would un-archive first.
+
+**Next:** fix I1–I8, then deploy to **staging** with `web_actions_enabled` on for the PO's visual pass of US1. Then US2 onward.
