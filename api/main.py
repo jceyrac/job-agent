@@ -26,6 +26,7 @@ from api.logging_config import configure_logging
 from api.middleware import RequestSizeLimitMiddleware
 from api.routers import catalogue, ingest, me, tasks
 from api.schemas import ApiModel
+from api.static import install as install_static
 
 _ERROR_CODES = {
     401: "unauthorized",
@@ -136,6 +137,11 @@ def create_app() -> FastAPI:
             status_code=404,
             content={"error": "not_found", "message": "Job not found"},
         )
+
+    # Serve the built web front at `/` (FR-001), behind the `web_front_enabled`
+    # flag (FR-013). Registered last so the API routes win; the catch-all only
+    # sees non-API paths.
+    install_static(app)
 
     return app
 
