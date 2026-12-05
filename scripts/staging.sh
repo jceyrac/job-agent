@@ -209,10 +209,11 @@ up() {
     die "internal listener :${API_INTERNAL_PORT} is not reachable from the staging network (got '${code:-no response}') — check the host firewall allows container→gateway traffic."
   fi
 
-  # 8c. Enable the web front (FR-013) on the staging copy, so it serves at `/`
-  #     for release B. Request-time flag — the prod default stays off.
+  # 8c. Enable the web front (FR-013) and the R1 write actions (FR-016) on the
+  #     staging copy, so it serves at `/` and can act on jobs. Request-time
+  #     flags — the prod defaults stay off.
   docker exec "$CONTAINER" python -c \
-    "from core.storage import JobStorage; JobStorage('/app/data/jobs.db').set_config('web_front_enabled', 'on')"
+    "from core.storage import JobStorage; db = JobStorage('/app/data/jobs.db'); db.set_config('web_front_enabled', 'on'); db.set_config('web_actions_enabled', 'on')"
 
   # 9. Expose the API under /api and the web front at / (FR-001) on the same TLS
   #    port. Two `tailscale serve` invocations accumulate handlers; requests match
