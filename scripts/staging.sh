@@ -215,12 +215,12 @@ up() {
     "from core.storage import JobStorage; JobStorage('/app/data/jobs.db').set_config('web_front_enabled', 'on')"
 
   # 9. Expose the API under /api and the web front at / (FR-001) on the same TLS
-  #    port. tailscale serve matches the longest path first, so /api/* strips the
-  #    prefix to the API edge listener and /* falls through to the front.
+  #    port. Two `tailscale serve` invocations accumulate handlers; requests match
+  #    the longest path first, so /api/* strips the prefix to the API edge listener
+  #    and /* falls through to the front.
   assert_serve_port_free "$API_HTTPS_PORT"
-  tailscale serve --bg "--https=${API_HTTPS_PORT}" \
-    --set-path /api "http://127.0.0.1:${API_PORT}" \
-    --set-path / "http://127.0.0.1:${API_PORT}"
+  tailscale serve --bg "--https=${API_HTTPS_PORT}" --set-path /api "http://127.0.0.1:${API_PORT}"
+  tailscale serve --bg "--https=${API_HTTPS_PORT}" --set-path / "http://127.0.0.1:${API_PORT}"
 
   # 9. Start the worker (task queue consumer) on the same image/volume/env. It
   #    shares /app/data with the tracker and API, so it sees the same queue and
