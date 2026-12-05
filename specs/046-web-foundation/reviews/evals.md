@@ -61,3 +61,15 @@ Verified in the files, not from the analyze report:
 - Wording leftover: T004 still says "no session", meaning no identity is minted. Harmless.
 
 **Gate: PASS → `/speckit-implement` may start with release A (Phase 2).** Post-implementation gate after T012 (release A) and after T028.
+
+---
+## Post-implementation: release A (T001–T012), prod `d810704`, 2026-12-04: **PASS pending tonight's nightly run**
+Verified (Claude Code report plus cto checks): staging smoke green (tracker, status change, `score_job` via identity completed in the worker). Prod `ss -ltn` shows only `127.0.0.1:8601`, `172.17.0.1:8600` and `127.0.0.1:8501`. A forged identity on `:8600` gets 401; `:8443/api/v1/me` from the Mac returns 200 as "Jean Claude". Tracker smoke passed, worker heartbeat fresh, prod firewall rule and allowed list in place.
+
+Issues to carry forward (not blocking release A):
+- **E1 (should-fix, before the next deploy) — `deploy.sh` now runs `docker compose down` on every deploy** (`d810704`). That was needed once, for the subnet migration. Doing it every time means full downtime on each deploy, and it kills a worker task mid-run. Make it conditional: run `down` only when the `default` network's subnet differs from `172.31.251.0/24` (`docker network inspect`). Also confirm the task queue marks an interrupted `running` task as failed or retried, not stuck.
+- **E2 (process) — `d810704` went to prod without staging.** It was a defensible hotfix during the deploy, but `deploy.sh` is never exercised by `staging.sh`, so deploy-script changes are untested by design. Record this as a known gap. Any further `deploy.sh` change gets a dry-run review in this chat before merge.
+- **E3 (rule) — a direct `JobStorage.set_status` on the prod DB** to revert the smoke-test status change. The team protocol says agents never write to the live DB. It also likely added two `status_history` rows dated 2026-12-04 to that job (rejected → ready → rejected), which may surface in the month-end batch or the applications report. PO decides whether to delete them. Future prod smoke tests use a transition the API can reverse, or run on staging only.
+- Tick T001–T012 in `tasks.md`.
+
+Release B (T013 onward) may start after tonight's nightly run completes normally.
