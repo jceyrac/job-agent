@@ -42,3 +42,6 @@ One fix to make while implementing T009/T010 (not a re-gate):
 - **"Did a `job_tracking` row exist before?" can't be inferred from `previous`.** A `new` job can already have a row with no history (e.g. a note saved with `PUT /note`, which creates the row without a status change). Record it explicitly: the write adds `previous.had_row: bool`, the undo deletes the row only when it's `false`. T002 adds a third case: note saved on a `new` job → archive → undo keeps the row and the note.
 
 T028 mockups: drafted on the design canvas 2026-12-05 (five R1 artboards, version `1796495361-8a28`), **awaiting PO approval**. Phase 2+ (UI) waits on it. Prod deploy also waits for the release-B nightly check (2026-12-06 07:00 UTC).
+
+## US1 on staging (`8552a03`), 2026-12-05: **PO visual pass OK**
+Jean Claude checked on the iPhone: open job → To prepare / Archive, reason sheet, back to the Feed with the job gone, Undo restores it, queue leaves the Feed. Open item before release: cto I1b (`history_id` required on undo).

@@ -529,7 +529,7 @@ class UndoPayload(ApiModel):
 
 
 class UndoRequest(ApiModel):
-    history_id: int | None = None
+    history_id: int
     interaction_id: int | None = None
     previous: UndoPrevious
 

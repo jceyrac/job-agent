@@ -95,6 +95,20 @@ def test_undo_forged_previous_status_raises(tmp_path):
     assert _state(db, "job-a")[2][:2] == ("archived", "reason")
 
 
+def test_undo_history_id_required(tmp_path):
+    db = JobStorage(str(tmp_path / "db.sqlite"))
+    _make_job(db, "job-f")
+    db.set_status("job-f", "queued")
+    before = _state(db, "job-f")
+    with pytest.raises(ValueError):
+        db.undo_status_change("job-f", {
+            "history_id": None,
+            "interaction_id": None,
+            "previous": {"status": "offer", "notes": None, "had_row": True, "changed_at": None},
+        })
+    assert _state(db, "job-f") == before  # nothing changed (I1b)
+
+
 def test_undo_forged_had_row_raises(tmp_path):
     db = JobStorage(str(tmp_path / "db.sqlite"))
     _make_job(db, "job-b")

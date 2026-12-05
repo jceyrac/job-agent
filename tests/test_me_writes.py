@@ -50,6 +50,23 @@ def test_note_only_no_history_no_interaction(api_env):
     assert job["status"] == "applied"
 
 
+def test_undo_history_id_null_422(api_env):
+    # I1b: history_id is required — null is refused with nothing changed.
+    h = _headers(api_env)
+    before_h = _history_count(api_env, "job-1")
+    r = api_env.client.post(
+        "/v1/me/jobs/job-1/undo",
+        json={
+            "history_id": None,
+            "interaction_id": None,
+            "previous": {"status": "new", "notes": None, "had_row": False, "changed_at": None},
+        },
+        headers=h,
+    )
+    assert r.status_code == 422
+    assert _history_count(api_env, "job-1") == before_h
+
+
 def _history_count(api_env, job_id):
     with api_env.db._conn() as conn:
         return conn.execute(

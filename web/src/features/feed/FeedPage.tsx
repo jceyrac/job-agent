@@ -106,6 +106,13 @@ export function FeedPage() {
     }
   }
 
+  // Clear the transient undo error after a few seconds (cto nit).
+  useEffect(() => {
+    if (!undoError) return;
+    const t = setTimeout(() => setUndoError(null), 5000);
+    return () => clearTimeout(t);
+  }, [undoError]);
+
   const shown = filtered.slice(0, visible);
   const displayTotal = total - (undo ? 1 : 0);
 

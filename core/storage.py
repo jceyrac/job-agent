@@ -2758,41 +2758,42 @@ class JobStorage:
         restores ``job_tracking`` (deleting the row when it did not pre-exist).
         """
         history_id = undo.get("history_id")
+        if history_id is None:
+            raise ValueError("undo: history_id required")  # I1b
         previous = undo.get("previous") or {}
         with self._conn() as conn:
-            if history_id is not None:
-                row = conn.execute(
-                    "SELECT id, status, changed_at FROM status_history WHERE id = ? AND user_id = ? AND job_id = ?",
-                    (history_id, self.user_id, job_id),
-                ).fetchone()
-                if row is None:
-                    raise ValueError("undo: history row not found")
-                if _older_than(row["changed_at"], 10 * 60):  # I1
-                    raise ValueError("undo: too old")
-                latest = conn.execute(
-                    "SELECT id FROM status_history WHERE job_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
-                    (job_id, self.user_id),
-                ).fetchone()
-                if latest is None or latest["id"] != history_id:
-                    raise ValueError("undo: job changed elsewhere")
-                cur = conn.execute(
-                    "SELECT status FROM job_tracking WHERE job_id = ? AND user_id = ?",
-                    (job_id, self.user_id),
-                ).fetchone()
-                if cur is None or cur["status"] != row["status"]:
-                    raise ValueError("undo: job changed elsewhere")
-                # I1: previous.status must equal the row before history_id (or "new").
-                prev_row = conn.execute(
-                    "SELECT status FROM status_history WHERE job_id = ? AND user_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
-                    (job_id, self.user_id, history_id),
-                ).fetchone()
-                expected_prev = prev_row["status"] if prev_row else "new"
-                if previous.get("status") != expected_prev:
-                    raise ValueError("undo: previous status mismatch")
-                # I1: had_row=false only when there was no earlier history row.
-                if previous.get("had_row") is False and prev_row is not None:
-                    raise ValueError("undo: had_row mismatch")
-                conn.execute("DELETE FROM status_history WHERE id = ?", (history_id,))
+            row = conn.execute(
+                "SELECT id, status, changed_at FROM status_history WHERE id = ? AND user_id = ? AND job_id = ?",
+                (history_id, self.user_id, job_id),
+            ).fetchone()
+            if row is None:
+                raise ValueError("undo: history row not found")
+            if _older_than(row["changed_at"], 10 * 60):  # I1
+                raise ValueError("undo: too old")
+            latest = conn.execute(
+                "SELECT id FROM status_history WHERE job_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
+                (job_id, self.user_id),
+            ).fetchone()
+            if latest is None or latest["id"] != history_id:
+                raise ValueError("undo: job changed elsewhere")
+            cur = conn.execute(
+                "SELECT status FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                (job_id, self.user_id),
+            ).fetchone()
+            if cur is None or cur["status"] != row["status"]:
+                raise ValueError("undo: job changed elsewhere")
+            # I1: previous.status must equal the row before history_id (or "new").
+            prev_row = conn.execute(
+                "SELECT status FROM status_history WHERE job_id = ? AND user_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+                (job_id, self.user_id, history_id),
+            ).fetchone()
+            expected_prev = prev_row["status"] if prev_row else "new"
+            if previous.get("status") != expected_prev:
+                raise ValueError("undo: previous status mismatch")
+            # I1: had_row=false only when there was no earlier history row.
+            if previous.get("had_row") is False and prev_row is not None:
+                raise ValueError("undo: had_row mismatch")
+            conn.execute("DELETE FROM status_history WHERE id = ?", (history_id,))
             interaction_id = undo.get("interaction_id")
             if interaction_id is not None:
                 conn.execute(

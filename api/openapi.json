@@ -5763,14 +5763,7 @@
       "UndoRequest": {
         "properties": {
           "history_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "title": "History Id"
           },
           "interaction_id": {
@@ -5791,6 +5784,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "history_id",
           "previous"
         ],
         "title": "UndoRequest"
