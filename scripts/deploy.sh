@@ -40,7 +40,7 @@ echo "=== Rebuilding images (all services) ==="
 # Build every service by name — not by profile.
 # Profiles (e.g. "manual" on agent) bypass `docker compose build`
 # with no args, so listing names explicitly guarantees nothing is skipped.
-docker compose build --build-arg GIT_SHA="$(git rev-parse HEAD)" tracker agent api worker
+docker compose build --build-arg GIT_SHA="$(git rev-parse HEAD)" tracker agent api api-internal worker
 
 echo "=== Verifying images are current ==="
 # Check that the agent image was built within the last 5 minutes (this run).
