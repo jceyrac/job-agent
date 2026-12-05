@@ -234,3 +234,63 @@
 }
 .auth-state h1 { font-size: var(--fs-title-md); margin: 0 0 var(--space-2); }
 .auth-state p { color: var(--text-2); }
+
+/* Web triage (spec 047) — action bar, reason picker, undo bar */
+
+.action-bar {
+  margin: var(--space-4) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.action-bar__buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.action-bar button, .reason-picker button, .undo-bar button {
+  min-height: var(--hit);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  cursor: pointer;
+}
+.button-primary {
+  background: var(--accent) !important;
+  color: var(--accent-on) !important;
+  border-color: var(--accent) !important;
+}
+
+.reason-picker { display: flex; flex-direction: column; gap: var(--space-3); }
+.reason-picker__title { margin: 0; color: var(--text-2); font-size: var(--fs-body-sm); }
+.reason-picker__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.reason-picker__note {
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-body);
+}
+.reason-picker__actions { display: flex; gap: var(--space-2); }
+
+.undo-bar {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--bottom-nav-h) + var(--space-2) + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  z-index: 20;
+}
+.undo-bar span { color: var(--text); font-size: var(--fs-body); }
+.undo-bar button { color: var(--accent-fg); border: none; background: none; }

@@ -30,6 +30,7 @@ function Placeholder({
 export function App() {
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [webActionsEnabled, setWebActionsEnabled] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -43,6 +44,7 @@ export function App() {
         setActiveProfileId(
           typeof r.active_profile_id === "string" ? r.active_profile_id : null,
         );
+        setWebActionsEnabled(r.web_actions_enabled === true);
         setLoading(false);
       })
       .catch((e) => {
@@ -65,7 +67,7 @@ export function App() {
   }
 
   return (
-    <MeContext.Provider value={{ displayName, activeProfileId }}>
+    <MeContext.Provider value={{ displayName, activeProfileId, webActionsEnabled }}>
       <div className="shell">
         <BottomNav className="rail" />
 

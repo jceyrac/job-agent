@@ -108,6 +108,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/feed/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feed Facets */
+        get: operations["feed_facets_v1_me_feed_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -257,6 +274,57 @@ export interface paths {
         get?: never;
         /** Set Job Status */
         put: operations["set_job_status_v1_me_jobs__job_id__status_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/jobs/{job_id}/next-statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Next Statuses */
+        get: operations["next_statuses_v1_me_jobs__job_id__next_statuses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/jobs/{job_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Status */
+        post: operations["undo_status_v1_me_jobs__job_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/jobs/{job_id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Note */
+        put: operations["set_note_v1_me_jobs__job_id__note_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1067,6 +1135,20 @@ export interface components {
             /** Stale Active Outreach */
             stale_active_outreach: unknown;
         };
+        /** FacetEnvelope */
+        FacetEnvelope: {
+            /** Facets */
+            facets: {
+                [key: string]: components["schemas"]["FacetValue"][];
+            };
+        };
+        /** FacetValue */
+        FacetValue: {
+            /** Value */
+            value: string;
+            /** Count */
+            count: number;
+        };
         /** FeedEnvelope */
         FeedEnvelope: {
             /** Items */
@@ -1385,6 +1467,8 @@ export interface components {
             country_code: unknown;
             /** Status */
             status: unknown;
+            /** Notes */
+            notes?: unknown;
         };
         /**
          * JobStatus
@@ -1468,6 +1552,11 @@ export interface components {
             active_profile_id: unknown;
             /** Profiles */
             profiles: components["schemas"]["Profile"][];
+            /**
+             * Web Actions Enabled
+             * @default false
+             */
+            web_actions_enabled: boolean;
         };
         /** MonitoredTarget */
         MonitoredTarget: {
@@ -1479,6 +1568,31 @@ export interface components {
             ats_provider: unknown;
             /** Ats Identifier */
             ats_identifier: unknown;
+        };
+        /** NextStatusTransition */
+        NextStatusTransition: {
+            /** Status */
+            status: string;
+            /** Kind */
+            kind: string;
+            /** Requires Date */
+            requires_date: boolean;
+            /** Requires Reason */
+            requires_reason: boolean;
+            /** Label */
+            label: string;
+        };
+        /** NextStatuses */
+        NextStatuses: {
+            /** Current Status */
+            current_status: string;
+            /** Allowed */
+            allowed: components["schemas"]["NextStatusTransition"][];
+        };
+        /** NoteUpdate */
+        NoteUpdate: {
+            /** Note */
+            note: string;
         };
         /** Profile */
         Profile: {
@@ -1561,6 +1675,68 @@ export interface components {
             /** By Status */
             by_status: unknown;
         };
+        /** StatusChangeResponse */
+        StatusChangeResponse: {
+            /** Id */
+            id: unknown;
+            /** Title */
+            title: unknown;
+            /** Company */
+            company: unknown;
+            /** Company Id */
+            company_id: unknown;
+            /** Url */
+            url: unknown;
+            /** Source */
+            source: unknown;
+            /** Location */
+            location: unknown;
+            /** Base Location */
+            base_location: unknown;
+            /** Posted Date */
+            posted_date: unknown;
+            /** Description */
+            description: unknown;
+            /** First Seen */
+            first_seen: unknown;
+            /** Last Seen */
+            last_seen: unknown;
+            /** Extracted At */
+            extracted_at: unknown;
+            /** Extracted By */
+            extracted_by: unknown;
+            /** Monitored Company Id */
+            monitored_company_id: unknown;
+            /** Canonical Url */
+            canonical_url: unknown;
+            /** Norm Title */
+            norm_title: unknown;
+            /** Norm Company */
+            norm_company: unknown;
+            /** Summary */
+            summary: unknown;
+            /** Work Mode */
+            work_mode: unknown;
+            /** Geo Zone */
+            geo_zone: unknown;
+            /** Company Size */
+            company_size: unknown;
+            /** Contract Type */
+            contract_type: unknown;
+            /** Company Country */
+            company_country: unknown;
+            /** Industry Sector */
+            industry_sector: unknown;
+            /** Language Required */
+            language_required: unknown;
+            /** Country Code */
+            country_code: unknown;
+            /** Status */
+            status: unknown;
+            /** Notes */
+            notes?: unknown;
+            undo?: components["schemas"]["UndoPayload"] | null;
+        };
         /** StatusUpdate */
         StatusUpdate: {
             status: components["schemas"]["JobStatus"];
@@ -1620,6 +1796,31 @@ export interface components {
          * @enum {string}
          */
         TaskType: "scrape" | "scrape_monitored" | "extract" | "score" | "score_job";
+        /** UndoPayload */
+        UndoPayload: {
+            /** History Id */
+            history_id?: number | null;
+            /** Interaction Id */
+            interaction_id?: number | null;
+            previous: components["schemas"]["UndoPrevious"];
+        };
+        /** UndoPrevious */
+        UndoPrevious: {
+            /** Status */
+            status: string;
+            /** Notes */
+            notes?: string | null;
+            /** Had Row */
+            had_row: boolean;
+        };
+        /** UndoRequest */
+        UndoRequest: {
+            /** History Id */
+            history_id?: number | null;
+            /** Interaction Id */
+            interaction_id?: number | null;
+            previous: components["schemas"]["UndoPrevious"];
+        };
         /** UserRow */
         UserRow: {
             /** Id */
@@ -1862,9 +2063,19 @@ export interface operations {
         parameters: {
             query?: {
                 profile_id?: string | null;
-                status?: string | null;
+                status?: string[] | null;
                 min_score?: number | null;
                 exclude_archived?: boolean;
+                posted_within?: number | null;
+                work_mode?: string[] | null;
+                geo_zone?: string[] | null;
+                country?: string[] | null;
+                company_size?: string[] | null;
+                sector?: string[] | null;
+                language?: string[] | null;
+                contract_type?: string[] | null;
+                source?: string[] | null;
+                monitored_only?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -1881,6 +2092,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    feed_facets_v1_me_feed_facets_get: {
+        parameters: {
+            query?: {
+                profile_id?: string | null;
+                status?: string[] | null;
+                min_score?: number | null;
+                posted_within?: number | null;
+                work_mode?: string[] | null;
+                geo_zone?: string[] | null;
+                country?: string[] | null;
+                company_size?: string[] | null;
+                sector?: string[] | null;
+                language?: string[] | null;
+                contract_type?: string[] | null;
+                source?: string[] | null;
+                monitored_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacetEnvelope"];
                 };
             };
             /** @description Validation Error */
@@ -2238,6 +2492,107 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_statuses_v1_me_jobs__job_id__next_statuses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextStatuses"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_status_v1_me_jobs__job_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPrepare"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_note_v1_me_jobs__job_id__note_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteUpdate"];
             };
         };
         responses: {

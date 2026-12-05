@@ -15,6 +15,9 @@ const CHIPS: { key: Chip; label: string }[] = [
 
 const PAGE = 20;
 
+// Feed scroll position survives a job open/close (FR-003).
+let feedScrollY = 0;
+
 function chipPasses(score: number | null, chip: Chip): boolean {
   if (chip === "all") return true;
   return bandFor(score) === chip;
@@ -27,6 +30,13 @@ export function FeedPage() {
   const [chip, setChip] = useState<Chip>("all");
   const [visible, setVisible] = useState(PAGE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    window.scrollTo(0, feedScrollY);
+    return () => {
+      feedScrollY = window.scrollY;
+    };
+  }, []);
 
   useEffect(() => {
     api

@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 export interface MeState {
   displayName: string;
   activeProfileId: string | null;
+  webActionsEnabled: boolean;
 }
 
 export const MeContext = createContext<MeState | null>(null);

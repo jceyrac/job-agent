@@ -49,13 +49,13 @@
 
 ### Tests
 
-- [ ] T014 [P] [US1] Vitest for the Undo flow — the `undo` payload (with `previous`) is echoed to the API, and a `409` shows the "job changed elsewhere" message (F3).
+- [X] T014 [P] [US1] Vitest for the Undo flow — the `undo` payload (with `previous`) is echoed to the API, and a `409` shows the "job changed elsewhere" message (F3).
 
 ### Implementation
 
-- [ ] T015 [US1] Regenerate the typed client (`npm run generate:api`) and add `nextStatuses`/`undo`/`note` calls in `web/src/lib/api.ts`.
-- [ ] T016 [US1] Job action bar + archive-reason picker in `web/src/features/job/ActionBar.tsx` (renders `GET …/next-statuses` verbatim; Archive opens the reason list + optional text; "To prepare" = `queued`; **disable the action while its request is pending** — F2).
-- [ ] T017 [US1] Undo toast (≥5 s) + Feed scroll restore in `web/src/components/UndoToast.tsx` and `web/src/features/feed/`.
+- [X] T015 [US1] Regenerate the typed client (`npm run generate:api`) and add `nextStatuses`/`undo`/`note` calls in `web/src/lib/api.ts`.
+- [X] T016 [US1] Job action bar + archive-reason picker in `web/src/features/job/ActionBar.tsx` (renders `GET …/next-statuses` verbatim; Archive opens the reason list + optional text; "To prepare" = `queued`; **disable the action while its request is pending** — F2).
+- [X] T017 [US1] Undo toast (≥5 s) + Feed scroll restore in `web/src/components/UndoToast.tsx` and `web/src/features/feed/`.
 
 **Checkpoint**: US1 works end-to-end; the job leaves the Feed and Undo brings it back.
 

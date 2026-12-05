@@ -117,9 +117,47 @@ export function feedUrl(opts: {
   return `/v1/me/feed?${p.toString()}`;
 }
 
+// ── Web triage (spec 047) — narrowed types for the write path ──────────────
+
+export interface Transition {
+  status: string;
+  kind: string;
+  requires_date: boolean;
+  requires_reason: boolean;
+  label: string;
+}
+
+export interface NextStatuses {
+  current_status: string;
+  allowed: Transition[];
+}
+
+export interface UndoPayload {
+  history_id: number | null;
+  interaction_id: number | null;
+  previous: { status: string; notes: string | null; had_row: boolean };
+}
+
+export interface StatusChange {
+  status: string;
+  notes: string | null;
+  undo: UndoPayload | null;
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Accept: "application/json" },
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+async function send<T>(method: string, path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
   });
   if (res.status === 401) throw new UnauthorizedError();
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -131,4 +169,15 @@ export const api = {
   feed: (limit: number, offset: number) =>
     get<FeedEnvelope>(feedUrl({ limit, offset, status: "new" })),
   job: (id: string) => get<JobDetailResponse>(`/v1/me/jobs/${id}`),
+  nextStatuses: (id: string) => get<NextStatuses>(`/v1/me/jobs/${id}/next-statuses`),
+  setStatus: (id: string, status: string, occurredAt?: string, notes?: string) =>
+    send<StatusChange>("PUT", `/v1/me/jobs/${id}/status`, {
+      status,
+      occurred_at: occurredAt ?? null,
+      notes: notes ?? null,
+    }),
+  undo: (id: string, undo: UndoPayload) =>
+    send<{ status: string }>("POST", `/v1/me/jobs/${id}/undo`, undo),
+  setNote: (id: string, note: string) =>
+    send<{ notes: string | null }>("PUT", `/v1/me/jobs/${id}/note`, { note }),
 };
