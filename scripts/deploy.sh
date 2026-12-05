@@ -54,11 +54,16 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
-echo "=== Recreating services (down first so the pinned network subnet is applied) ==="
+echo "=== Recreating services (down only when the network subnet must change) ==="
 # The compose `default` network carries an explicit subnet (172.31.251.0/24).
-# A network-definition change — or the first deploy after pinning — needs the old
-# network gone before `up` can recreate it. `down` preserves the job_data volume.
-docker compose down
+# Only `down` when the live network's subnet differs from it — a network-definition
+# change needs the old network gone before `up` can recreate it. A plain `down` on
+# every deploy means full downtime and kills a running worker task mid-run.
+NETWORK_SUBNET="$(docker network inspect job-agent_default --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
+if [ "$NETWORK_SUBNET" != "172.31.251.0/24" ]; then
+    echo "  network subnet is '${NETWORK_SUBNET:-<none>}', need '172.31.251.0/24' — docker compose down"
+    docker compose down
+fi
 docker compose up -d tracker
 
 echo "=== Seeding companies ==="
