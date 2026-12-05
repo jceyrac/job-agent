@@ -14,7 +14,7 @@ R1 makes the R0 app *actionable*. It adds, on top of the read-only Feed + job pa
 - **Notes** — save a note without touching status or history (US4).
 - **Feed filter sheet** — server-side facets (posted-within, work mode, zone, country, size, sector, language, contract, source, monitored-only) with exact counts and URL-persisted state (US6, FR-017–FR-022). Text search is R1b.
 
-The business rules (the status-transition graph and the filter query) live in `core/`; `web/` holds none (Principle IV). The API gains read endpoints (next-statuses, filter facets) and one new write (`PUT /v1/me/jobs/{id}/note`); the status/event writes are the existing spec-042 endpoints, now driven by the graph. Streamlit stays a full peer (FR-012).
+The business rules — the status-transition graph (with **offered** vs **system** edges) and the filter query — live in `core/` as new modules (`core/transitions.py`, `core/feed_filter.py`); `web/` holds none (Principle IV). The graph is enforced in the **API layer**, not inside `set_status`, so the tracker and the pipeline keep their direct `JobStorage` calls unchanged. The API gains read endpoints (next-statuses, filter facets) and one new write (`PUT /v1/me/jobs/{id}/note`); the status/event writes are the existing spec-042 endpoints, now graph-driven with an additive, non-breaking `undo` field. Streamlit stays a full peer (FR-012).
 
 ## Technical Context
 
@@ -41,7 +41,7 @@ The business rules (the status-transition graph and the filter query) live in `c
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
 - **IV (deterministic structure)** — PASS. The transition graph and the filter query are deterministic, in `core/`. `web/` renders the server-provided "allowed next statuses" and filter facets; a guard test asserts `web/` holds no transition/filter business rule that duplicates `core/`.
-- **V (surgical)** — PASS. Additive endpoints + a small `core/` transition/filter layer. `core/storage.py` is touched **only** for the transition graph, `set_note`, and the feed filter query — this spec is explicitly about those (justified in Complexity Tracking).
+- **V (surgical)** — PASS. Additive endpoints + two small `core/` modules (`transitions.py`, `feed_filter.py`). `core/storage.py` gains only `set_note`, the undo transaction, and the filtered feed query — the frozen file's diff stays minimal (S3).
 - **VII (least privilege)** — PASS. No new scope; writes remain `write:me`, reads `read:me`. Filter/next-statuses/facets endpoints are reads.
 - **IX (scoring optional / unknown values)** — PASS. Unscored jobs are acted on like any other; filters expose "Unknown" and never silently drop unknown values when the facet is unset.
 - **X (user space)** — PASS. Status/notes/history are already keyed by `user_id`; the graph and filters are user-space views, no catalogue mutation.
@@ -66,7 +66,9 @@ specs/047-web-triage/
 
 ```text
 core/
-├── storage.py           # + allowed_next_statuses(), set_note(), feed filter query (transition graph)
+├── transitions.py       # + the transition graph (offered/system edges), is_allowed()
+├── feed_filter.py       # + FeedFilter value object + facet computation
+├── storage.py           # + set_note(), the undo transaction, the filtered feed query
 └── (unchanged elsewhere)
 
 api/
@@ -96,5 +98,5 @@ tests/
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| `core/storage.py` is on the frozen list | The transition graph and the feed filter query are exactly this spec's subject; they must live in `core/` so the API and any future client share one source of truth (Principle IV) | Keeping the rules in `api/` or `web/` would duplicate business logic and let the tracker and web diverge |
+| `core/storage.py` is on the frozen list | `set_note`, the undo transaction and the filtered feed query must live in `core/` so the API and the tracker share one source of truth (Principle IV) | Keeping them in `api/`/`web/` would duplicate logic and let clients diverge; the graph and `FeedFilter` live in new modules to keep `storage.py`'s diff small |
 | New `web_actions_enabled` sub-flag (on top of `web_front_enabled`) | Lets the PO switch off R1 writes while keeping the read-only Feed useful, without a redeploy | Reusing `web_front_enabled` alone would kill the whole front (read + write) to roll back only the actions |
