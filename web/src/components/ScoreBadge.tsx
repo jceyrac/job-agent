@@ -1,16 +1,7 @@
 import { Flame, Star, Eye, Minus } from "lucide-react";
+import { Band, bandFor } from "../lib/score";
 
-type Band = "hot" | "solid" | "maybe" | "none";
-
-function bandFor(score: number | null): Band {
-  if (score == null) return "none";
-  if (score >= 9) return "hot";
-  if (score >= 7) return "solid";
-  if (score >= 5) return "maybe";
-  return "none";
-}
-
-const ICON = {
+const ICON: Record<Band, typeof Flame> = {
   hot: Flame,
   solid: Star,
   maybe: Eye,

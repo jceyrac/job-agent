@@ -2,9 +2,9 @@ name: web
 
 on:
   push:
-    paths: ['web/**']
+    paths: ['web/**', 'api/openapi.json']
   pull_request:
-    paths: ['web/**']
+    paths: ['web/**', 'api/openapi.json']
 
 permissions:
   contents: read
@@ -27,6 +27,9 @@ jobs:
 
       - name: Install
         run: npm install
+
+      - name: Check API client is in sync
+        run: npm run check:api
 
       - name: Lint
         run: npm run lint

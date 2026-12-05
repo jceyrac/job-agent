@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { api, FeedJob } from "../../lib/api";
+import ReactMarkdown from "react-markdown";
+import rehypeSanitize from "rehype-sanitize";
+import { api, FeedJob, toFeedJob } from "../../lib/api";
+import { activeScore } from "../../lib/score";
+import { label } from "../../lib/labels";
+import { useMe } from "../../lib/me-context";
+import { STREAMLIT_BASE } from "../../lib/config";
 import { ScoreBadge } from "../../components/ScoreBadge";
 import { StatusPill } from "../../components/StatusPill";
-import { STREAMLIT_BASE } from "../../App";
 
 export function JobPage() {
   const { id } = useParams<{ id: string }>();
+  const { activeProfileId } = useMe();
   const [job, setJob] = useState<FeedJob | null>(null);
   const [error, setError] = useState(false);
 
@@ -15,31 +21,37 @@ export function JobPage() {
     if (!id) return;
     api
       .job(id)
-      .then((r) => setJob(r.job))
+      .then((r) => {
+        const s = activeScore(r.scores, activeProfileId);
+        setJob({
+          ...toFeedJob(r.job),
+          score: typeof s?.score === "number" ? s.score : null,
+          reason: typeof s?.reason === "string" ? s.reason : null,
+        });
+      })
       .catch(() => setError(true));
-  }, [id]);
+  }, [id, activeProfileId]);
 
   if (error) return <div className="empty">Job not found.</div>;
   if (!job) return <div className="loading-row">Loading…</div>;
 
+  const meta = [job.company, job.location].filter(Boolean).join(" · ");
   const attrs = [
-    job.location,
-    job.work_mode,
-    job.geo_zone,
-    job.company_size,
-    job.contract_type,
-    job.industry_sector,
-    job.language_required,
+    label(job.work_mode),
+    label(job.geo_zone),
+    label(job.company_size),
+    label(job.contract_type),
+    label(job.language_required),
   ].filter(Boolean) as string[];
 
   return (
     <div>
-      <Link to="/" className="streamlit-link" style={{ marginBottom: "var(--space-3)" }}>
+      <Link to="/" className="streamlit-link back-link">
         <ArrowLeft size={16} aria-hidden /> Back
       </Link>
 
       <h1 className="job__title">{job.title}</h1>
-      <p className="job__company">{job.company}</p>
+      <p className="job__company">{meta}</p>
 
       <div className="job__badges">
         <ScoreBadge score={job.score} />
@@ -47,7 +59,7 @@ export function JobPage() {
       </div>
 
       {job.reason && (
-        <section className="job__section">
+        <section className="job__section reason-card">
           <h2>Why this score</h2>
           <p className="job__reason">{job.reason}</p>
         </section>
@@ -82,7 +94,11 @@ export function JobPage() {
       {job.description && (
         <section className="job__section">
           <h2>Description</h2>
-          <p className="job__description">{job.description}</p>
+          <div className="job__description">
+            <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
+              {job.description}
+            </ReactMarkdown>
+          </div>
         </section>
       )}
 

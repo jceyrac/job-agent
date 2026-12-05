@@ -9,13 +9,17 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:api": "openapi-typescript ../api/openapi.json -o src/lib/api-types.d.ts",
+    "check:api": "openapi-typescript ../api/openapi.json -o src/lib/api-types.d.ts && git diff --exit-code -- src/lib/api-types.d.ts"
   },
   "dependencies": {
+    "lucide-react": "^0.462.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-markdown": "^9.1.0",
     "react-router-dom": "^6.26.2",
-    "lucide-react": "^0.462.0"
+    "rehype-sanitize": "^6.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.11.0",
