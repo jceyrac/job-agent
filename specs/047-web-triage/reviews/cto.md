@@ -76,3 +76,6 @@ Good: `core/transitions.py` matches the agreed graph (offered/system, cv_agent e
 - I1/I2 checks are right (previous status vs the row before, `had_row`, 10 min, `changed_at` restored; timestamps are UTC so the age check is sound).
 - **I1b (blocking, small) — `history_id: null` skips every check.** `undo_status_change` wraps all verification in `if history_id is not None:` and then restores `previous` regardless. A body with `history_id: null` sets any status. Make `history_id` required (`UndoRequest.history_id: int`, and a `ValueError` in core when missing). Test: `history_id: null` → 422/409, nothing changed.
 - Nit: the Feed keeps the "Couldn't undo" message until reload; clear it after a few seconds or on the next action.
+
+## Review `766727e` + US2 `3925c57`, 2026-12-05: I1b ✅, US2 OK with one fix
+- **D1 (should fix) — "today" is the UTC date.** `todayISO()` in `ActionBar.tsx` uses `toISOString()`. In Lausanne between midnight and 01:00 (02:00 in summer) that's yesterday: the date sheet defaults to the wrong day and its `max` blocks the real today. Use the device's local date (`getFullYear/getMonth/getDate`). The server's future-date check (`storage.py:2887`) stays the real guard. Vitest: at 00:30 local, default = local today.

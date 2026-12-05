@@ -11,7 +11,16 @@ const REASONS = [
 ];
 
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDateISO(new Date());
+}
+
+// The device-local date (D1): `toISOString()` is UTC, so between midnight and
+// 01:00 local (02:00 in summer) it would be yesterday in Lausanne.
+export function localDateISO(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 // The job-page action bar. Renders `GET /next-statuses` verbatim (FR-005).
