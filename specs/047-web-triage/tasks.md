@@ -2,9 +2,9 @@
 
 **Input**: `specs/047-web-triage/` (spec, plan, research, data-model, contracts).
 
-**Tests**: test-first (the blocking write path — B1 cv_agent, B3 undo — is proven by tests that fail before the code).
+**Tests**: test-first. Every foundational piece gets a failing test before its implementation (cto B1/B3, evals E2).
 
-**Organization**: a single foundational phase (the `core/` + `api/` write/read path every story needs), then one phase per user story, then polish.
+**Gates**: Phase 1 (backend) starts once E1–E4 are fixed. **Phase 2+ (UI) starts only after the PO approves the new mockups** — filter sheet, archive-reason picker, date sheet, Undo bar (F5).
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -12,26 +12,30 @@
 
 ## Phase 1: Foundational — transition graph + write path (blocking)
 
-**Purpose**: the `core/` rules and `api/` endpoints every story depends on. No story UI work until this is green.
+**Purpose**: the `core/` rules and `api/` endpoints every story depends on. No story UI until this is green.
 
-**⚠️ CRITICAL**: write the tests first and watch them FAIL, then implement.
+**⚠️ Write the tests first and watch them FAIL, then implement.**
 
-### Tests (test-first — fail before the code)
+### Tests (test-first)
 
-- [ ] T001 [P] Write `tests/test_transitions.py` — the v2 graph: offered edges (`new`→queued/applied/archived; `queued`→applied/archived/new; `ready`→applied/archived/queued; `applied`/`interviewing`/`offer`/`rejected`/`withdrawn` lifecycle + archived; re-opens `rejected`/`withdrawn`/`expired`→new; `archived`→new; `offer`→archived) and **system** edges (`new`/`queued`/`ready`→`ready` and `→expired`); same-status is a no-op.
-- [ ] T002 [P] Write `tests/test_undo.py` — archive→undo restores `status`/`notes` and leaves `status_history`, `interactions` and `job_tracking` **byte-identical** (row counts + values) (B3); a newer row or >10 min → `409` with nothing changed.
-- [ ] T003 [P] Write `tests/test_cv_agent_status_path.py` — a cv_agent approve (`PUT /v1/me/jobs/{id}/status {"status":"ready"}`) and a skip (`{"status":"archived"}`) through the API both return `200` (B1 guard — the graph must not regress the agent).
+- [ ] T001 [P] Write `tests/test_transitions.py` — the v2 graph: offered edges (incl. `queued`→new, `ready`→queued, re-opens, `offer`→archived) and **system** edges (`new`/`queued`/`ready`→`ready`, `→expired`); same-status is a no-op.
+- [ ] T002 [P] Write `tests/test_undo.py` — archive→undo restores `status`/`notes` and leaves `status_history`, `interactions` and `job_tracking` **byte-identical**, covering **both** "job had a prior row with a note" and "job had **no** `job_tracking` row before (Undo deletes the created row)"; a newer row or >10 min → `409` with nothing changed (B3/E3).
+- [ ] T003 [P] Write `tests/test_cv_agent_status_path.py` — a cv_agent approve (`PUT …/status {"status":"ready"}`) and a skip (`{"status":"archived"}`) through the API both return `200` (B1 guard).
+- [ ] T004 [P] Write `tests/test_feed_filter.py` — `FeedFilter`: OR within a facet, AND across; `unknown` selects null/empty/`"unknown"`; an unset facet keeps unknowns (Principle IX); `posted_within` over real `posted_date` formats with the `first_seen` fallback (E2/S6).
+- [ ] T005 [P] Write `tests/test_me_writes.py` — `GET /next-statuses` returns offered edges only (system hidden) and 404 on an unknown job (FR-005); `PUT /status` same-status is a 200 no-op with no history row (S1) and a disallowed edge is refused with nothing written (FR-007); `PUT /note` changes the note, leaves status unchanged, and writes **no** `status_history` and **no** `interactions` row (FR-009) (E2).
+- [ ] T006 [P] Write `tests/test_feed_api.py` — `/feed` multi-`status` and exact `total` under filters (FR-020); `/feed/facets` scoped to `status`/`min_score`, standard counts, `unknown` present (E2/S2).
 
 ### Implementation
 
-- [ ] T004 [P] Implement `core/transitions.py` — `Transition`, the `TRANSITIONS` table (offered/system), `is_allowed(current, target)` (any edge) and `allowed_next_statuses(status)` (offered only).
-- [ ] T005 [P] Implement `core/feed_filter.py` — `FeedFilter` + `apply(rows, filter)` + `facet_counts(rows, filter)`; parse `posted_date` defensively with `first_seen` fallback (S6); standard facet counts scoped to `status`/`min_score` (S2).
-- [ ] T006 Implement `core/storage.py` — `set_note()`, `undo_status_change()` (one transaction: verify latest row + restore status/note/`changed_at` + delete the `status_history` and `interactions` rows), and the filtered feed query calling `feed_filter.apply` (S7 perf threshold). *Depends T004, T005.*
-- [ ] T007 Implement `api/schemas.py` — `NextStatuses`, `NoteUpdate`, `UndoPayload`, facet param/response models (`extra="forbid"`).
-- [ ] T008 Implement `api/routers/me.py` — `GET /v1/me/jobs/{id}/next-statuses`, `PUT /v1/me/jobs/{id}/status` (graph-enforced, **idempotent** same-status, additive `undo` field), `POST /v1/me/jobs/{id}/undo`, `PUT /v1/me/jobs/{id}/note`. *Depends T004, T006.*
-- [ ] T009 Implement `api/routers/me.py` — extend `GET /v1/me/feed` (multi-`status`, facet params, `monitored_only`, `posted_within`) and add `GET /v1/me/feed/facets`. *Depends T005, T006.*
+- [ ] T007 [P] Implement `core/transitions.py` — `Transition`, the `TRANSITIONS` table (offered/system), `is_allowed(current, target)`, `allowed_next_statuses(status)`.
+- [ ] T008 [P] Implement `core/feed_filter.py` — `FeedFilter`, `apply(rows, filter)`, `facet_counts(rows, filter)` (defensive `posted_date` parse, standard counts).
+- [ ] T009 Implement `core/storage.py` — `set_note()`, `undo_status_change()` (one transaction: verify latest row + `previous` + restore, delete the `status_history` and `interactions` rows, and **delete the `job_tracking` row when none existed before**), and the filtered feed query. *Depends T007, T008.*
+- [ ] T010 Implement `api/schemas.py` — `NextStatuses`, `NoteUpdate`, `UndoPayload` (with `previous`), facet param/response models.
+- [ ] T011 Implement `api/routers/me.py` — `GET /jobs/{id}/next-statuses`, `PUT /jobs/{id}/status` (graph-enforced, idempotent, additive `undo`), `POST /jobs/{id}/undo`, `PUT /jobs/{id}/note`; **call `log_write` on `/undo` and `/note`** (F1/FR-013). *Depends T007, T009.*
+- [ ] T012 Implement `api/routers/me.py` — extend `GET /feed` (multi-`status`, facets, `monitored_only`, `posted_within`) and add `GET /feed/facets`. *Depends T008, T009.*
+- [ ] T013 Implement the `web_actions_enabled` config key (default `off`) + read + exposure to the front (e.g. a field on `GET /v1/me` or a config read) (E1/FR-016).
 
-**Checkpoint**: `ruff` + `pytest` green; T001–T003 pass. Foundation ready.
+**Checkpoint**: `ruff` + `pytest` green; T001–T006 pass; the flag key reads back. Foundation ready.
 
 ---
 
@@ -41,11 +45,17 @@
 
 **Independent Test**: open a `new` job → Archive with reason → `archived` (in Streamlit too) and gone from the Feed; open another → "To prepare" → `queued`; Undo restores it.
 
+> **Gate**: this phase starts after the PO approves the archive-reason picker + Undo bar mockups (F5).
+
+### Tests
+
+- [ ] T014 [P] [US1] Vitest for the Undo flow — the `undo` payload (with `previous`) is echoed to the API, and a `409` shows the "job changed elsewhere" message (F3).
+
 ### Implementation
 
-- [ ] T010 [US1] Regenerate the typed client (`npm run generate:api`) and add `nextStatuses`/`undo`/`note` calls in `web/src/lib/api.ts`.
-- [ ] T011 [US1] Job action bar + archive-reason picker in `web/src/features/job/ActionBar.tsx` (renders `GET …/next-statuses` verbatim; Archive opens the reason list + optional text; "To prepare" = `queued`).
-- [ ] T012 [US1] Undo toast (≥5 s) + Feed scroll restore in `web/src/components/UndoToast.tsx` and `web/src/features/feed/` (uses the `undo` payload).
+- [ ] T015 [US1] Regenerate the typed client (`npm run generate:api`) and add `nextStatuses`/`undo`/`note` calls in `web/src/lib/api.ts`.
+- [ ] T016 [US1] Job action bar + archive-reason picker in `web/src/features/job/ActionBar.tsx` (renders `GET …/next-statuses` verbatim; Archive opens the reason list + optional text; "To prepare" = `queued`; **disable the action while its request is pending** — F2).
+- [ ] T017 [US1] Undo toast (≥5 s) + Feed scroll restore in `web/src/components/UndoToast.tsx` and `web/src/features/feed/`.
 
 **Checkpoint**: US1 works end-to-end; the job leaves the Feed and Undo brings it back.
 
@@ -53,13 +63,14 @@
 
 ## Phase 3: User Story 2 — Track an application (P1)
 
-**Goal**: record `applied`/`interviewing`/`offer`/`rejected`/`withdrawn` with dates from the job page.
+**Goal**: record `applied`/`interviewing`/`offer`/`rejected`/`withdrawn` with dates, and show the job's status, note and lifecycle events read-only.
 
 **Independent Test**: on a `queued` job mark applied with yesterday's date → `applied` + a dated lifecycle event in Streamlit.
 
 ### Implementation
 
-- [ ] T013 [US2] Date sheet (default today, not in the future) + lifecycle actions in `web/src/features/job/` (driven by the `next-statuses` `requires_date` flag; rejected/withdrawn accept an optional note).
+- [ ] T018 [US2] Job page shows the current status, the note and the lifecycle events with dates (read-only) in `web/src/features/job/` — uses the existing `GET /jobs/{id}` which already returns `events` (E4/FR-008).
+- [ ] T019 [US2] Date sheet (default today, not in the future) + lifecycle actions in `web/src/features/job/` (driven by the `requires_date` flag; rejected/withdrawn accept an optional note).
 
 **Checkpoint**: US2 works; the date-confirmed lifecycle write shows in Streamlit's timeline.
 
@@ -73,7 +84,7 @@
 
 ### Implementation
 
-- [ ] T014 [US3] Applications tab — four buckets (To prepare `queued`/`ready` · Sent `applied` · In process `interviewing`/`offer` · Closed `rejected`/`withdrawn`/`archived`/`expired`) with counts + paging in `web/src/features/applications/` (uses multi-status `GET /feed`).
+- [ ] T020 [US3] Applications tab — four buckets (To prepare `queued`/`ready` · Sent `applied` · In process `interviewing`/`offer` · Closed `rejected`/`withdrawn`/`archived`/`expired`) with counts + paging in `web/src/features/applications/`.
 
 **Checkpoint**: US3 lists the acted-on jobs; a Streamlit change reflects on return.
 
@@ -85,10 +96,14 @@
 
 **Independent Test**: work mode Remote + posted ≤14d → every listed job matches, count exact, filters survive open/close/reload/share.
 
+### Tests
+
+- [ ] T021 [P] [US6] Vitest for the filter URL codec — round-trip, `unknown` values, clear-all (F3).
+
 ### Implementation
 
-- [ ] T015 [US6] Filter sheet + facet controls in `web/src/features/feed/FilterSheet.tsx` (values from `GET …/feed/facets`, including "Unknown"; OR-within/AND-across).
-- [ ] T016 [US6] Filter URL codec (read on mount, replace on change) + active-filter count + clear-all + empty state in `web/src/features/feed/` (FR-021/FR-022).
+- [ ] T022 [US6] Filter sheet + facet controls in `web/src/features/feed/FilterSheet.tsx` (values from `GET …/feed/facets` incl. "Unknown"; OR-within/AND-across).
+- [ ] T023 [US6] Filter URL codec (read on mount, replace on change) + active-filter count + clear-all + empty state in `web/src/features/feed/` (FR-021/FR-022).
 
 **Checkpoint**: US6 filters the whole Feed server-side with an exact count.
 
@@ -102,7 +117,7 @@
 
 ### Implementation
 
-- [ ] T017 [US4] Note editor + leave-warning in `web/src/features/job/` (uses `PUT …/note`).
+- [ ] T024 [US4] Note editor + leave-warning in `web/src/features/job/` (uses `PUT …/note`).
 
 ---
 
@@ -114,35 +129,37 @@
 
 ### Implementation
 
-- [ ] T018 [US5] Swipe gestures + desktop keyboard/row-menu fallback in `web/src/features/feed/`.
+- [ ] T025 [US5] Swipe gestures + desktop keyboard/row-menu fallback in `web/src/features/feed/` (**disable while a request is pending** — F2).
 
 ---
 
-## Phase 8: Polish & cross-cutting
+## Phase 8: Polish, release & validation
 
-- [ ] T019 [P] Accessibility pass on the new screens (zero failing audits, 44 px targets) — `web/src/` (SC-005).
-- [ ] T020 [P] Guard test: `web/` holds no transition/filter business rule duplicated from `core/` (Principle IV) — `tests/` or a `web/` test.
-- [ ] T021 Run `quickstart.md` + DoD (parity fingerprint, FELFEL/Lausanne) + SC-007 first-page perf check (push the filter into SQL if > ~300 ms).
+- [ ] T026 [P] Accessibility pass on the new screens (zero failing audits, 44 px targets) (SC-005).
+- [ ] T027 [P] Guard test: `web/` holds no transition/filter business rule duplicated from `core/` (Principle IV).
+- [ ] T028 Create + get PO approval for the new mockups (filter sheet, archive-reason picker, date sheet, Undo bar) — unblocks Phase 2+ (F5).
+- [ ] T029 Release (F4): staging run with `web_actions_enabled=on` (quickstart + Lighthouse on the new screens) → prod deploy with the flag **off** → DoD (nightly cron after the release-B check is green, tracker smoke, parity, FELFEL/Lausanne) → flip the flag **on**, and confirm **off → read-only app / on → actions in < 1 min with no redeploy** (E1/FR-016, SC-003/SC-006).
 
 ---
 
 ## Dependencies & Execution Order
 
-- **Foundational (Phase 1)** blocks everything. Tests T001–T003 first (fail), then T004–T009.
-- **US1 (Phase 2)** is the MVP; it needs only Phase 1.
+- **Foundational (Phase 1)** blocks everything. Tests T001–T006 first (fail), then T007–T013.
+- **US1 (Phase 2)** is the MVP; needs Phase 1 + approved mockups (T028).
 - **US2, US3, US6** (P1) follow; **US4, US5** (P2) last. Each story is independently testable once Phase 1 is done.
 
 ## Parallel Opportunities
 
-- Phase 1 tests T001–T003 in parallel; T004/T005 (different new `core/` modules) in parallel.
-- After Phase 1: US1 and US6 touch different `web/` trees and can proceed in parallel; US4/US5 are independent of each other.
+- Phase 1 tests T001–T006 in parallel; T007/T008 (different new `core/` modules) in parallel.
+- After Phase 1: US1 and US6 touch different `web/` trees and can proceed in parallel; US4/US5 are independent.
 
 ## MVP Scope
 
-Phase 1 + US1 (archive / queue / undo) — the "act on a job" core the PO called out. Filters (US6) ship next.
+Phase 1 + US1 (archive / queue / undo) — the "act on a job" core. Filters (US6) ship next.
 
 ## Notes
 
-- `core/storage.py` is touched only for `set_note`, the undo transaction and the filtered query (minimal frozen-file diff — plan Complexity Tracking).
-- The API `PUT /status` response stays `JobPrepare` + optional `undo` (B2, non-breaking for the cv_agent and generated types).
-- Verify T001–T003 fail before implementing; commit per task group; stop at checkpoints.
+- `core/storage.py` is touched only for `set_note`, the undo transaction (incl. deleting the `job_tracking` row when none existed) and the filtered query.
+- The API `PUT /status` response stays `JobPrepare` + optional `undo` (B2, non-breaking).
+- `interaction_id` in the undo payload is `null` for undoable moves today; T002 asserts no interaction row is created.
+- Verify T001–T006 fail before implementing; commit per task group; stop at checkpoints.

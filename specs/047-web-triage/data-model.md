@@ -37,7 +37,7 @@ OR within a facet, AND across facets (FR-018). The query returns `{items, total,
 
 ```json
 { "id": "…", "status": "archived", "…": "…",
-  "undo": { "history_id": 123, "interaction_id": 9, "previous": {"status": "new", "notes": "…"} } }
+  "undo": { "history_id": 123, "interaction_id": null, "previous": {"status": "new", "notes": "…"} } }
 ```
 
-`undo` is `null` for non-undoable moves. `POST /undo` restores state and deletes both rows in one transaction (D4).
+`undo` is `null` for non-undoable moves. `previous` carries the exact prior `status`/`notes` (the server has no other record of the note). `interaction_id` is `null` for undoable moves today (`queued`/`archived` aren't in `_STATUS_INTERACTION_MAP`) — kept for symmetry. `POST /undo` restores state and deletes the `status_history` + `interactions` rows in one transaction, and **deletes the `job_tracking` row when none existed before** (a `new` job with no tracking row), so the restore is byte-identical (D4).

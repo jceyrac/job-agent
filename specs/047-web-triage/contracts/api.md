@@ -38,7 +38,13 @@ The response **keeps the `JobPrepare` body** and adds an optional `undo` field (
 
 ## Write — undo (D4)
 
-`POST /v1/me/jobs/{id}/undo` (`write:me`) — body `{history_id, interaction_id}` (echo the write response's `undo`). In one transaction the server verifies the row is still the latest and matches the current status and the `previous` state, deletes the `status_history` + `interactions` rows, and restores `status`/`notes`/`changed_at`. Mismatch or >10 minutes old → `409` ("job changed elsewhere"), nothing changes. Returns the restored job.
+`POST /v1/me/jobs/{id}/undo` (`write:me`) — body echoes the write response's `undo` object, **including `previous: {status, notes}`** so the server can restore the note it otherwise has no record of (E3):
+
+```json
+{ "history_id": 123, "interaction_id": null, "previous": {"status": "new", "notes": "…"} }
+```
+
+In one transaction the server verifies `history_id` is still the latest `status_history` row, its `status` equals the current status, and `previous.status` matches the row before it (or "no row" ↔ `new`); it deletes the `status_history` + `interactions` rows, restores `status`/`notes`/`changed_at`, and **deletes the `job_tracking` row when none existed before** (a `new` job with no tracking row). Mismatch or >10 minutes old → `409` ("job changed elsewhere"), nothing changes. Returns the restored job.
 
 ## Write — note-only (D2)
 
