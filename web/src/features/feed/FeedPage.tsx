@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, FeedJob, toFeedJob, UndoPayload } from "../../lib/api";
+import { SlidersHorizontal } from "lucide-react";
+import { api, FeedJob, toFeedJob, UndoPayload, FacetEnvelope } from "../../lib/api";
 import { bandFor } from "../../lib/score";
 import { formatCount } from "../../lib/format";
+import { FilterState, encodeFilters, decodeFilters, activeCount } from "../../lib/filterUrl";
 import { JobRow } from "../../components/JobRow";
 import { UndoToast } from "../../components/UndoToast";
+import { FilterSheet } from "./FilterSheet";
 
 type Chip = "all" | "hot" | "solid" | "maybe";
 
@@ -17,7 +20,6 @@ const CHIPS: { key: Chip; label: string }[] = [
 
 const PAGE = 20;
 
-// Feed scroll position survives a job open/close (FR-003).
 let feedScrollY = 0;
 
 function chipPasses(score: number | null, chip: Chip): boolean {
@@ -33,6 +35,11 @@ export function FeedPage() {
   const [error, setError] = useState(false);
   const [chip, setChip] = useState<Chip>("all");
   const [visible, setVisible] = useState(PAGE);
+  const [filter, setFilter] = useState<FilterState>(() =>
+    decodeFilters(new URLSearchParams(location.search)),
+  );
+  const [facets, setFacets] = useState<FacetEnvelope | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [undo, setUndo] = useState<{ jobId: string; message: string; undo: UndoPayload } | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -44,15 +51,20 @@ export function FeedPage() {
     };
   }, []);
 
+  // Server-side fetch, re-run when the facet filter changes.
   useEffect(() => {
     api
-      .feed(500, 0)
+      .feed(500, 0, { ...filter })
       .then((r) => {
         setJobs(r.items.map(toFeedJob));
         setTotal(r.total);
       })
       .catch(() => setError(true));
-  }, []);
+    api
+      .feedFacets({ ...filter })
+      .then((r) => setFacets(r))
+      .catch(() => {});
+  }, [filter]);
 
   // I5: consume the undo payload the job page passed back.
   useEffect(() => {
@@ -87,6 +99,11 @@ export function FeedPage() {
     return () => obs.disconnect();
   }, [filtered.length]);
 
+  function changeFilter(f: FilterState) {
+    setFilter(f);
+    navigate(`?${encodeFilters(f).toString()}`, { replace: true });
+  }
+
   async function handleUndo() {
     if (!undo) return;
     setUndoError(null);
@@ -94,7 +111,7 @@ export function FeedPage() {
       await api.undo(undo.jobId, undo.undo);
       setUndo(null);
       api
-        .feed(500, 0)
+        .feed(500, 0, { ...filter })
         .then((r) => {
           setJobs(r.items.map(toFeedJob));
           setTotal(r.total);
@@ -106,7 +123,6 @@ export function FeedPage() {
     }
   }
 
-  // Clear the transient undo error after a few seconds (cto nit).
   useEffect(() => {
     if (!undoError) return;
     const t = setTimeout(() => setUndoError(null), 5000);
@@ -119,10 +135,20 @@ export function FeedPage() {
   return (
     <div>
       <header className="feed__header">
-        <h1 className="feed__title">Feed</h1>
-        <p className="feed__count">
-          {formatCount(displayTotal)} jobs · score, then newest
-        </p>
+        <div>
+          <h1 className="feed__title">Feed</h1>
+          <p className="feed__count">
+            {formatCount(displayTotal)} jobs · score, then newest
+          </p>
+        </div>
+        <button
+          type="button"
+          className={`chip filter-button ${activeCount(filter) > 0 ? "active" : ""}`}
+          onClick={() => setSheetOpen(true)}
+        >
+          <SlidersHorizontal size={16} aria-hidden /> Filters
+          {activeCount(filter) > 0 ? ` (${activeCount(filter)})` : ""}
+        </button>
       </header>
 
       <div className="feed__chips" role="group" aria-label="Score filter">
@@ -144,7 +170,12 @@ export function FeedPage() {
         shown.map((job) => <JobRow key={job.id} job={job} />)}
 
       {!error && shown.length === 0 && (
-        <div className="empty" role="status">No jobs in this view. Try another chip.</div>
+        <div className="empty" role="status">
+          No jobs match.{" "}
+          <button type="button" className="chip" onClick={() => changeFilter(decodeFilters(new URLSearchParams()))}>
+            Clear filters
+          </button>
+        </div>
       )}
 
       {!error && shown.length < filtered.length && (
@@ -161,6 +192,15 @@ export function FeedPage() {
 
       {undo && (
         <UndoToast message={undo.message} onUndo={handleUndo} onClose={() => setUndo(null)} />
+      )}
+
+      {sheetOpen && (
+        <FilterSheet
+          filter={filter}
+          facets={facets}
+          onChange={changeFilter}
+          onClose={() => setSheetOpen(false)}
+        />
       )}
     </div>
   );

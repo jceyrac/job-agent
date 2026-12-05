@@ -106,19 +106,53 @@ export function toFeedJob(item: JobFields): FeedJob {
   };
 }
 
-/** Build the feed URL. R0 shows only jobs not yet acted on (U1). */
-export function feedUrl(opts: {
-  limit: number;
-  offset: number;
-  status?: string;
-}): string {
+/** Build the feed URL. The Feed is status=new only; the Applications tab passes its own statuses. */
+export interface FeedQuery {
+  status?: string[];
+  minScore?: number;
+  postedWithin?: number | null;
+  workMode?: string[];
+  geoZone?: string[];
+  country?: string[];
+  companySize?: string[];
+  sector?: string[];
+  language?: string[];
+  contractType?: string[];
+  source?: string[];
+  monitoredOnly?: boolean;
+}
+
+export function feedUrl(opts: { limit: number; offset: number } & FeedQuery): string {
   const p = new URLSearchParams({
     limit: String(opts.limit),
     offset: String(opts.offset),
   });
-  if (opts.status) p.set("status", opts.status);
+  for (const s of opts.status ?? []) p.append("status", s);
+  if (opts.minScore != null) p.set("min_score", String(opts.minScore));
+  if (opts.postedWithin != null) p.set("posted_within", String(opts.postedWithin));
+  if (opts.monitoredOnly) p.set("monitored_only", "true");
+  const multi: [string, string[] | undefined][] = [
+    ["work_mode", opts.workMode],
+    ["geo_zone", opts.geoZone],
+    ["country", opts.country],
+    ["company_size", opts.companySize],
+    ["sector", opts.sector],
+    ["language", opts.language],
+    ["contract_type", opts.contractType],
+    ["source", opts.source],
+  ];
+  for (const [name, vals] of multi) {
+    for (const v of vals ?? []) p.append(name, v);
+  }
   return `/v1/me/feed?${p.toString()}`;
 }
+
+export interface FacetValue {
+  value: string;
+  count: number;
+}
+
+export type FacetEnvelope = { facets: Record<string, FacetValue[]> };
 
 // ── Web triage (spec 047) — narrowed types for the write path ──────────────
 
@@ -174,8 +208,10 @@ async function send<T>(method: string, path: string, body: unknown): Promise<T> 
 
 export const api = {
   me: () => get<MeResponse>("/v1/me"),
-  feed: (limit: number, offset: number) =>
-    get<FeedEnvelope>(feedUrl({ limit, offset, status: "new" })),
+  feed: (limit: number, offset: number, query?: FeedQuery) =>
+    get<FeedEnvelope>(feedUrl({ limit, offset, status: ["new"], ...query })),
+  feedFacets: (query?: FeedQuery) =>
+    get<FacetEnvelope>(`/v1/me/feed/facets?${_facetQuery(query)}`),
   job: (id: string) => get<JobDetailResponse>(`/v1/me/jobs/${id}`),
   nextStatuses: (id: string) => get<NextStatuses>(`/v1/me/jobs/${id}/next-statuses`),
   setStatus: (id: string, status: string, occurredAt?: string, notes?: string) =>
@@ -189,3 +225,25 @@ export const api = {
   setNote: (id: string, note: string) =>
     send<{ notes: string | null }>("PUT", `/v1/me/jobs/${id}/note`, { note }),
 };
+
+function _facetQuery(query?: FeedQuery): string {
+  const p = new URLSearchParams();
+  for (const s of query?.status ?? []) p.append("status", s);
+  if (query?.minScore != null) p.set("min_score", String(query.minScore));
+  if (query?.postedWithin != null) p.set("posted_within", String(query.postedWithin));
+  if (query?.monitoredOnly) p.set("monitored_only", "true");
+  const multi: [string, string[] | undefined][] = [
+    ["work_mode", query?.workMode],
+    ["geo_zone", query?.geoZone],
+    ["country", query?.country],
+    ["company_size", query?.companySize],
+    ["sector", query?.sector],
+    ["language", query?.language],
+    ["contract_type", query?.contractType],
+    ["source", query?.source],
+  ];
+  for (const [name, vals] of multi) {
+    for (const v of vals ?? []) p.append(name, v);
+  }
+  return p.toString();
+}

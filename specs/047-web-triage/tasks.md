@@ -84,7 +84,7 @@
 
 ### Implementation
 
-- [ ] T020 [US3] Applications tab — four buckets (To prepare `queued`/`ready` · Sent `applied` · In process `interviewing`/`offer` · Closed `rejected`/`withdrawn`/`archived`/`expired`) with counts + paging in `web/src/features/applications/`.
+- [X] T020 [US3] Applications tab — four buckets (To prepare `queued`/`ready` · Sent `applied` · In process `interviewing`/`offer` · Closed `rejected`/`withdrawn`/`archived`/`expired`) with counts + paging in `web/src/features/applications/`.
 
 **Checkpoint**: US3 lists the acted-on jobs; a Streamlit change reflects on return.
 
@@ -98,12 +98,12 @@
 
 ### Tests
 
-- [ ] T021 [P] [US6] Vitest for the filter URL codec — round-trip, `unknown` values, clear-all (F3).
+- [X] T021 [P] [US6] Vitest for the filter URL codec — round-trip, `unknown` values, clear-all (F3).
 
 ### Implementation
 
-- [ ] T022 [US6] Filter sheet + facet controls in `web/src/features/feed/FilterSheet.tsx` (values from `GET …/feed/facets` incl. "Unknown"; OR-within/AND-across).
-- [ ] T023 [US6] Filter URL codec (read on mount, replace on change) + active-filter count + clear-all + empty state in `web/src/features/feed/` (FR-021/FR-022).
+- [X] T022 [US6] Filter sheet + facet controls in `web/src/features/feed/FilterSheet.tsx` (values from `GET …/feed/facets` incl. "Unknown"; OR-within/AND-across).
+- [X] T023 [US6] Filter URL codec (read on mount, replace on change) + active-filter count + clear-all + empty state in `web/src/features/feed/` (FR-021/FR-022).
 
 **Checkpoint**: US6 filters the whole Feed server-side with an exact count.
 

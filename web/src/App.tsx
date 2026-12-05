@@ -6,6 +6,7 @@ import { STREAMLIT_BASE } from "./lib/config";
 import { BottomNav } from "./components/BottomNav";
 import { FeedPage } from "./features/feed/FeedPage";
 import { JobPage } from "./features/feed/JobPage";
+import { ApplicationsPage } from "./features/applications/ApplicationsPage";
 
 function Placeholder({
   title,
@@ -75,16 +76,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<FeedPage />} />
             <Route path="/jobs/:id" element={<JobPage />} />
-            <Route
-              path="/applications"
-              element={
-                <Placeholder
-                  title="Applications"
-                  blurb="Track applications and interviews here. Today they live in Streamlit."
-                  streamlit={`${STREAMLIT_BASE}/jobs`}
-                />
-              }
-            />
+            <Route path="/applications" element={<ApplicationsPage />} />
             <Route
               path="/network"
               element={

@@ -348,3 +348,24 @@
 .timeline__item:last-child { border-bottom: none; }
 .timeline__label { color: var(--text); font-weight: 500; }
 .timeline__date { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* Filter sheet + filter button */
+.filter-button { display: inline-flex; align-items: center; gap: 6px; }
+.filter-sheet { max-width: var(--sheet-w); }
+.filter-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.filter-sheet__head button { min-height: var(--hit); border: none; background: none; color: var(--accent-fg); font-weight: 500; cursor: pointer; }
+.filter-sheet__group { display: flex; flex-direction: column; gap: var(--space-2); }
+.filter-sheet__label { margin: 0; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.filter-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.filter-sheet__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
