@@ -294,7 +294,7 @@ failure) shipped 2026-10-27 (`cd5c107`).
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/046-web-foundation/plan.md
+at specs/047-web-triage/plan.md
 <!-- SPECKIT END -->
 
 
