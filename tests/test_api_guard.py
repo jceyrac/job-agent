@@ -61,6 +61,8 @@ ALLOW_LIST = frozenset({
     "get_monitored_companies", "get_watching_companies_by_method",
     # ── spec 045 ingest writer (batch + events) ──
     "ingest_batch", "set_config", "log_run",
+    # ── spec 047 web triage ──
+    "set_note", "get_undo_context", "set_status_with_undo", "undo_status_change",
 })
 
 # Platform/pipeline writes the API must never call (spec 042, FR-005). Named so

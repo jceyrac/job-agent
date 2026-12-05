@@ -409,6 +409,7 @@ class MeResponse(ApiModel):
     user: UserRow
     active_profile_id: Any
     profiles: list[Profile]
+    web_actions_enabled: bool = False
 
 
 class FeedItem(ApiModel):
@@ -492,6 +493,57 @@ class JobPrepare(ApiModel):
     language_required: Any
     country_code: Any
     status: Any
+    notes: Any = None
+
+
+# ── Web triage (spec 047) ────────────────────────────────────────────────────
+
+class NextStatusTransition(ApiModel):
+    status: str
+    kind: str
+    requires_date: bool
+    requires_reason: bool
+    label: str
+
+
+class NextStatuses(ApiModel):
+    current_status: str
+    allowed: list[NextStatusTransition]
+
+
+class NoteUpdate(ApiModel):
+    note: str
+
+
+class UndoPrevious(ApiModel):
+    status: str
+    notes: str | None = None
+    had_row: bool
+
+
+class UndoPayload(ApiModel):
+    history_id: int | None = None
+    interaction_id: int | None = None
+    previous: UndoPrevious
+
+
+class UndoRequest(ApiModel):
+    history_id: int | None = None
+    interaction_id: int | None = None
+    previous: UndoPrevious
+
+
+class StatusChangeResponse(JobPrepare):
+    undo: UndoPayload | None = None
+
+
+class FacetValue(ApiModel):
+    value: str
+    count: int
+
+
+class FacetEnvelope(ApiModel):
+    facets: dict[str, list[FacetValue]]
 
 
 class LifecycleSummary(ApiModel):

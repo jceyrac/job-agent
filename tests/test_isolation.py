@@ -25,6 +25,7 @@ USER_SPACE_METHODS = (
     "get_best_score_profile_id",
     # job_tracking / status_history
     "set_status", "record_lifecycle_event", "reconcile_lifecycle_status",
+    "set_note", "get_undo_context", "set_status_with_undo", "undo_status_change",
     "get_tracking_status", "get_digest", "get_stats", "get_job_for_prepare",
     "get_user_scores_for_job",
     "get_jobs_for_company", "get_all_jobs_best_score", "get_all_for_tracker",

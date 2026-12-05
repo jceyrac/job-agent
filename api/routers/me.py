@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from core.profiles import SearchProfile
 from core.storage import JobStorage
+from core.transitions import allowed_next_statuses, is_allowed
+from core.feed_filter import FeedFilter, apply as apply_feed_filter, facet_counts
 
 from api.deps import AuthContext, get_user_db, require_scope
 from api.serializers import to_model, to_model_list
@@ -24,24 +26,74 @@ def _page(rows: list, limit: int, offset: int) -> tuple[list, int]:
     return rows[offset:offset + limit], len(rows)
 
 
+def _csv_list(values: list[str] | None) -> list[str]:
+    """Flatten repeated query params and split any comma-separated values."""
+    out: list[str] = []
+    for v in values or []:
+        out.extend(part for part in v.split(",") if part)
+    return out
+
+
+def _build_filter(
+    statuses: list[str] | None,
+    min_score: int | None,
+    posted_within: int | None,
+    work_mode: list[str] | None,
+    geo_zone: list[str] | None,
+    country: list[str] | None,
+    company_size: list[str] | None,
+    sector: list[str] | None,
+    language: list[str] | None,
+    contract_type: list[str] | None,
+    source: list[str] | None,
+    monitored_only: bool,
+) -> FeedFilter:
+    return FeedFilter(
+        statuses=_csv_list(statuses),
+        min_score=min_score,
+        posted_within=posted_within,
+        work_mode=_csv_list(work_mode),
+        geo_zone=_csv_list(geo_zone),
+        country=_csv_list(country),
+        company_size=_csv_list(company_size),
+        sector=_csv_list(sector),
+        language=_csv_list(language),
+        contract_type=_csv_list(contract_type),
+        source=_csv_list(source),
+        monitored_only=monitored_only,
+    )
+
+
 @router.get("", response_model=schemas.MeResponse)
 def me(
     db: JobStorage = Depends(get_user_db),
     _: AuthContext = Depends(read_me),
 ) -> schemas.MeResponse:
+    actions = (db.get_config("web_actions_enabled") or "").strip().lower()
     return schemas.MeResponse(
         user=to_model(schemas.UserRow, db.get_user()),
         active_profile_id=db.get_active_profile_id(),
         profiles=to_model_list(schemas.Profile, db.get_all_profiles()),
+        web_actions_enabled=actions in ("1", "true", "on", "yes"),
     )
 
 
 @router.get("/feed", response_model=schemas.FeedEnvelope)
 def feed(
     profile_id: str | None = None,
-    status: str | None = None,
+    status: list[str] | None = Query(None),
     min_score: int | None = None,
     exclude_archived: bool = False,
+    posted_within: int | None = None,
+    work_mode: list[str] | None = Query(None),
+    geo_zone: list[str] | None = Query(None),
+    country: list[str] | None = Query(None),
+    company_size: list[str] | None = Query(None),
+    sector: list[str] | None = Query(None),
+    language: list[str] | None = Query(None),
+    contract_type: list[str] | None = Query(None),
+    source: list[str] | None = Query(None),
+    monitored_only: bool = False,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: JobStorage = Depends(get_user_db),
@@ -49,14 +101,44 @@ def feed(
 ) -> schemas.FeedEnvelope:
     pid = profile_id or db.get_active_profile_id()
     rows = db.get_all_for_tracker(pid, exclude_archived=exclude_archived)
-    if status is not None:
-        rows = [r for r in rows if r.get("status") == status]
-    if min_score is not None:
-        rows = [r for r in rows if r.get("score") is not None and r.get("score") >= min_score]
-    page, total = _page(rows, limit, offset)
+    flt = _build_filter(status, min_score, posted_within, work_mode, geo_zone,
+                        country, company_size, sector, language, contract_type,
+                        source, monitored_only)
+    filtered = apply_feed_filter(rows, flt)
+    page, total = _page(filtered, limit, offset)
     return schemas.FeedEnvelope(
         items=to_model_list(schemas.FeedItem, page),
         total=total, limit=limit, offset=offset,
+    )
+
+
+@router.get("/feed/facets", response_model=schemas.FacetEnvelope)
+def feed_facets(
+    profile_id: str | None = None,
+    status: list[str] | None = Query(None),
+    min_score: int | None = None,
+    posted_within: int | None = None,
+    work_mode: list[str] | None = Query(None),
+    geo_zone: list[str] | None = Query(None),
+    country: list[str] | None = Query(None),
+    company_size: list[str] | None = Query(None),
+    sector: list[str] | None = Query(None),
+    language: list[str] | None = Query(None),
+    contract_type: list[str] | None = Query(None),
+    source: list[str] | None = Query(None),
+    monitored_only: bool = False,
+    db: JobStorage = Depends(get_user_db),
+    _: AuthContext = Depends(read_me),
+) -> schemas.FacetEnvelope:
+    pid = profile_id or db.get_active_profile_id()
+    rows = db.get_all_for_tracker(pid)
+    flt = _build_filter(status, min_score, posted_within, work_mode, geo_zone,
+                        country, company_size, sector, language, contract_type,
+                        source, monitored_only)
+    counts = facet_counts(rows, flt)
+    return schemas.FacetEnvelope(
+        facets={facet: [schemas.FacetValue(**v) for v in values]
+                for facet, values in counts.items()},
     )
 
 
@@ -195,32 +277,102 @@ def _require_event(db: JobStorage, job_id: str, event_id: int) -> None:
         raise HTTPException(status_code=404, detail="Event not found")
 
 
-@router.put("/jobs/{job_id}/status", response_model=schemas.JobPrepare)
+@router.put("/jobs/{job_id}/status", response_model=schemas.StatusChangeResponse)
 def set_job_status(
     job_id: str,
     body: schemas.StatusUpdate,
     request: Request,
     db: JobStorage = Depends(get_user_db),
     auth: AuthContext = Depends(write_me),
+) -> schemas.StatusChangeResponse:
+    job = db.get_job_for_prepare(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    status = body.status.value
+    current = job.get("status") or "new"
+    if not is_allowed(current, status):
+        raise HTTPException(status_code=422, detail="Disallowed transition")
+    undo = None
+    if status in _LIFECYCLE_EVENT_FOR_STATUS:
+        if current != status:
+            event, outcome = _LIFECYCLE_EVENT_FOR_STATUS[status]
+            try:
+                db.record_lifecycle_event(
+                    job_id,
+                    event=event,
+                    occurred_at=body.occurred_at,
+                    new_status=status,
+                    outcome=outcome,
+                    notes=body.notes if status in ("rejected", "withdrawn") else None,
+                )
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Invalid lifecycle event") from None
+    elif status in ("queued", "archived"):
+        undo = db.set_status_with_undo(job_id, status, notes=body.notes)
+    else:
+        if current != status:
+            db.set_status(job_id, status, notes=body.notes)
+    log_write(request, auth, resource_id=job_id, status=200)
+    undo_model = None
+    if undo:
+        undo_model = schemas.UndoPayload(
+            history_id=undo["history_id"],
+            interaction_id=undo["interaction_id"],
+            previous=schemas.UndoPrevious(**undo["previous"]),
+        )
+    fresh = db.get_job_for_prepare(job_id)
+    return schemas.StatusChangeResponse(**fresh, undo=undo_model)
+
+
+@router.get("/jobs/{job_id}/next-statuses", response_model=schemas.NextStatuses)
+def next_statuses(
+    job_id: str,
+    db: JobStorage = Depends(get_user_db),
+    _: AuthContext = Depends(read_me),
+) -> schemas.NextStatuses:
+    job = db.get_job_for_prepare(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    current = job.get("status") or "new"
+    allowed = [
+        schemas.NextStatusTransition(
+            status=t.status, kind=t.kind, requires_date=t.requires_date,
+            requires_reason=t.requires_reason, label=t.label,
+        )
+        for t in allowed_next_statuses(current)
+    ]
+    return schemas.NextStatuses(current_status=current, allowed=allowed)
+
+
+@router.post("/jobs/{job_id}/undo", response_model=schemas.JobPrepare)
+def undo_status(
+    job_id: str,
+    body: schemas.UndoRequest,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
 ) -> schemas.JobPrepare:
     if db.get_job_for_prepare(job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    status = body.status.value
-    if status in _LIFECYCLE_EVENT_FOR_STATUS:
-        event, outcome = _LIFECYCLE_EVENT_FOR_STATUS[status]
-        try:
-            db.record_lifecycle_event(
-                job_id,
-                event=event,
-                occurred_at=body.occurred_at,
-                new_status=status,
-                outcome=outcome,
-                notes=body.notes if status in ("rejected", "withdrawn") else None,
-            )
-        except ValueError:
-            raise HTTPException(status_code=422, detail="Invalid lifecycle event") from None
-    else:
-        db.set_status(job_id, status, notes=body.notes)
+    try:
+        db.undo_status_change(job_id, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="job changed elsewhere") from exc
+    log_write(request, auth, resource_id=job_id, status=200)
+    return to_model(schemas.JobPrepare, db.get_job_for_prepare(job_id))
+
+
+@router.put("/jobs/{job_id}/note", response_model=schemas.JobPrepare)
+def set_note(
+    job_id: str,
+    body: schemas.NoteUpdate,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
+) -> schemas.JobPrepare:
+    if db.get_job_for_prepare(job_id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    db.set_note(job_id, body.note)
     log_write(request, auth, resource_id=job_id, status=200)
     return to_model(schemas.JobPrepare, db.get_job_for_prepare(job_id))
 

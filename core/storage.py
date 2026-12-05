@@ -2694,6 +2694,106 @@ class JobStorage:
                 self._auto_log_status_interaction(job_id, status, _conn=conn)
 
     # ------------------------------------------------------------------
+    # Web triage (spec 047) — note, undoable status write, undo
+    # ------------------------------------------------------------------
+
+    def set_note(self, job_id: str, note: str) -> None:
+        """Save a note without changing status or adding history (FR-009)."""
+        now = _now()
+        with self._conn() as conn:
+            conn.execute(
+                """INSERT INTO job_tracking (user_id, job_id, status, notes, changed_at)
+                   VALUES (?, ?, 'new', ?, ?)
+                   ON CONFLICT(user_id, job_id) DO UPDATE SET
+                       notes = excluded.notes,
+                       changed_at = excluded.changed_at""",
+                (self.user_id, job_id, note, now),
+            )
+
+    def get_undo_context(self, job_id: str) -> dict:
+        """The pre-write tracking state: status, notes and whether a row existed."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT status, notes FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                (job_id, self.user_id),
+            ).fetchone()
+        return {
+            "status": row["status"] if row else "new",
+            "notes": row["notes"] if row else None,
+            "had_row": row is not None,
+        }
+
+    def set_status_with_undo(self, job_id: str, status: str,
+                             notes: str = None) -> dict | None:
+        """Plain status write (queued/archived) returning the undo payload.
+
+        Idempotent: writing the current status returns ``None`` (no history row).
+        """
+        previous = self.get_undo_context(job_id)
+        if previous["status"] == status:
+            return None
+        self.set_status(job_id, status, notes=notes)
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT id FROM status_history WHERE job_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
+                (job_id, self.user_id),
+            ).fetchone()
+        return {
+            "history_id": row["id"] if row else None,
+            "interaction_id": None,  # queued/archived never auto-log an interaction
+            "previous": previous,
+        }
+
+    def undo_status_change(self, job_id: str, undo: dict) -> None:
+        """Revert a plain status change to byte-identical state (FR-004, cto B3).
+
+        ``undo`` = the payload from ``set_status_with_undo``: ``{history_id,
+        interaction_id, previous: {status, notes, had_row}}``. Deletes the
+        ``status_history`` row (and any ``interactions`` row) and restores
+        ``job_tracking`` — deleting the row when it did not pre-exist (loop-2).
+        Raises ``ValueError`` when the job changed elsewhere.
+        """
+        history_id = undo.get("history_id")
+        previous = undo.get("previous") or {}
+        with self._conn() as conn:
+            if history_id is not None:
+                row = conn.execute(
+                    "SELECT id, status FROM status_history WHERE id = ? AND user_id = ? AND job_id = ?",
+                    (history_id, self.user_id, job_id),
+                ).fetchone()
+                if row is None:
+                    raise ValueError("undo: history row not found")
+                latest = conn.execute(
+                    "SELECT id FROM status_history WHERE job_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
+                    (job_id, self.user_id),
+                ).fetchone()
+                if latest is None or latest["id"] != history_id:
+                    raise ValueError("undo: job changed elsewhere")
+                cur = conn.execute(
+                    "SELECT status FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                    (job_id, self.user_id),
+                ).fetchone()
+                if cur is None or cur["status"] != row["status"]:
+                    raise ValueError("undo: job changed elsewhere")
+                conn.execute("DELETE FROM status_history WHERE id = ?", (history_id,))
+            interaction_id = undo.get("interaction_id")
+            if interaction_id is not None:
+                conn.execute(
+                    "DELETE FROM interactions WHERE id = ? AND user_id = ?",
+                    (interaction_id, self.user_id),
+                )
+            if previous.get("had_row"):
+                conn.execute(
+                    "UPDATE job_tracking SET status = ?, notes = ?, changed_at = ? WHERE job_id = ? AND user_id = ?",
+                    (previous.get("status", "new"), previous.get("notes"), _now(), job_id, self.user_id),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                    (job_id, self.user_id),
+                )
+
+    # ------------------------------------------------------------------
     # Application lifecycle (spec 030) — single entry point + derived view
     # ------------------------------------------------------------------
 
@@ -3435,7 +3535,8 @@ class JobStorage:
                           COALESCE(c.industry_sector, 'other') AS industry_sector,
                           COALESCE(j.language_required, 'unknown') AS language_required,
                           j.country_code,
-                          COALESCE(t.status, 'new') AS status
+                          COALESCE(t.status, 'new') AS status,
+                          t.notes
                    FROM jobs j
                    LEFT JOIN companies c ON j.company_id = c.id
                    LEFT JOIN job_tracking t ON j.id = t.job_id AND t.user_id = ?

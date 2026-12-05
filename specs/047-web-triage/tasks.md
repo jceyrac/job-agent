@@ -18,22 +18,22 @@
 
 ### Tests (test-first)
 
-- [ ] T001 [P] Write `tests/test_transitions.py` — the v2 graph: offered edges (incl. `queued`→new, `ready`→queued, re-opens, `offer`→archived) and **system** edges (`new`/`queued`/`ready`→`ready`, `→expired`); same-status is a no-op.
-- [ ] T002 [P] Write `tests/test_undo.py` — archive→undo restores `status`/`notes` and leaves `status_history`, `interactions` and `job_tracking` **byte-identical**, covering three cases: (1) job had a prior row with a note, (2) job had **no** `job_tracking` row before (`had_row=false` → Undo deletes the created row), (3) note saved on a `new` job → archive → undo **keeps the row and the note** (`had_row=true`); a newer row or >10 min → `409` with nothing changed (B3/E3/loop-2).
-- [ ] T003 [P] Write `tests/test_cv_agent_status_path.py` — a cv_agent approve (`PUT …/status {"status":"ready"}`) and a skip (`{"status":"archived"}`) through the API both return `200` (B1 guard).
-- [ ] T004 [P] Write `tests/test_feed_filter.py` — `FeedFilter`: OR within a facet, AND across; `unknown` selects null/empty/`"unknown"`; an unset facet keeps unknowns (Principle IX); `posted_within` over real `posted_date` formats with the `first_seen` fallback (E2/S6).
-- [ ] T005 [P] Write `tests/test_me_writes.py` — `GET /next-statuses` returns offered edges only (system hidden) and 404 on an unknown job (FR-005); `PUT /status` same-status is a 200 no-op with no history row (S1) and a disallowed edge is refused with nothing written (FR-007); `PUT /note` changes the note, leaves status unchanged, and writes **no** `status_history` and **no** `interactions` row (FR-009) (E2).
-- [ ] T006 [P] Write `tests/test_feed_api.py` — `/feed` multi-`status` and exact `total` under filters (FR-020); `/feed/facets` scoped to `status`/`min_score`, standard counts, `unknown` present (E2/S2).
+- [X] T001 [P] Write `tests/test_transitions.py` — the v2 graph: offered edges (incl. `queued`→new, `ready`→queued, re-opens, `offer`→archived) and **system** edges (`new`/`queued`/`ready`→`ready`, `→expired`); same-status is a no-op.
+- [X] T002 [P] Write `tests/test_undo.py` — archive→undo restores `status`/`notes` and leaves `status_history`, `interactions` and `job_tracking` **byte-identical**, covering three cases: (1) job had a prior row with a note, (2) job had **no** `job_tracking` row before (`had_row=false` → Undo deletes the created row), (3) note saved on a `new` job → archive → undo **keeps the row and the note** (`had_row=true`); a newer row or >10 min → `409` with nothing changed (B3/E3/loop-2).
+- [X] T003 [P] Write `tests/test_cv_agent_status_path.py` — a cv_agent approve (`PUT …/status {"status":"ready"}`) and a skip (`{"status":"archived"}`) through the API both return `200` (B1 guard).
+- [X] T004 [P] Write `tests/test_feed_filter.py` — `FeedFilter`: OR within a facet, AND across; `unknown` selects null/empty/`"unknown"`; an unset facet keeps unknowns (Principle IX); `posted_within` over real `posted_date` formats with the `first_seen` fallback (E2/S6).
+- [X] T005 [P] Write `tests/test_me_writes.py` — `GET /next-statuses` returns offered edges only (system hidden) and 404 on an unknown job (FR-005); `PUT /status` same-status is a 200 no-op with no history row (S1) and a disallowed edge is refused with nothing written (FR-007); `PUT /note` changes the note, leaves status unchanged, and writes **no** `status_history` and **no** `interactions` row (FR-009) (E2).
+- [X] T006 [P] Write `tests/test_feed_api.py` — `/feed` multi-`status` and exact `total` under filters (FR-020); `/feed/facets` scoped to `status`/`min_score`, standard counts, `unknown` present (E2/S2).
 
 ### Implementation
 
-- [ ] T007 [P] Implement `core/transitions.py` — `Transition`, the `TRANSITIONS` table (offered/system), `is_allowed(current, target)`, `allowed_next_statuses(status)`.
-- [ ] T008 [P] Implement `core/feed_filter.py` — `FeedFilter`, `apply(rows, filter)`, `facet_counts(rows, filter)` (defensive `posted_date` parse, standard counts).
-- [ ] T009 Implement `core/storage.py` — `set_note()`, `undo_status_change()` (one transaction: verify latest row + `previous` + restore, delete the `status_history` and `interactions` rows, and **delete the `job_tracking` row when none existed before**), and the filtered feed query. *Depends T007, T008.*
-- [ ] T010 Implement `api/schemas.py` — `NextStatuses`, `NoteUpdate`, `UndoPayload` (with `previous`), facet param/response models.
-- [ ] T011 Implement `api/routers/me.py` — `GET /jobs/{id}/next-statuses`, `PUT /jobs/{id}/status` (graph-enforced, idempotent, additive `undo`), `POST /jobs/{id}/undo`, `PUT /jobs/{id}/note`; **call `log_write` on `/undo` and `/note`** (F1/FR-013). *Depends T007, T009.*
-- [ ] T012 Implement `api/routers/me.py` — extend `GET /feed` (multi-`status`, facets, `monitored_only`, `posted_within`) and add `GET /feed/facets`. *Depends T008, T009.*
-- [ ] T013 Implement the `web_actions_enabled` config key (default `off`) + read + exposure to the front (e.g. a field on `GET /v1/me` or a config read) (E1/FR-016).
+- [X] T007 [P] Implement `core/transitions.py` — `Transition`, the `TRANSITIONS` table (offered/system), `is_allowed(current, target)`, `allowed_next_statuses(status)`.
+- [X] T008 [P] Implement `core/feed_filter.py` — `FeedFilter`, `apply(rows, filter)`, `facet_counts(rows, filter)` (defensive `posted_date` parse, standard counts).
+- [X] T009 Implement `core/storage.py` — `set_note()`, `undo_status_change()` (one transaction: verify latest row + `previous` + restore, delete the `status_history` and `interactions` rows, and **delete the `job_tracking` row when none existed before**), and the filtered feed query. *Depends T007, T008.*
+- [X] T010 Implement `api/schemas.py` — `NextStatuses`, `NoteUpdate`, `UndoPayload` (with `previous`), facet param/response models.
+- [X] T011 Implement `api/routers/me.py` — `GET /jobs/{id}/next-statuses`, `PUT /jobs/{id}/status` (graph-enforced, idempotent, additive `undo`), `POST /jobs/{id}/undo`, `PUT /jobs/{id}/note`; **call `log_write` on `/undo` and `/note`** (F1/FR-013). *Depends T007, T009.*
+- [X] T012 Implement `api/routers/me.py` — extend `GET /feed` (multi-`status`, facets, `monitored_only`, `posted_within`) and add `GET /feed/facets`. *Depends T008, T009.*
+- [X] T013 Implement the `web_actions_enabled` config key (default `off`) + read + exposure to the front (e.g. a field on `GET /v1/me` or a config read) (E1/FR-016).
 
 **Checkpoint**: `ruff` + `pytest` green; T001–T006 pass; the flag key reads back. Foundation ready.
 

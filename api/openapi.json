@@ -387,7 +387,10 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 {
                   "type": "null"
@@ -423,6 +426,184 @@
             }
           },
           {
+            "name": "posted_within",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Posted Within"
+            }
+          },
+          {
+            "name": "work_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Mode"
+            }
+          },
+          {
+            "name": "geo_zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Geo Zone"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "company_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Size"
+            }
+          },
+          {
+            "name": "sector",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sector"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "name": "contract_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contract Type"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "monitored_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Monitored Only"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -453,6 +634,273 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FeedEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/feed/facets": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Feed Facets",
+        "operationId": "feed_facets_v1_me_feed_facets_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "name": "posted_within",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Posted Within"
+            }
+          },
+          {
+            "name": "work_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Mode"
+            }
+          },
+          {
+            "name": "geo_zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Geo Zone"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "company_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Size"
+            }
+          },
+          {
+            "name": "sector",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sector"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "name": "contract_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contract Type"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "monitored_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Monitored Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacetEnvelope"
                 }
               }
             }
@@ -1029,6 +1477,167 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/StatusUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusChangeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/next-statuses": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Next Statuses",
+        "operationId": "next_statuses_v1_me_jobs__job_id__next_statuses_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextStatuses"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/undo": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Undo Status",
+        "operationId": "undo_status_v1_me_jobs__job_id__undo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPrepare"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/note": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Set Note",
+        "operationId": "set_note_v1_me_jobs__job_id__note_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteUpdate"
               }
             }
           }
@@ -2176,7 +2785,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "BatchPosting",
-        "description": "One posting in a batch — the `JobPosting` field set the orchestrator\ncollected, minus the computed/dedup fields (id/canonical/norm). Unlike the\nsingle `JobCreate`, a posting with no URL and an empty title/company is NOT\nrejected here: `ingest_batch` reports it per-posting and keeps going."
+        "description": "One posting in a batch \u2014 the `JobPosting` field set the orchestrator\ncollected, minus the computed/dedup fields (id/canonical/norm). Unlike the\nsingle `JobCreate`, a posting with no URL and an empty title/company is NOT\nrejected here: `ingest_batch` reports it per-posting and keeps going."
       },
       "BoardSlugs": {
         "properties": {
@@ -2633,7 +3242,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CompanyFactUpdate",
-        "description": "Fact fields only — `notes`/`status`/`monitored` are absent and rejected as\nunknown fields by `extra=\"forbid\"` (they are user-space, never catalogue)."
+        "description": "Fact fields only \u2014 `notes`/`status`/`monitored` are absent and rejected as\nunknown fields by `extra=\"forbid\"` (they are user-space, never catalogue)."
       },
       "CompanyFacts": {
         "properties": {
@@ -3422,6 +4031,45 @@
         ],
         "title": "Dashboard"
       },
+      "FacetEnvelope": {
+        "properties": {
+          "facets": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/FacetValue"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Facets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "facets"
+        ],
+        "title": "FacetEnvelope"
+      },
+      "FacetValue": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "FacetValue"
+      },
       "FeedEnvelope": {
         "properties": {
           "items": {
@@ -4204,6 +4852,9 @@
           },
           "status": {
             "title": "Status"
+          },
+          "notes": {
+            "title": "Notes"
           }
         },
         "additionalProperties": false,
@@ -4455,6 +5106,11 @@
             },
             "type": "array",
             "title": "Profiles"
+          },
+          "web_actions_enabled": {
+            "type": "boolean",
+            "title": "Web Actions Enabled",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -4490,6 +5146,76 @@
           "ats_identifier"
         ],
         "title": "MonitoredTarget"
+      },
+      "NextStatusTransition": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "requires_date": {
+            "type": "boolean",
+            "title": "Requires Date"
+          },
+          "requires_reason": {
+            "type": "boolean",
+            "title": "Requires Reason"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "kind",
+          "requires_date",
+          "requires_reason",
+          "label"
+        ],
+        "title": "NextStatusTransition"
+      },
+      "NextStatuses": {
+        "properties": {
+          "current_status": {
+            "type": "string",
+            "title": "Current Status"
+          },
+          "allowed": {
+            "items": {
+              "$ref": "#/components/schemas/NextStatusTransition"
+            },
+            "type": "array",
+            "title": "Allowed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_status",
+          "allowed"
+        ],
+        "title": "NextStatuses"
+      },
+      "NoteUpdate": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "NoteUpdate"
       },
       "Profile": {
         "properties": {
@@ -4670,6 +5396,140 @@
         ],
         "title": "Stats"
       },
+      "StatusChangeResponse": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "title": {
+            "title": "Title"
+          },
+          "company": {
+            "title": "Company"
+          },
+          "company_id": {
+            "title": "Company Id"
+          },
+          "url": {
+            "title": "Url"
+          },
+          "source": {
+            "title": "Source"
+          },
+          "location": {
+            "title": "Location"
+          },
+          "base_location": {
+            "title": "Base Location"
+          },
+          "posted_date": {
+            "title": "Posted Date"
+          },
+          "description": {
+            "title": "Description"
+          },
+          "first_seen": {
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "title": "Last Seen"
+          },
+          "extracted_at": {
+            "title": "Extracted At"
+          },
+          "extracted_by": {
+            "title": "Extracted By"
+          },
+          "monitored_company_id": {
+            "title": "Monitored Company Id"
+          },
+          "canonical_url": {
+            "title": "Canonical Url"
+          },
+          "norm_title": {
+            "title": "Norm Title"
+          },
+          "norm_company": {
+            "title": "Norm Company"
+          },
+          "summary": {
+            "title": "Summary"
+          },
+          "work_mode": {
+            "title": "Work Mode"
+          },
+          "geo_zone": {
+            "title": "Geo Zone"
+          },
+          "company_size": {
+            "title": "Company Size"
+          },
+          "contract_type": {
+            "title": "Contract Type"
+          },
+          "company_country": {
+            "title": "Company Country"
+          },
+          "industry_sector": {
+            "title": "Industry Sector"
+          },
+          "language_required": {
+            "title": "Language Required"
+          },
+          "country_code": {
+            "title": "Country Code"
+          },
+          "status": {
+            "title": "Status"
+          },
+          "notes": {
+            "title": "Notes"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UndoPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "company",
+          "company_id",
+          "url",
+          "source",
+          "location",
+          "base_location",
+          "posted_date",
+          "description",
+          "first_seen",
+          "last_seen",
+          "extracted_at",
+          "extracted_by",
+          "monitored_company_id",
+          "canonical_url",
+          "norm_title",
+          "norm_company",
+          "summary",
+          "work_mode",
+          "geo_zone",
+          "company_size",
+          "contract_type",
+          "company_country",
+          "industry_sector",
+          "language_required",
+          "country_code",
+          "status"
+        ],
+        "title": "StatusChangeResponse"
+      },
       "StatusUpdate": {
         "properties": {
           "status": {
@@ -4823,6 +5683,106 @@
           "score_job"
         ],
         "title": "TaskType"
+      },
+      "UndoPayload": {
+        "properties": {
+          "history_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Id"
+          },
+          "interaction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Id"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/UndoPrevious"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "previous"
+        ],
+        "title": "UndoPayload"
+      },
+      "UndoPrevious": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "had_row": {
+            "type": "boolean",
+            "title": "Had Row"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "had_row"
+        ],
+        "title": "UndoPrevious"
+      },
+      "UndoRequest": {
+        "properties": {
+          "history_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Id"
+          },
+          "interaction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Id"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/UndoPrevious"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "previous"
+        ],
+        "title": "UndoRequest"
       },
       "UserRow": {
         "properties": {

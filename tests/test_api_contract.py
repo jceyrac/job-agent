@@ -172,6 +172,7 @@ def test_me(api_env):
         "user": user,
         "active_profile_id": pid,
         "profiles": profiles,
+        "web_actions_enabled": False,
     }
     assert r.json()["user"]["active_profile_id"] == pid
 
@@ -404,14 +405,14 @@ def test_write_status_nonlifecycle_contract(api_env, tmp_path):
     direct = JobStorage(direct_path, user_id="user-a")
 
     r = api_env.client.put(
-        "/v1/me/jobs/job-1/status",
+        "/v1/me/jobs/job-2/status",
         json={"status": "queued", "notes": "via api"},
         headers=_auth(tok),
     )
     assert r.status_code == 200
     assert r.json()["status"] == "queued"
 
-    direct.set_status("job-1", "queued", "via api")
+    direct.set_status("job-2", "queued", "via api")
 
     assert _write_snapshot(api_env.path) == _write_snapshot(direct_path)
 
@@ -896,7 +897,7 @@ def test_write_log_emits_one_line_no_body_or_token(api_env, api_log_stream):
     row = api_env.db.resolve_api_token(raw)
 
     r = api_env.client.put(
-        "/v1/me/jobs/job-1/status",
+        "/v1/me/jobs/job-2/status",
         json={"status": "queued", "notes": "secret-body"},
         headers=_auth(raw),
     )
@@ -921,7 +922,7 @@ def test_api_logging_wiring_emits_write_and_auth_lines(api_env, api_log_stream):
 
     assert (
         api_env.client.put(
-            "/v1/me/jobs/job-1/status",
+            "/v1/me/jobs/job-2/status",
             json={"status": "queued", "notes": "secret-body"},
             headers=_auth(raw),
         ).status_code
