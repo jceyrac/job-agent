@@ -13,11 +13,40 @@ import { StatusPill } from "../../components/StatusPill";
 import { AttrPill } from "../../components/AttrPill";
 import { ActionBar } from "../job/ActionBar";
 
+interface LifecycleEventView {
+  id: number;
+  type: string;
+  outcome: string | null;
+  occurred_at: string | null;
+}
+
+function eventLabel(e: LifecycleEventView): string {
+  switch (e.type) {
+    case "application_submitted":
+      return "Applied";
+    case "interview_invited":
+      return "Interview invited";
+    case "interview":
+      return "Interview";
+    case "decision_received":
+      return e.outcome === "positive" ? "Offer" : "Rejected";
+    case "withdrawn":
+      return "Withdrawn";
+    default:
+      return e.type;
+  }
+}
+
+function eventDate(e: LifecycleEventView): string {
+  return e.occurred_at ? e.occurred_at.slice(0, 10) : "";
+}
+
 export function JobPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { activeProfileId, webActionsEnabled } = useMe();
   const [job, setJob] = useState<FeedJob | null>(null);
+  const [events, setEvents] = useState<LifecycleEventView[]>([]);
   const [error, setError] = useState(false);
 
   const load = useCallback(() => {
@@ -31,14 +60,23 @@ export function JobPage() {
           score: typeof s?.score === "number" ? s.score : null,
           reason: typeof s?.reason === "string" ? s.reason : null,
         });
+        setEvents(
+          (r.events ?? []).map((e) => {
+            const ev = e as Record<string, unknown>;
+            return {
+              id: typeof ev.id === "number" ? ev.id : 0,
+              type: typeof ev.type === "string" ? ev.type : "",
+              outcome: typeof ev.outcome === "string" ? ev.outcome : null,
+              occurred_at: typeof ev.occurred_at === "string" ? ev.occurred_at : null,
+            };
+          }),
+        );
       })
       .catch(() => setError(true));
   }, [id, activeProfileId]);
 
   useEffect(load, [load]);
 
-  // I5: after archive/queue, return to the Feed with the undo payload (the Feed
-  // removes the job and shows the Undo bar there).
   function handleChanged(status: string, undo: UndoPayload | null) {
     if (undo) {
       const message =
@@ -79,6 +117,27 @@ export function JobPage() {
         <section className="job__section reason-card">
           <h2>Why this score</h2>
           <p className="job__reason">{job.reason}</p>
+        </section>
+      )}
+
+      {job.notes && (
+        <section className="job__section">
+          <h2>My note</h2>
+          <p className="job__reason">{job.notes}</p>
+        </section>
+      )}
+
+      {events.length > 0 && (
+        <section className="job__section">
+          <h2>Timeline</h2>
+          <ul className="timeline">
+            {events.map((e) => (
+              <li key={e.id} className="timeline__item">
+                <span className="timeline__label">{eventLabel(e)}</span>
+                <span className="timeline__date">{eventDate(e)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -125,4 +184,3 @@ export function JobPage() {
     </div>
   );
 }
-

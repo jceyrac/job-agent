@@ -69,8 +69,8 @@
 
 ### Implementation
 
-- [ ] T018 [US2] Job page shows the current status, the note and the lifecycle events with dates (read-only) in `web/src/features/job/` — uses the existing `GET /jobs/{id}` which already returns `events` (E4/FR-008).
-- [ ] T019 [US2] Date sheet (default today, not in the future) + lifecycle actions in `web/src/features/job/` (driven by the `requires_date` flag; rejected/withdrawn accept an optional note).
+- [X] T018 [US2] Job page shows the current status, the note and the lifecycle events with dates (read-only) in `web/src/features/job/` — uses the existing `GET /jobs/{id}` which already returns `events` (E4/FR-008).
+- [X] T019 [US2] Date sheet (default today, not in the future) + lifecycle actions in `web/src/features/job/` (driven by the `requires_date` flag; rejected/withdrawn accept an optional note).
 
 **Checkpoint**: US2 works; the date-confirmed lifecycle write shows in Streamlit's timeline.
 

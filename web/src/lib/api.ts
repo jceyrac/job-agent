@@ -40,6 +40,7 @@ export interface FeedJob {
   url: string | null;
   source: string | null;
   status: string | null;
+  notes: string | null;
   posted_date: string | null;
   first_seen: string | null;
 }
@@ -65,6 +66,7 @@ interface JobFields {
   url?: unknown;
   source?: unknown;
   status?: unknown;
+  notes?: unknown;
   posted_date?: unknown;
   first_seen?: unknown;
 }
@@ -98,6 +100,7 @@ export function toFeedJob(item: JobFields): FeedJob {
     url: str(item.url),
     source: str(item.source),
     status: str(item.status),
+    notes: str(item.notes),
     posted_date: str(item.posted_date),
     first_seen: str(item.first_seen),
   };

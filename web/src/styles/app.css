@@ -334,3 +334,17 @@
 .sheet__option.active { border-color: var(--accent); color: var(--accent-fg); }
 .sheet__actions { display: flex; gap: var(--space-2); }
 .action-bar__error { margin: 0 0 var(--space-2); color: var(--danger); font-size: var(--fs-body-sm); }
+
+/* Job timeline (US2, FR-008) */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline__item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-body-sm);
+}
+.timeline__item:last-child { border-bottom: none; }
+.timeline__label { color: var(--text); font-weight: 500; }
+.timeline__date { color: var(--text-3); font-variant-numeric: tabular-nums; }
