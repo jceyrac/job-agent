@@ -22,7 +22,24 @@ const LABELS: Record<string, string> = {
   italian: "Italian",
   dutch: "Dutch",
   portuguese: "Portuguese",
+  // Zones / countries that aren't covered by the canonical names above (X3).
+  "us_only": "US only",
+  "us_remote": "US remote",
+  apac: "APAC",
+  latam: "LatAm",
+  emea: "EMEA",
+  "north_america": "North America",
+  "south_america": "South America",
 };
+
+// Readable fallback for unmapped values: underscores → spaces, title case,
+// keep already-uppercase acronyms intact (X3).
+function fallback(raw: string): string {
+  return raw
+    .split(/[_\s]+/)
+    .map((w) => (/^[A-Z0-9]+$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
 
 export function label(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -30,7 +47,7 @@ export function label(raw: unknown): string | null {
   if (!v) return null;
   const low = v.toLowerCase();
   if (low === "unknown" || low === "none" || low === "n/a") return null;
-  return LABELS[low] ?? v;
+  return LABELS[low] ?? fallback(v);
 }
 
 export function joinLabels(...values: (string | null | undefined)[]): string {

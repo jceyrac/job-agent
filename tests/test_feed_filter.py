@@ -77,3 +77,23 @@ def test_facet_counts_scoped_to_other_filters():
     counts = facet_counts(rows, FeedFilter(work_mode=["remote"]))
     gz = {v["value"]: v["count"] for v in counts["geo_zone"]}
     assert gz == {"europe": 1}  # only the remote row, not the hybrid one
+
+
+def test_facet_counts_scoped_to_status_and_sum_within_feed():
+    # X2: counts must not include applied/archived jobs, and every facet's
+    # counts sum to at most the Feed total (the status-scoped count).
+    rows = [
+        _row(status="new", work_mode="remote"),
+        _row(status="new", work_mode="hybrid"),
+        _row(status="new", work_mode=None),
+        _row(status="applied", work_mode="remote"),
+        _row(status="archived", work_mode="on-site"),
+    ]
+    flt = FeedFilter(statuses=["new"])
+    total = len(apply(rows, flt))
+    assert total == 3
+    counts = facet_counts(rows, flt)
+    assert set(counts)  # every facet present
+    for facet, values in counts.items():
+        s = sum(v["count"] for v in values)
+        assert s <= total, f"{facet} sums to {s}, exceeds feed total {total}"

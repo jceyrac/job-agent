@@ -61,7 +61,7 @@ export function FeedPage() {
       })
       .catch(() => setError(true));
     api
-      .feedFacets({ ...filter })
+      .feedFacets({ status: ["new"], ...filter })
       .then((r) => setFacets(r))
       .catch(() => {});
   }, [filter]);
@@ -198,6 +198,7 @@ export function FeedPage() {
         <FilterSheet
           filter={filter}
           facets={facets}
+          feedTotal={displayTotal}
           onChange={changeFilter}
           onClose={() => setSheetOpen(false)}
         />
