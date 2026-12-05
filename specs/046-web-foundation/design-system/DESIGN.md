@@ -11,6 +11,7 @@ colors:
   text-2: '#475569'
   text-3: '#64748B'
   accent: '#4F46E5'
+  accent-fg: '#4F46E5'
   accent-hover: '#4338CA'
   accent-soft: '#EEF2FF'
   accent-text: '#3730A3'

@@ -63,7 +63,7 @@ Verified in the files, not from the analyze report:
 **Gate: PASS → `/speckit-implement` may start with release A (Phase 2).** Post-implementation gate after T012 (release A) and after T028.
 
 ---
-## Post-implementation: release A (T001–T012), prod `d810704`, 2026-12-04: **PASS pending tonight's nightly run**
+## Post-implementation: release A (T001–T012), prod `d810704`, 2026-12-04: **PASS**
 Verified (Claude Code report plus cto checks): staging smoke green (tracker, status change, `score_job` via identity completed in the worker). Prod `ss -ltn` shows only `127.0.0.1:8601`, `172.17.0.1:8600` and `127.0.0.1:8501`. A forged identity on `:8600` gets 401; `:8443/api/v1/me` from the Mac returns 200 as "Jean Claude". Tracker smoke passed, worker heartbeat fresh, prod firewall rule and allowed list in place.
 
 Issues to carry forward (not blocking release A):
@@ -73,3 +73,12 @@ Issues to carry forward (not blocking release A):
 - Tick T001–T012 in `tasks.md`.
 
 Release B (T013 onward) may start after tonight's nightly run completes normally.
+
+## Final gate: release B (T013–T028), staging `b127b33`, 2026-12-05: **PASS once C-1 is fixed, then prod deploy (T025) allowed**
+- UX: U1–U9 and V1/V2 verified in two visual passes (`ux-lead.md`).
+- FR-012: constitution 2.1.1 → 2.1.2 PATCH records the `web/` stack (React + Vite + TypeScript, Node build only, no third-party runtime). No principle changes meaning, so PATCH is correct. `CLAUDE.md` scopes Streamlit-native to `tracker/`.
+- FR-014: generated types from `openapi.json`, with `check:api` in CI. FR-019: manifest, icon and standalone metas, no service worker.
+- Tests: 853 pytest, 8 vitest; lint, typecheck, build and `check:api` all green.
+- **SC-006 Lighthouse accessibility, measured 2026-12-05** (Lighthouse 12.6.0, headless Brave on the Mac, staging): **mobile 95, desktop 95**, so the threshold is met. **But one failing audit:** `color-contrast`, active bottom-nav label `#4F46E5` on `#0F172A` at **2.83:1** in dark mode (11 px; needs 4.5:1).
+  - **C-1 (fix before prod, FR-015):** the design system used `accent` as a text colour in dark mode. That's a token error, now fixed in the Design System artifact (2026-12-05): new token **`accent-fg`** (light `#4F46E5`, 6.3:1; dark `#A5B4FC`, 9.0:1 on surface). Apply it in `web/` for every accent-coloured text or icon (active nav, links, selected chip text), and in the repo `design-system/tokens.css`. Re-run Lighthouse: accessibility must show **zero failing audits** in both themes.
+- Then T025: deploy release B to prod and run the definition of done (nightly cron, tracker smoke test, parity, FELFEL/Lausanne, `web_front_enabled` off/on in under a minute).
