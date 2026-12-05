@@ -59,3 +59,27 @@ Net effect: **~222 → ~95 buttons**, **18 → 12 views and sheets**, no invente
 
 ## Skill proposals
 none
+
+---
+## Post-implementation visual check: release B on staging (`594fe08`), 2026-12-05
+verdict: **changes-requested** · Checked in the built-in browser at 375×812 (dark theme, following the app) against the approved canvas (`1796325083-d339` plus the 2026-12-03 Feed comment).
+
+### Functional bugs (spec)
+- **U1: the Feed lists jobs already acted on.** The first row (Sygnum, "Product Manager – Tokenization") opens as **rejected**. FR-016 and the 2026-12-03 decision say the Feed shows only jobs **not yet acted on** (status `new`). Pass the status filter to `/v1/me/feed`.
+- **U2: the job page loses the score.** The same job shows 8 in the Feed and the unscored badge ("—") on its page. The job view reads the wrong field or profile.
+- **U3: the job page has no score reason.** FR-018 requires the score with its reason (strong match / gap), as one card under the title (mockup *Job detail*).
+- **U4: "Open in Streamlit" link missing** (FR-018). Only "original posting" is shown. Keep both.
+- **U5: escaped Markdown in the description:** `institutional\-grade`, `crypto\-native`. Render the description as Markdown (sanitised), or unescape it.
+
+### Design deviations
+- **U6: Feed rows are cards, not the compact list.** The approved Feed (PO comment, 2026-12-03) is one flat list of ~60 px rows: score badge, title on **one line** (ellipsis), "company · location · work mode" on one line, age right-aligned, no card borders or gaps. Today about 4 jobs fit per screen; the target is about 10. Use the design system's **JobRow**.
+- **U7: "unknown" is shown as a value** in the Feed meta ("Zurich, Switzerland · unknown") and twice in the job attributes. The design rule is that missing values are omitted, never shown as "Unknown".
+- **U8: attribute pills show raw values** (`europe`, `large`, `english`, location as a pill). Use display labels (Europe, Large, English) in the mockup order (work mode, zone, size, contract), with location in the meta line under the title, not as a pill.
+- **U9: Feed header.** "Hi, Jean Claude" takes the title slot. The mockup has the title **Feed**, plus the count line ("3,201 jobs · score, then newest"). Show the signed-in name in More instead. The chips should carry their ranges (Hot 9–10, Solid 7–8, Maybe 5–6).
+
+### Good
+- Signed-in shell, bottom nav with the active state, score badges (solid in amber with a star), dark theme from the tokens, deep link `/jobs/:id`, readable description width.
+
+### Not checked
+- Light theme, desktop left rail at 1440 px, infinite-scroll loading row, empty state, keyboard focus. Check these with U1–U9 on the next pass.
+- Noted for the product, not R0: the same Tether job appears twice from two sources (cross-source dedup is a planned catalogue spec).
