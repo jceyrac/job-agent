@@ -209,11 +209,18 @@ up() {
     die "internal listener :${API_INTERNAL_PORT} is not reachable from the staging network (got '${code:-no response}') — check the host firewall allows container→gateway traffic."
   fi
 
-  # 9. Expose the API on the tailnet under /api (TLS, path-stripped). The front at
-  #    `/` (FR-001) is served by the same edge listener once T013 lands; its Serve
-  #    mapping is added then.
+  # 8c. Enable the web front (FR-013) on the staging copy, so it serves at `/`
+  #     for release B. Request-time flag — the prod default stays off.
+  docker exec "$CONTAINER" python -c \
+    "from core.storage import JobStorage; JobStorage('/app/data/jobs.db').set_config('web_front_enabled', 'on')"
+
+  # 9. Expose the API under /api and the web front at / (FR-001) on the same TLS
+  #    port. tailscale serve matches the longest path first, so /api/* strips the
+  #    prefix to the API edge listener and /* falls through to the front.
   assert_serve_port_free "$API_HTTPS_PORT"
-  tailscale serve --bg "--https=${API_HTTPS_PORT}" --set-path /api "http://127.0.0.1:${API_PORT}"
+  tailscale serve --bg "--https=${API_HTTPS_PORT}" \
+    --set-path /api "http://127.0.0.1:${API_PORT}" \
+    --set-path / "http://127.0.0.1:${API_PORT}"
 
   # 9. Start the worker (task queue consumer) on the same image/volume/env. It
   #    shares /app/data with the tracker and API, so it sees the same queue and
@@ -244,6 +251,7 @@ up() {
     | python3 -c 'import sys,json; print(json.load(sys.stdin).get("Self",{}).get("DNSName","").rstrip("."))' 2>/dev/null || true)"
   echo "Staging tracker up at http://${tip:-<tailnet-ip>}:${PORT}"
   echo "Staging API up at https://${api_name:-<verva>.<tailnet>.ts.net}:${API_HTTPS_PORT}/api"
+  echo "Staging web front up at https://${api_name:-<verva>.<tailnet>.ts.net}:${API_HTTPS_PORT}/"
   echo "Staging worker up (${WORKER_CONTAINER})"
 }
 
