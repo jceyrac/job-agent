@@ -88,6 +88,7 @@ Release B (T013 onward) may start after tonight's nightly run completes normally
 Verified (Claude Code report, `main` = `748a3a5` checked on the Mac): prod SHA matches; `:8443/` serves the app shell (manifest, icons, theme-color), assets 200, `/api/v1/me` 200 as "Jean Claude"; 4 containers up, worker heartbeat fresh. Tracker smoke OK (reversible new→ready→new through the API, not the DB, so E3 is not repeated). Parity fingerprint identical across two runs. FELFEL absent, Lausanne present (29 matched jobs). `web_front_enabled` off/on in ~1 s with no redeploy.
 
 - **Pending:** nightly run 2026-12-06 07:00 UTC. If it fails, roll back to the pre-release-B `main` SHA and reopen.
+- **Nightly run resolved (2026-12-06):** 07:25 UTC succeeded (371 scraped, 7 scored); 11:23 and 16:21 also succeeded. Release B is unconditional-PASS.
 - **E4 (process, not blocking):** `748a3a5` changed `deploy.sh` during the deploy without the dry-run review that E2 asked for. The change itself is correct (`api-internal` was missing from the build list, so it would have stayed on a stale image) and small. Keep the rule: next `deploy.sh` change is reviewed before merge.
 - **Note:** the release B commits were rebased onto `main` before the merge, so prod runs SHAs that CI never ran on staging (`b127b33` was staged). The only divergence was the E1 `deploy.sh` fix, so the risk is low; let CI run on `main` and check it's green.
 - Housekeeping: delete the merged local branch `fix/deploy-build-api-internal`. Tick T013–T028 in `tasks.md`. E3 still open (PO decision).

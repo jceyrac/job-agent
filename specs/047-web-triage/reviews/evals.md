@@ -45,3 +45,10 @@ T028 mockups: drafted on the design canvas 2026-12-05 (five R1 artboards, versio
 
 ## US1 on staging (`8552a03`), 2026-12-05: **PO visual pass OK**
 Jean Claude checked on the iPhone: open job → To prepare / Archive, reason sheet, back to the Feed with the job gone, Undo restores it, queue leaves the Feed. Open item before release: cto I1b (`history_id` required on undo).
+
+## Final gate before release, staging `619119c`, 2026-12-06: **PASS → T029 may run**
+- cto I1–I8, I1b, D1 fixed and re-reviewed; ux-lead X1–X3, X5 and v3 done. 896 pytest, 18 vitest, lint/typecheck/build green. Principle-IV guard test in place (T027).
+- Release-B nightly prerequisite met: 2026-12-06 07:25 UTC run succeeded (371 scraped, 7 scored), plus 11:23 and 16:21 runs.
+- **SC-005, measured by evals 2026-12-06** (Lighthouse 12.6.0, headless Brave on the Mac, staging, accessibility only): `/`, `/applications` and a job page, each mobile/desktop × light/dark = **12 runs, all 100, zero failing audits**. Limit: Lighthouse loads pages, not opened sheets; the filter sheet, reason sheet and date sheet are covered by the 44 px rule and the PO's check, not by an audit. T026's report said "already in place" without a measurement; this run is the measurement.
+- **T028:** R1 mockups approved 2026-12-05; filter v2 → v3 after the PO's check on 2026-12-06. The PO's phone check of v3 counts as its approval. **PO phone check 2026-12-06: v3 + note + swipe approved.**
+- **T029 conditions:** merge to `main` only after that check; deploy prod with `web_actions_enabled` **off**; DoD (nightly, tracker smoke, parity, FELFEL/Lausanne, flag off/on < 1 min); then the PO switches it on. No prod smoke write except through the API with Undo (E3 lesson).
