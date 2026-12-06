@@ -1812,11 +1812,13 @@ export interface components {
             notes?: string | null;
             /** Had Row */
             had_row: boolean;
+            /** Changed At */
+            changed_at?: string | null;
         };
         /** UndoRequest */
         UndoRequest: {
             /** History Id */
-            history_id?: number | null;
+            history_id: number;
             /** Interaction Id */
             interaction_id?: number | null;
             previous: components["schemas"]["UndoPrevious"];
