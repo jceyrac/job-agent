@@ -77,5 +77,22 @@ Good: `core/transitions.py` matches the agreed graph (offered/system, cv_agent e
 - **I1b (blocking, small) — `history_id: null` skips every check.** `undo_status_change` wraps all verification in `if history_id is not None:` and then restores `previous` regardless. A body with `history_id: null` sets any status. Make `history_id` required (`UndoRequest.history_id: int`, and a `ValueError` in core when missing). Test: `history_id: null` → 422/409, nothing changed.
 - Nit: the Feed keeps the "Couldn't undo" message until reload; clear it after a few seconds or on the next action.
 
+## Prod release `24c130b`, 2026-12-06: **flag stays off — schema drift blocks Undo**
+Claude Code's DoD found that prod `status_history.id` is a plain `INT` column (all ids `NULL`), while `SCHEMA` declares `INTEGER PRIMARY KEY AUTOINCREMENT`. `CREATE TABLE IF NOT EXISTS` never fixes an existing table, so on prod `set_status_with_undo` returns `history_id: null` and every Undo is refused. Good call to stop rather than patch around it.
+
+What worries me more than the bug: **staging didn't reproduce it.** `staging.sh` copies a prod backup, yet Undo worked there. So either the backup isn't a byte copy of the live file (e.g. rebuilt from a dump or through `_init_db`), or staging runs a migration prod didn't. Until that's explained, a green staging proves less than we thought.
+
+**PO decision 2026-12-06: postponed.** Spec number 048 is already taken; the fix gets the next free number when scheduled. The staging question is checked as part of that spec.
+
+Next (small spec **— schema drift fix**, before Undo can work on prod):
+1. **Explain the staging gap** and make staging a byte copy of the live DB file (SQLite backup API or `cp` of a consistent snapshot, no rebuild).
+2. **Drift audit:** compare `sqlite_master.sql` and `PRAGMA table_info` for every table on a prod snapshot vs a fresh `_init_db` DB. List every difference, not just `status_history` (watch `interactions.id`, which the event PATCH/DELETE endpoints rely on).
+3. **Migration** for each drifted table: rebuild with the declared schema, ids assigned in `rowid` order (keeps chronology), indexes recreated, one transaction, recorded in `migrations`, idempotent. Backup first. Rehearse on staging (byte copy), then prod. Row counts and every non-id column identical before/after (test + script output). Not during the month-end freeze.
+4. **Guard:** a startup or CI check that fails loudly when a live table's schema differs from `SCHEMA` (no more silent drift).
+5. **Test rows:** the 2 rows from today's smoke on `ca464521db4d626d8178` and the 2 from the release-A smoke (E3, 2026-12-04) are test artefacts. With real ids they can be deleted precisely, as a separate listed step after the migration, if the PO agrees.
+6. Then the R1 DoD write test again (write → Undo through the API, rows byte-identical), and the PO switches `web_actions_enabled` on.
+
+Interim: nothing else on prod depends on `status_history.id` (`UndoPayload.history_id` is nullable, so the cv_agent's archive still gets a 200). R0 and the read-only R1 screens are fine with the flag off.
+
 ## Review `766727e` + US2 `3925c57`, 2026-12-05: I1b ✅, US2 OK with one fix
 - **D1 (should fix) — "today" is the UTC date.** `todayISO()` in `ActionBar.tsx` uses `toISOString()`. In Lausanne between midnight and 01:00 (02:00 in summer) that's yesterday: the date sheet defaults to the wrong day and its `max` blocks the real today. Use the device's local date (`getFullYear/getMonth/getDate`). The server's future-date check (`storage.py:2887`) stays the real guard. Vitest: at 00:30 local, default = local today.
