@@ -24,3 +24,7 @@ A row in `migrations` (`name = "schema_drift_rebuild_20261206"` or similar) mark
 ## id assignment
 
 `status_history.id` is assigned in `rowid` order: `1, 2, 3, …` following the table's physical order, which matches insertion/chronological order (no deletes on this append-only table).
+
+## Collapse (PO decision, 2026-12-06)
+
+During the rebuild, `status_history` collapses **consecutive same-status rows** per job — ordered by `rowid` — keeping the **first row of each run**. This drops only the `archived→archived`/`applied→applied`/… same-status repeats (no information); real alternations (`new ↔ archived`) are preserved. Dry run on the prod snapshot: `504,845 → 4,675` (removed `500,170`).

@@ -59,7 +59,7 @@ Profiling the 2026-12-06 prod snapshot (504,845 `status_history` rows, 882 disti
 
 Regression test added: `tests/test_storage.py::test_set_status_same_status_writes_single_history_row` — three `set_status(job, "queued")` calls yield exactly **one** history row. Proven to reproduce: with the guard removed it fails `3 != 1`. (The backfill half is not separately testable on the current `user_id NOT NULL` schema — `INSERT OR IGNORE` now silently skips it — but it is dead code behind the `hist_count == 0` gate.)
 
-**Clean-up decision (PO)**: keep everything, or **collapse consecutive duplicates** (same `job_id`+`status`, keep the first of each run) during the rebuild — recommended, with before/after counts in the report. The month-end batch, the Applications report and "status changed" dates all read this table.
+**Clean-up decision (PO, 2026-12-06): collapse.** During the rebuild, collapse **consecutive same-status rows** per job (order by `rowid` — physical/chronological insertion order), keeping the **first row of each run**. Real status alternations (`new ↔ archived`) are preserved; only same-status repeats are dropped. **Dry run on the prod snapshot: `504,845 → 4,675`** (removed `500,170` consecutive same-status rows). Per-status kept: `archived` 2,471 · `new` 1,840 · `applied` 191 · `expired` 97 · `rejected` 33 · `ready` 22 · `queued` 20 · `saved` 1. The month-end batch, the Applications report and "status changed" dates all read this table, so only the collapsed first-row dates survive.
 
 ## Constitution Check
 

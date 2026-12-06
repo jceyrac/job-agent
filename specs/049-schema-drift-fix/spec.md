@@ -14,7 +14,7 @@ The prod SQLite DB was created long ago and has drifted from the schema `_init_d
 
 Nothing else reads `status_history.id` (the cv_agent's archive and the event PATCH/DELETE endpoints don't), so R0 and the read-only R1 screens are unaffected. `web_actions_enabled` stays **off** until this is fixed.
 
-The drift was missed because: the Undo tests ran against a **fresh** `_init_db` DB (correct schema), and staging — a byte copy of a backup — was never exercised on the Undo path against a drifted schema, so a green staging Undo was never actually proven.
+The drift was missed because: the Undo tests ran against a **fresh** `_init_db` DB (correct schema), and although staging is a byte copy of a backup (so it *does* carry the `id INT` drift), the staging Undo smoke at the time ran on build `8552a03`, which still had the **I1b hole** (`history_id: null` skipped every check) — so the drift never surfaced.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -32,11 +32,11 @@ The operator runs the rebuild migration, then a write→Undo round-trip through 
 
 ### User Story 2 — Drift is detected loudly, never silently (Priority: P1)
 
-The audit lists every table difference, and a guard fails loudly when a live table's schema differs from the declared schema.
+The audit lists every table difference; a deploy-time check aborts on drift, and a runtime guard warns (and keeps serving) when a live table's schema differs from the declared schema.
 
 **Why this priority**: the drift went unnoticed for months because nothing checked for it.
 
-**Independent Test**: the drift audit reports `status_history.id` and every other difference; the guard fails on a drifted DB and passes on a fresh one.
+**Independent Test**: the deploy-time drift audit exits non-zero on a drifted DB and passes on a fresh one; the runtime guard records the drift (surfaced in `/v1/health`) without crashing startup.
 
 ### User Story 3 — Staging is a byte copy of the live DB (Priority: P1)
 
@@ -67,16 +67,17 @@ After the migration + rehearsal, the R1 DoD write test passes on prod, and the P
 ### Functional Requirements
 - **FR-001**: A rebuild migration recreates each drifted table with the declared schema, assigning ids in `rowid` order (chronology preserved), recreating indexes, in one transaction, recorded in the `migrations` table, and idempotent (re-running is a no-op).
 - **FR-002**: A backup is taken before the migration, and the migration is rehearsed on a byte copy of prod (staging) before it runs on prod.
-- **FR-003**: For each drifted table, the migration verifies the row count and every non-id column are identical before/after (a script output and a test).
-- **FR-004**: A schema-drift guard fails loudly (startup and/or CI) when a live table's schema differs from the declared schema.
+- **FR-003**: For each drifted table, the migration verifies the row count and a checksum of every non-id column (ordered by `rowid`/new id) are identical before/after (a script output and a test).
+- **FR-004**: A deploy-time drift check aborts the deploy on drift, and a runtime guard logs + records the drift (surfaced in `/v1/health`) without taking the app down; the three legacy `jobs` columns are allowlisted.
 - **FR-005**: The drift audit compares every table's columns, constraints and indexes on a prod snapshot against a fresh `_init_db` DB, and the result is recorded.
 - **FR-006**: Staging copies the live DB as a byte copy (no dump/rebuild), so it reproduces prod schema drift.
-- **FR-007**: The 4 test-artefact rows are deleted precisely by their now-non-null ids, as a listed step after the migration.
+- **FR-007**: The 4 test-artefact rows are located by `job_id` + `changed_at` (release-A and R1 smokes), shown to the PO, then deleted precisely by their now-non-null ids, as a listed step after the migration.
 - **FR-008**: The migration does not run during the month-end freeze.
+- **FR-009**: During the rebuild, `status_history` collapses **consecutive same-status rows** per job (ordered by `rowid`, keeping the first row of each run) — a deterministic dry run computes the expected count (`504,845 → 4,675`) and the rebuild must match it.
 
 ### Key Entities
 - **Declared schema** (`SCHEMA` in `_init_db`) — the source of truth.
-- **Drifted tables** — `status_history` (`id` INT vs INTEGER PRIMARY KEY; `changed_at`/`job_id`/`status`/`user_id` notnull 0 vs 1), `interactions`/`contacts`/`company_status_history`/`search_profiles` (`user_id` notnull 0 vs 1), `jobs` (three extra columns: `company_country`, `company_size`, `industry_sector`).
+- **Drifted tables** — `status_history` (`id` INT vs INTEGER PRIMARY KEY; `changed_at`/`job_id`/`status`/`user_id` notnull 0 vs 1), `interactions`/`contacts`/`company_status_history`/`search_profiles` (`user_id` notnull 0 vs 1), `jobs` (three extra columns allowlisted: `company_country`, `company_size`, `industry_sector`).
 - **Migration record** (`migrations` table) — what has been applied.
 
 ### Out of scope

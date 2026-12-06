@@ -30,3 +30,9 @@ Also: the three legacy `jobs` columns would trip a strict guard on day one. Eith
 - `web_actions_enabled` stays off until the R1 write → Undo test passes on prod.
 
 **Next:** profile the 504k rows (C1) and correct C2/C3 in the plan; then a PO decision on the clean-up; then `/speckit-tasks`.
+
+## Re-review `910e0b3`, 2026-12-06: **C1–C7 resolved, plan approved pending the PO's clean-up call**
+- C1: the profile is convincing. 99.9 % of the rows were written 2026-05-30 → 06-03 in 553-row batches (one per DB open), by the Phase 2.1 backfill re-running with `datetime('now')`, plus the then-unguarded `set_status`. Both were fixed by hotfix `253e052`; the last six months write 2–4 rows a day. Residue, not a live leak. (My writer list missed the backfill; good catch.)
+- Same-status repeats (archived→archived 377,821, applied→applied 78,520, …) carry no information: the status didn't change. Keeping the **first** row of each run keeps the earliest, i.e. the most truthful, date.
+- The ~1.8k `new ↔ archived` alternations are real status changes as far as the table can tell; keep them.
+- C2/C3 corrections and C4–C7 read right.
