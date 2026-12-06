@@ -470,3 +470,35 @@
     overflow-y: auto;
   }
 }
+
+/* Filter sheet v3 — open sections */
+.filter-sheet__head { justify-content: flex-start; gap: var(--space-2); }
+.filter-sheet__close {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  border: none;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.filter-sheet__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: var(--space-1);
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+.filter-sheet__chips .chip { display: inline-flex; align-items: center; gap: 4px; }
+.chip--link { color: var(--accent-fg); font-weight: 500; }
+.filter-sheet__clear { min-height: var(--hit); border: none; background: none; color: var(--accent-fg); font-weight: 500; cursor: pointer; }
+.filter-sheet__show { flex: 1; }

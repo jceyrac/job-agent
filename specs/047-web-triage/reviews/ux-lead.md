@@ -21,3 +21,25 @@ Input: PO screenshot of the filter sheet (desktop, dark) and feedback "it takes 
 - Values with 0 matches are hidden unless selected. "Unknown" stays available (Principle IX).
 
 **Decision needed from the PO:** approve v2 before Claude Code reworks T022.
+
+## Implemented `6b857ae`, 2026-12-06
+X1, X2 (zone counts now sum to 2,223 = Feed total; test added), X3, X5 done. X4 left for a catalogue fix. Awaiting the PO's visual check of v2 on the phone; that check counts as v2 approval.
+
+## PO check of v2, 2026-12-06: **v2 rejected → v3 (open sections)**
+PO: tapping a facet row shows its options at the bottom of the sheet, not under the row. Also seen in the screenshot: rows boxed like cards with no chevron or open state, "Done" in the header duplicates the footer, footer buttons small and unbalanced, "Monitored" is a checkbox.
+
+The bug is a symptom: an accordion hides options behind a tap and adds state to get wrong. Common patterns for filtering long lists:
+- **Open sections** (job boards' "All filters" panels, travel and rental sites): every section shows its options directly as chips/checkboxes; long lists show the top few plus "Show all". One tap per value, nothing hidden, a scrolling sheet with a sticky "Show N results" footer.
+- **Drill-down** (fashion e-commerce apps): a list of facet rows, each opening a full sub-screen. Good for 15+ facets with long lists, but two extra taps per facet.
+- **Accordion** (desktop sidebars of large retailers): works with a mouse, tedious on a phone, easy to get wrong (as here).
+
+We have 9 facets, 5 of them short. **Decision: open sections**, keeping the drill-down picker only behind "All N" for long facets.
+
+## Design v3 (canvas `R1-Filters`, version `1796589561-bd3d`)
+- Full-height sheet on the phone, right panel on desktop. Header: ✕ · "Filters" (no Done).
+- **Posted**: segmented control (Any · 7 d · 14 d · 30 d).
+- **Every facet is a section, always open**: heading (+ count badge when something is selected), then chips with counts. Order: Posted, Work mode, Zone, Country, Company size, Sector, Language, Contract, Source, Monitored companies only (a switch).
+- **Long facets** (> 8 values: country, sector, source): selected values + the top 4 by count as chips, then a link "All 52 ›" that opens the existing searchable picker (`R1-Filters-Country`).
+- Chips **44 px** high (FR-015; the mockup draws 40 px, build at 44), 8 px gaps, check icon when selected.
+- **Sticky footer**: "Clear all" text button left, "Show 96 jobs" primary right (live count).
+- Zero-count values hidden unless selected; "Unknown" kept.
