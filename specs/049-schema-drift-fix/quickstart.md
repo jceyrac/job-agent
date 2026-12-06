@@ -29,11 +29,11 @@ The migration prints, per table, `before`/`after` row counts and a column diff; 
 
 ## 4. Undo round-trip is byte-identical
 
-On the migrated copy, through the API: queue a job → capture `undo` (now a real `history_id`) → `POST /undo` → `status_history`, `interactions`, `job_tracking` byte-identical to before.
+On the migrated copy, through the API: queue a job → capture `undo` (now a real, **non-null** `history_id` — assert it, cto C2) → `POST /undo` → `status_history`, `interactions`, `job_tracking` byte-identical to before.
 
-## 5. Guard fails loudly
+## 5. Guard warns-and-serves, audit gates the deploy
 
-On a copy with drift still present, `import`/startup raises (or `scripts/schema_drift_audit` exits non-zero). On a migrated/fresh DB it passes.
+On a copy with drift still present, startup **logs an error and keeps serving** (a `config` flag surfaces it in `/v1/health`); `scripts/schema_drift_audit` **exits non-zero** (the deploy script aborts before switching containers on that). On a migrated/fresh DB both are clean.
 
 ## 6. Test rows deleted (after the migration, prod only)
 

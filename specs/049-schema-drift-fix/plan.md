@@ -6,7 +6,7 @@
 
 ## Summary
 
-Prod `status_history` drifted from the declared schema (`id INT`, not `INTEGER PRIMARY KEY AUTOINCREMENT`), so R1's Undo — which returns the `history_id` of the row it just wrote — always gets `null` and every `POST /undo` is refused. This spec adds a **one-shot rebuild migration** (per drifted table, ids in `rowid` order, one transaction, recorded, idempotent, backup + staging rehearsal first), a **schema-drift guard** so it can't silently recur, and fixes the **staging gap** (byte copy of the live DB). It also lists the **4 test-artefact rows** to delete after the migration, then re-runs the R1 DoD write test so the PO can switch `web_actions_enabled` on.
+Prod `status_history` drifted from the declared schema (`id INT`, not `INTEGER PRIMARY KEY AUTOINCREMENT`), so R1's Undo — which returns the `history_id` of the row it just wrote — always gets `null` and every `POST /undo` is refused. This spec adds a **one-shot rebuild migration** (per drifted table, ids in `rowid` order, one transaction, recorded, idempotent, backup + staging rehearsal first), a **non-blocking schema-drift guard** (deploy-gate audit + runtime warn-and-serve) so it can't silently recur, and corrects the **staging-gap** explanation (staging *did* reproduce the drift; the I1b hole hid it). It also lists the **4 test-artefact rows** to delete after the migration, then re-runs the R1 DoD write test so the PO can switch `web_actions_enabled` on. **Root cause (C1): the runaway was already fixed** — the `~504k` rows are residue, not an ongoing leak (see below).
 
 ## Technical Context
 
@@ -39,25 +39,46 @@ Prod `status_history` drifted from the declared schema (`id INT`, not `INTEGER P
 | `search_profiles` | `user_id` `notnull=0` vs `1` |
 | `jobs` | extra columns `company_country`, `company_size`, `industry_sector` (present on prod, absent in fresh — moved to `companies`) |
 
-The **blocking** drift is `status_history.id`. The `notnull` drifts are cosmetic (the app already treats `user_id` as set); the `jobs` extra columns are harmless leftovers. The rebuild covers every drifted table, but only `status_history.id` is load-bearing for Undo.
+The **blocking** drift is `status_history.id`. The `notnull` drifts are cosmetic (the app already treats `user_id` as set); the `jobs` extra columns are harmless leftovers (allowlisted, C3). The rebuild covers every drifted table, but only `status_history.id` is load-bearing for Undo.
+
+## Root cause (cto C1) — the writer is already fixed
+
+Profiling the 2026-12-06 prod snapshot (504,845 `status_history` rows, 882 distinct jobs):
+
+| Signal | Result |
+|---|---|
+| Rows per day | **504,379 of 504,845 (99.9%) in a 5-day burst, 2026-05-30 → 06-03** (peak 164,241 on 06-03). Recent days: 2–4 rows/day — **no ongoing leak**. |
+| Rows per job (top) | 1,828 / 1,828 / 916 / 916 / … / 915 (top ~20 all in the hundreds–thousands). |
+| Dominant transition | **same-status repeats**: `archived→archived` 377,821, `applied→applied` 78,520, `expired→expired` 31,954, `rejected→rejected` 9,136 (vs `new↔archived` ping-pong only ~1.8k). |
+| Timestamp clustering | **batches of 553 rows sharing one `changed_at` second, every ~4–5 s** (553 = the job_tracking rows without an application). |
+
+**Writer**: two compounding bugs, **both fixed in commit `253e052`** ("hotfix: … DB bloat, duplicate keys", 2026-05-30 15:19 UTC, deployed to prod ~06-04):
+
+1. **Phase 2.1 backfill** (`_init_db`) re-inserted every `job_tracking` row into `status_history` on **every** database open, with `COALESCE(prepared_at, datetime('now'))` — a fresh `changed_at` each time, defeating the `(job_id, status, changed_at)` unique index. This is the primary loop (the 553-row-per-open batches). Fixed by gating on `hist_count == 0`.
+2. **`set_status`** inserted into `status_history` **unconditionally** (no `old_status != status` guard) — the secondary loop, one row per redundant re-write. Fixed by the `old_status != status` guard.
+
+Regression test added: `tests/test_storage.py::test_set_status_same_status_writes_single_history_row` — three `set_status(job, "queued")` calls yield exactly **one** history row. Proven to reproduce: with the guard removed it fails `3 != 1`. (The backfill half is not separately testable on the current `user_id NOT NULL` schema — `INSERT OR IGNORE` now silently skips it — but it is dead code behind the `hist_count == 0` gate.)
+
+**Clean-up decision (PO)**: keep everything, or **collapse consecutive duplicates** (same `job_id`+`status`, keep the first of each run) during the rebuild — recommended, with before/after counts in the report. The month-end batch, the Applications report and "status changed" dates all read this table.
 
 ## Constitution Check
 
 - **IV (deterministic structure)** — PASS. The migration is deterministic (rowid-order id assignment); no LLM.
-- **V (surgical)** — PASS. Two additions (`core/schema_drift.py` + a migration step) and the `core/storage.py` `_init_db` gains a guard call. No Undo/API/frontend change.
-- **XI (migration, backup, flag, always operational)** — PASS. Backup first; staging rehearsal on a byte copy; idempotent; recorded in `migrations`; **not run during the month-end freeze**; the guard is the "fail loudly" safety net.
+- **V (surgical)** — PASS. Two additions (`core/schema_drift.py` + a migration step) and the `core/storage.py` `_init_db` gains a non-blocking guard call. No Undo/API/frontend change.
+- **XI (migration, backup, flag, always operational)** — PASS. Backup first; staging rehearsal on a byte copy; idempotent; recorded in `migrations`; **not run during the month-end freeze**; the guard warns-and-serves (never takes the app down), and the deploy script aborts before switching containers on drift.
 - **I, II, III, VI, VII, VIII, IX, X** — not implicated (no ingestion/LLM/scraper/user-space change).
 
 ## Project Structure
 
 ```text
 core/
-├── schema_drift.py        # NEW — declared-schema → live diff + guard + rebuild helper
-├── storage.py             # + _init_db calls the drift guard (and the migration registry)
+├── schema_drift.py        # NEW — declared-schema → live diff (guard + rebuild helper)
+├── storage.py             # + _init_db calls the guard (warn-and-serve, records a config flag)
 └── (unchanged elsewhere)
 
 scripts/
-├── schema_drift_audit.py  # NEW — dump/diff the live schema vs SCHEMA (read-only)
+├── schema_drift_audit.py  # NEW — dump/diff the live schema vs SCHEMA (read-only, non-zero on drift)
+├── deploy.sh              # + runs schema_drift_audit.py BEFORE switching containers; aborts on drift
 └── (unchanged elsewhere)
 
 tests/
@@ -65,9 +86,16 @@ tests/
 └── (unchanged elsewhere)
 ```
 
+## Migration safety (cto C4–C7)
+
+- **C4 — NULL census before tightening.** Count `NULL`s in `user_id`, `job_id`, `status`, `changed_at` per drifted table *before* rebuilding. Backfill `user_id` with the default user (as the 040 migration did); any other `NULL` is listed for the PO, never silently dropped.
+- **C5 — maintenance window.** Stop `worker`, `agent` and the nightly cron during the rebuild; `api`/`tracker` stay up read-only (or are stopped for the few seconds it takes). Record the measured duration in the staging rehearsal.
+- **C6 — verification script.** Before/after: row counts per table, plus a checksum of every non-`id` column ordered by `rowid` (or the new `id`). If C1 collapse is chosen, the expected count is computed in the dry run and must match.
+- **C7 — test rows.** After the rebuild, find the 4 smoke rows by `job_id` + `changed_at` (release-A and R1), show them to the PO, then delete by id.
+
 ## Complexity Tracking
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |---|---|---|
-| `core/storage.py` is on the frozen list | The guard must run at startup inside `_init_db`, the only place that sees the live schema | A standalone CI-only check can't see the live prod DB at runtime |
+| `core/storage.py` is on the frozen list | The runtime guard must run at startup inside `_init_db`, the only place that sees the live schema — but it only warns-and-serves (no crash) | A standalone CI-only check can't see the live prod DB at runtime |
 | A schema rebuild (not expand/contract) | `CREATE TABLE IF NOT EXISTS` cannot fix an existing table; SQLite can't ALTER a column to `AUTOINCREMENT` | An expand/contract column add can't backfill `id` as the primary key |

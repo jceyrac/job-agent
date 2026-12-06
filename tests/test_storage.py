@@ -297,6 +297,33 @@ def test_status_history_append_only():
         f"Expected queued→ready→applied, got {history!r}"
 
 
+def test_set_status_same_status_writes_single_history_row():
+    """Regression (spec 049, cto C1): `set_status` must not append a history row
+    when the status is unchanged.
+
+    Pre-`253e052` (2026-05-30), `set_status` inserted into `status_history`
+    unconditionally — every re-write of the *same* status appended a duplicate
+    row. Combined with the Phase 2.1 backfill re-inserting on every `_init_db`,
+    that is the runaway that left ~504k duplicate `status_history` rows between
+    2026-05-30 and 2026-06-03 (this test fails against the pre-fix code).
+    """
+    db = JobStorage(":memory:")
+    db.upsert_profile(_FakeProfile())
+    job = _job()
+    db.save_scored(job, _score(), PROFILE_ID)
+
+    db.set_status(job.id, "queued")
+    db.set_status(job.id, "queued")   # same status → must be a no-op
+    db.set_status(job.id, "queued")
+
+    with db._conn() as conn:
+        n = conn.execute(
+            "SELECT COUNT(*) FROM status_history WHERE job_id = ?",
+            (job.id,),
+        ).fetchone()[0]
+    assert n == 1, f"set_status(idempotent) wrote {n} history rows, expected 1"
+
+
 def test_status_history_present_in_tracker():
     """Tracker queries return status_changed_at."""
     db = JobStorage(":memory:")

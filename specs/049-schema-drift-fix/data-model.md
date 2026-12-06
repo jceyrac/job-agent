@@ -15,7 +15,7 @@ The `SCHEMA` in `_init_db` (and mirrored in `core/schema_drift.py`) is canonical
 | `contacts` | `user_id TEXT NOT NULL` |
 | `company_status_history` | `user_id TEXT NOT NULL` |
 | `search_profiles` | `user_id TEXT NOT NULL` |
-| `jobs` | drop the extra `company_country`/`company_size`/`industry_sector` columns (they live on `companies`) |
+| `jobs` | **allowlist** the extra `company_country`/`company_size`/`industry_sector` columns (moved to `companies`) — not dropped in this migration (cto C3); drop later via `DROP COLUMN` as a separate step |
 
 ## Migration record
 
