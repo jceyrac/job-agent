@@ -5,9 +5,19 @@ import { api, FeedJob, toFeedJob, UndoPayload, FacetEnvelope } from "../../lib/a
 import { bandFor } from "../../lib/score";
 import { formatCount } from "../../lib/format";
 import { FilterState, encodeFilters, decodeFilters, activeCount } from "../../lib/filterUrl";
+import { useMe } from "../../lib/me-context";
 import { JobRow } from "../../components/JobRow";
 import { UndoToast } from "../../components/UndoToast";
 import { FilterSheet } from "./FilterSheet";
+
+const REASONS = [
+  "Not a PM role",
+  "Location / remote",
+  "Seniority",
+  "Company",
+  "Already seen",
+  "Other",
+];
 
 type Chip = "all" | "hot" | "solid" | "maybe";
 
@@ -30,6 +40,7 @@ function chipPasses(score: number | null, chip: Chip): boolean {
 export function FeedPage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { webActionsEnabled } = useMe();
   const [jobs, setJobs] = useState<FeedJob[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
@@ -42,6 +53,9 @@ export function FeedPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [undo, setUndo] = useState<{ jobId: string; message: string; undo: UndoPayload } | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<FeedJob | null>(null);
+  const [archiveReason, setArchiveReason] = useState<string | null>(null);
+  const [archiveNote, setArchiveNote] = useState("");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -102,6 +116,40 @@ export function FeedPage() {
   function changeFilter(f: FilterState) {
     setFilter(f);
     navigate(`?${encodeFilters(f).toString()}`, { replace: true });
+  }
+
+  async function actOnJob(job: FeedJob, status: string, notes?: string, occurredAt?: string) {
+    try {
+      const r = await api.setStatus(job.id, status, occurredAt, notes);
+      if (r.undo) {
+        setUndo({
+          jobId: job.id,
+          message: status === "archived" ? "Archived" : "To prepare",
+          undo: r.undo,
+        });
+      }
+    } catch {
+      // Swipe actions are best-effort; the Undo bar and list stay put on failure.
+    }
+  }
+
+  function handleQueue(job: FeedJob) {
+    actOnJob(job, "queued");
+  }
+
+  function handleArchiveOpen(job: FeedJob) {
+    setArchiveTarget(job);
+    setArchiveReason(null);
+    setArchiveNote("");
+  }
+
+  async function handleArchiveConfirm() {
+    if (!archiveTarget || !archiveReason) return;
+    const notes = archiveReason + (archiveNote ? ` — ${archiveNote}` : "");
+    await actOnJob(archiveTarget, "archived", notes);
+    setArchiveTarget(null);
+    setArchiveReason(null);
+    setArchiveNote("");
   }
 
   async function handleUndo() {
@@ -167,7 +215,14 @@ export function FeedPage() {
       {error && <div className="empty" role="status">Couldn't load the feed.</div>}
 
       {!error &&
-        shown.map((job) => <JobRow key={job.id} job={job} />)}
+        shown.map((job) => (
+          <JobRow
+            key={job.id}
+            job={job}
+            onArchive={webActionsEnabled ? () => handleArchiveOpen(job) : undefined}
+            onQueue={webActionsEnabled ? () => handleQueue(job) : undefined}
+          />
+        ))}
 
       {!error && shown.length === 0 && (
         <div className="empty" role="status">
@@ -202,6 +257,46 @@ export function FeedPage() {
           onChange={changeFilter}
           onClose={() => setSheetOpen(false)}
         />
+      )}
+
+      {archiveTarget && (
+        <div className="sheet-backdrop" onClick={() => setArchiveTarget(null)}>
+          <div className="sheet" role="dialog" aria-label="Archive reason" onClick={(e) => e.stopPropagation()}>
+            <p className="sheet__title">Why archive this job?</p>
+            <div className="sheet__list">
+              {REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`sheet__option ${archiveReason === r ? "active" : ""}`}
+                  onClick={() => setArchiveReason(r)}
+                  aria-pressed={archiveReason === r}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <input
+              className="reason-picker__note"
+              value={archiveNote}
+              onChange={(e) => setArchiveNote(e.target.value)}
+              placeholder="Optional note"
+            />
+            <div className="sheet__actions">
+              <button
+                type="button"
+                className="button-primary"
+                disabled={!archiveReason}
+                onClick={handleArchiveConfirm}
+              >
+                Archive
+              </button>
+              <button type="button" onClick={() => setArchiveTarget(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

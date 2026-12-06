@@ -12,6 +12,7 @@ import { ScoreBadge } from "../../components/ScoreBadge";
 import { StatusPill } from "../../components/StatusPill";
 import { AttrPill } from "../../components/AttrPill";
 import { ActionBar } from "../job/ActionBar";
+import { NoteEditor } from "../job/NoteEditor";
 
 interface LifecycleEventView {
   id: number;
@@ -120,12 +121,14 @@ export function JobPage() {
         </section>
       )}
 
-      {job.notes && (
-        <section className="job__section">
-          <h2>My note</h2>
-          <p className="job__reason">{job.notes}</p>
-        </section>
-      )}
+      <section className="job__section">
+        <h2>My note</h2>
+        {webActionsEnabled ? (
+          <NoteEditor jobId={job.id} note={job.notes} onDirtyChange={() => {}} />
+        ) : (
+          job.notes && <p className="job__reason">{job.notes}</p>
+        )}
+      </section>
 
       {events.length > 0 && (
         <section className="job__section">

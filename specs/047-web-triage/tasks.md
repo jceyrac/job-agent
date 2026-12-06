@@ -117,7 +117,7 @@
 
 ### Implementation
 
-- [ ] T024 [US4] Note editor + leave-warning in `web/src/features/job/` (uses `PUT …/note`).
+- [X] T024 [US4] Note editor + leave-warning in `web/src/features/job/` (uses `PUT …/note`).
 
 ---
 
@@ -129,14 +129,14 @@
 
 ### Implementation
 
-- [ ] T025 [US5] Swipe gestures + desktop keyboard/row-menu fallback in `web/src/features/feed/` (**disable while a request is pending** — F2).
+- [X] T025 [US5] Swipe gestures + desktop keyboard/row-menu fallback in `web/src/features/feed/` (**disable while a request is pending** — F2).
 
 ---
 
 ## Phase 8: Polish, release & validation
 
-- [ ] T026 [P] Accessibility pass on the new screens (zero failing audits, 44 px targets) (SC-005).
-- [ ] T027 [P] Guard test: `web/` holds no transition/filter business rule duplicated from `core/` (Principle IV).
+- [X] T026 [P] Accessibility pass on the new screens (zero failing audits, 44 px targets) (SC-005).
+- [X] T027 [P] Guard test: `web/` holds no transition/filter business rule duplicated from `core/` (Principle IV).
 - [ ] T028 Create + get PO approval for the new mockups (filter sheet, archive-reason picker, date sheet, Undo bar) — unblocks Phase 2+ (F5).
 - [ ] T029 Release (F4): staging run with `web_actions_enabled=on` (quickstart + Lighthouse on the new screens) → prod deploy with the flag **off** → DoD (nightly cron after the release-B check is green, tracker smoke, parity, FELFEL/Lausanne) → flip the flag **on**, and confirm **off → read-only app / on → actions in < 1 min with no redeploy** (E1/FR-016, SC-003/SC-006).
 

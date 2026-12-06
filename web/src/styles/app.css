@@ -502,3 +502,63 @@
 .chip--link { color: var(--accent-fg); font-weight: 500; }
 .filter-sheet__clear { min-height: var(--hit); border: none; background: none; color: var(--accent-fg); font-weight: 500; cursor: pointer; }
 .filter-sheet__show { flex: 1; }
+
+/* JobRow menu + note editor (US4/US5) */
+.job-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.job-row__actions { position: relative; flex-shrink: 0; }
+.job-row__menu {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  border: none;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.job-row__menu-pop {
+  position: absolute;
+  right: 0;
+  top: var(--hit);
+  z-index: 20;
+  min-width: 160px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+}
+.job-row__menu-pop button {
+  text-align: left;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.note-editor { display: flex; flex-direction: column; gap: var(--space-2); }
+.note-editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  resize: vertical;
+}
+.note-editor__actions { display: flex; align-items: center; gap: var(--space-2); }
+.note-editor__saved { color: var(--text-3); font-size: var(--fs-body-sm); }
