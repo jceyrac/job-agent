@@ -37,3 +37,13 @@ def test_jobspy_empty_description():
     postings = dataframe_to_postings(_df(""), "indeed")
     assert postings[0].description_md is None
     assert postings[0].description is None
+
+
+def test_jobspy_nan_description_guarded():
+    # JobSpy returns NaN for a field it couldn't fetch (rate-limited) — must not raise.
+    import math
+    df = _df("## Responsibilities\n- Ship")
+    df.at[0, "description"] = float("nan")
+    postings = dataframe_to_postings(df, "linkedin")
+    assert postings[0].description_md is None
+    assert postings[0].description is None

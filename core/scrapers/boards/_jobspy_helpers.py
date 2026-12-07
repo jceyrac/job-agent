@@ -53,7 +53,13 @@ def dataframe_to_postings(df, source: str) -> list[JobPosting]:
         # Description — JobSpy returns Markdown (description_format='markdown').
         # Keep it as description_md (K1) and also emit a flattened plain text so
         # the scorer/cv_agent/dedup/parity readers stay byte-identical to today.
-        raw_description = row.get("description") or ""
+        # Guard against a float/NaN description (JobSpy returns NaN when it can't
+        # fetch the field — rate-limited).
+        raw_description = row.get("description")
+        if raw_description is None or (isinstance(raw_description, float) and math.isnan(raw_description)):
+            raw_description = ""
+        else:
+            raw_description = str(raw_description)
         description_md = raw_description or None
         description = raw_description
         if description:
