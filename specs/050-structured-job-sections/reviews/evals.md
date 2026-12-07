@@ -29,5 +29,9 @@ Checked: FR-001–FR-010 and SC-001–SC-006 against `tasks.md`; cto K1–K8 aga
 - **F1 — A render switch.** A config flag (e.g. `job_sections_enabled`) to fall back to today's job page without a redeploy (Principle XI). Can share the mechanism with E2's flag.
 - **F2 — MVP order.** With K3 (compute on read), US3 can ship before the ingestion change: existing jobs show the flat split behind E2's flag. But the real value arrives with K1. Recommend MVP = K1 ingestion + US3 render together.
 
+## Loop 2 (`21950f6`), 2026-12-07: **PASS → `/speckit-implement` may start**
+E1 tests T002–T004 before T005/T006 ✅ · E2 T013/T014/T022 ✅ · E3 T010/T012/T015 ✅ · E4 T007 ✅ · E5 T020/T021 ✅ · E6 T023–T025 ✅ · F1 `job_sections_enabled` ✅ · F2 MVP = K1 + US3 ✅.
+While implementing: T010, T012 and T015 each carry their own test (write it first); T013's false-positive fixture is written before the rules. Release (T025) goes out with `flat_split_enabled` off; it's switched on only after T022.
+
 ## Coverage after fixes (expected)
 FR-001 T002/T006–T008/E3 · FR-002 T003/T009 · FR-003 T009/T010 · FR-004 T003/T010/T013 · FR-005 T012–T014/E6 · FR-006 T003/T009 · FR-007/FR-010 T015 · FR-008 E2 · FR-009 E4 · SC-001/SC-002 E5 · SC-003 T009/T010 · SC-004 E2 · SC-005 T015 · SC-006 T012/E6.
