@@ -18,6 +18,7 @@ from core.schema_drift import (
     SchemaDriftError,
     derive_declared,
     diff_live_schema,
+    has_jobs,
     rebuild_drifted_tables,
 )
 from core.storage import JobStorage
@@ -64,7 +65,11 @@ def main(argv: list[str] | None = None) -> int:
     declared = declared_schema()
     conn = sqlite3.connect(args.db)
     conn.execute("PRAGMA foreign_keys=OFF")
+    conn.execute("PRAGMA busy_timeout=5000")
     try:
+        if not has_jobs(conn):
+            print("ERROR: DB has no jobs rows — refusing to migrate an empty/missing DB (M1)", file=sys.stderr)
+            return 2
         drift = diff_live_schema(conn, declared)
         if not drift:
             print("no drift — nothing to do")

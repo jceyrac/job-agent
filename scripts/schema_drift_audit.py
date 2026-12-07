@@ -11,7 +11,7 @@ import argparse
 import sqlite3
 import sys
 
-from core.schema_drift import derive_declared, diff_live_schema
+from core.schema_drift import derive_declared, diff_live_schema, has_jobs
 from core.storage import JobStorage
 
 
@@ -26,9 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", required=True, help="path to the SQLite DB to audit")
     args = parser.parse_args(argv)
 
-    declared = declared_schema()
     conn = sqlite3.connect(args.db)
     try:
+        if not has_jobs(conn):
+            print("ERROR: DB has no jobs rows — refusing to audit an empty/missing DB (M1)", file=sys.stderr)
+            return 2
+        declared = declared_schema()
         drift = diff_live_schema(conn, declared)
     finally:
         conn.close()

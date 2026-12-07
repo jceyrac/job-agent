@@ -75,6 +75,10 @@ def _build_drifted_db(path: str) -> str:
             _make_user_id_nullable(conn, t)
         for col in ("company_country", "company_size", "industry_sector"):
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
+        conn.execute(
+            "INSERT INTO jobs (id, title, company, source, first_seen, last_seen) "
+            "VALUES ('j1', 'Title', 'Co', 's', '2026-01-01', '2026-01-01')"
+        )
         conn.commit()
     finally:
         conn.close()
@@ -336,6 +340,13 @@ def test_audit_exits_nonzero_on_drift(tmp_path):
 def test_audit_exits_zero_on_fresh(tmp_path):
     path = str(tmp_path / "fresh.db")
     JobStorage(path)
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "INSERT INTO jobs (id, title, company, source, first_seen, last_seen) "
+        "VALUES ('j1', 'Title', 'Co', 's', '2026-01-01', '2026-01-01')"
+    )
+    conn.commit()
+    conn.close()
     import subprocess, sys
     r = subprocess.run(
         [sys.executable, "-m", "scripts.schema_drift_audit", "--db", path],

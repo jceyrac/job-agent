@@ -21,11 +21,20 @@ __all__ = [
     "collapse_same_status",
     "rebuild_drifted_tables",
     "non_id_checksum",
+    "has_jobs",
 ]
 
 
 class SchemaDriftError(Exception):
     """A schema rebuild cannot proceed safely (NULL census / verification)."""
+
+
+def has_jobs(conn) -> bool:
+    """True when the ``jobs`` table exists and has at least one row (M1 guard)."""
+    try:
+        return bool(conn.execute("SELECT 1 FROM jobs LIMIT 1").fetchone())
+    except Exception:
+        return False
 
 
 # cto C3 / evals V3 — the three legacy `jobs` columns were moved to `companies`

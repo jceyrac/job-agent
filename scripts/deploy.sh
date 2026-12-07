@@ -54,23 +54,22 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
-echo "=== Schema-drift migration (spec 049, release order V1) ==="
-# backup → stop writers → migrate (from the NEW image) → audit → switch.
-# The pre-deploy backup already ran above; stop the writer before the rebuild.
-docker compose stop worker || true
-# Run the one-shot rebuild from the new image against the live DB.
-docker run --rm \
-    -v job_data:/app/data \
-    -e JOB_AGENT_DATA_DIR=/app/data \
-    job-agent-tracker \
-    python -m scripts.migrate_schema_drift --db /app/data/jobs.db --backup-dir /app/data/backups
-
-echo "=== Schema-drift audit gate (abort if drift remains) ==="
-docker run --rm \
-    -v job_data:/app/data \
-    -e JOB_AGENT_DATA_DIR=/app/data \
-    job-agent-tracker \
-    python -m scripts.schema_drift_audit --db /app/data/jobs.db
+echo "=== Schema-drift audit + migration (spec 049, release order V1) ==="
+# Pre-check: audit first (via Compose, so the real `<project>_job_data` volume is
+# mounted — a bare `docker run -v job_data:…` would create an empty volume, M1).
+if docker compose run --rm --no-deps tracker \
+    python -m scripts.schema_drift_audit --db /app/data/jobs.db; then
+    echo "no drift — nothing to do (migration and writer stop skipped)"
+else
+    echo "drift found — stopping writers (worker + agent) and migrating (C5)"
+    docker compose stop worker agent || true
+    # One-shot rebuild from the new image against the live DB; idempotent.
+    docker compose run --rm --no-deps tracker \
+        python -m scripts.migrate_schema_drift --db /app/data/jobs.db --backup-dir /app/data/backups
+    # Gate: abort the deploy only if drift remains after the migration.
+    docker compose run --rm --no-deps tracker \
+        python -m scripts.schema_drift_audit --db /app/data/jobs.db
+fi
 
 echo "=== Recreating services (down only when the network subnet must change) ==="
 # The compose `default` network carries an explicit subnet (172.31.251.0/24).
