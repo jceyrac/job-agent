@@ -16,6 +16,13 @@ The user can read a job on the job page and **decide (prepare / archive) without
 
 Job descriptions are the highest-signal part of a posting, but today they are flattened to plain text at ingestion (HTML stripped), so headings, bullets and section boundaries are lost, and the job page shows one undifferentiated wall of text. This feature (a) keeps the original structure at ingestion, (b) splits the description into the six sections the Job mockup already draws, (c) surfaces the facts and the one-paragraph summary that usually force a click through to the original, and (d) renders it all so a decision can be made in place. The split and the fact extraction are deterministic — heading/pattern matching against a curated EN/FR/DE vocabulary, never an LLM (Principle IV). The stored `description` field stays plain text today; new fields carry the structured data (expand/contract).
 
+## Clarifications
+
+### Session 2026-12-07
+
+- Q: Should backfill cover the existing catalogue, or only new jobs? → A: Sections are for newly scraped jobs going forward; backfill is a small, optional aid that gives only a few existing jobs sections for testing, not the whole catalogue.
+- Q: When is the coverage target (share of new jobs with ≥ 2 sections) pinned? → A: Deferred to plan time — measure the baseline after the ingestion change ships.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Key facts at a glance (Priority: P1)
@@ -87,19 +94,19 @@ The description is split into the six sections and facts are extracted by determ
 2. **Given** the same description, **When** the splitter and fact extractor run twice, **Then** the output is identical.
 3. **Given** a heading that isn't in the vocabulary, **When** the splitter runs, **Then** that content stays in "Other" with its own heading rather than being misassigned.
 
-### User Story 6 - Existing jobs are backfilled (Priority: P2)
+### User Story 6 - A few existing jobs are backfilled for testing (Priority: P3)
 
-Jobs already in the catalogue get sections back: re-fetch the original posting where the source supports a clean per-job fetch and the job can still matter, otherwise a best-effort split of the flat text.
+A small, optional backfill gives a handful of existing jobs sections, so the feature can be validated on real data — but the bulk of existing jobs stay as they are; new jobs get sections at ingestion going forward.
 
-**Why this priority**: the catalogue is the value; new ingestions alone would leave most jobs as walls of text for months.
+**Why this priority**: it's a validation aid, not the value — the catalogue isn't the target; newly scraped jobs are.
 
-**Independent Test**: a backfill run re-fetches only the re-fetchable, still-relevant jobs, splits the flat text of the rest, and records which path each job took.
+**Independent Test**: a backfill run gives a chosen handful of existing jobs sections (re-fetch where the source supports it, else a flat-text split), and leaves every other job untouched.
 
 **Acceptance Scenarios**:
 
-1. **Given** an existing job in an active status (`new`, `queued`, `ready`, `applied`, `interviewing`, `offer`) whose source supports per-job re-fetch, **When** backfill runs, **Then** it re-fetches and splits the original into sections.
-2. **Given** an existing job whose source does not support re-fetch (or whose URL is dead), **When** backfill runs, **Then** it makes a best-effort split of the flat text and records that method.
-3. **Given** an archived or expired job, **When** backfill runs, **Then** it is skipped (sections only on reopen).
+1. **Given** a chosen existing job whose source supports per-job re-fetch, **When** backfill runs, **Then** it re-fetches and splits the original into sections.
+2. **Given** a chosen existing job whose source does not support re-fetch (or whose URL is dead), **When** backfill runs, **Then** it makes a best-effort split of the flat text.
+3. **Given** an existing job not in the backfill set, **When** backfill runs, **Then** it is left untouched.
 
 ### Edge Cases
 
@@ -121,10 +128,10 @@ Jobs already in the catalogue get sections back: re-fetch the original posting w
 - **FR-004**: A deterministic key-fact extractor MUST surface salary range, required languages, seniority, contract type, on-site days / remote policy, and start date, **only when stated** (never guessed); facts already in the catalogue come from the catalogue.
 - **FR-005**: The job page MUST render, top to bottom: key facts → the AI-labelled `summary` → sections in the fixed reading order (Responsibilities open, Requirements open, Nice to have, Benefits, About the role, About the company collapsed, then "Other"), and MUST fall back to the raw description when no sections exist.
 - **FR-006**: Text before the first heading MUST be treated as "About the role"; headings outside the vocabulary MUST keep their own heading and appear in document order inside "Other".
-- **FR-007**: Backfill MUST re-fetch only jobs in active statuses (`new`, `queued`, `ready`, `applied`, `interviewing`, `offer`) and only from sources with a clean per-job fetch, rate-limited and resumable; the rest get a best-effort flat-text split, and the method is recorded per job.
+- **FR-007**: Backfill MUST be an optional, small-scale step that gives a chosen handful of existing jobs sections (re-fetch where the source supports a clean per-job fetch, else a best-effort flat-text split); new jobs get sections at ingestion, and the rest of the catalogue is left untouched.
 - **FR-008**: The flat-text split MUST use conservative rules and MUST be gated by a measured precision threshold — below it, the raw text is shown instead of a wrong split.
 - **FR-009**: The heading vocabulary MUST be editable without a deploy, versioned in git, with fixture tests run on every change.
-- **FR-010**: Backfill MUST be a separate, resumable step that never blocks ingestion or the nightly run (Principle XI).
+- **FR-010**: Backfill MUST be optional and never block ingestion or the nightly run (Principle XI).
 
 ### Key Entities
 
@@ -143,7 +150,7 @@ Jobs already in the catalogue get sections back: re-fetch the original posting w
 - **SC-002**: A coverage measure is recorded — the share of new jobs per source that get ≥ 2 recognized sections — with a target set at plan time.
 - **SC-003**: The same description splits and extracts facts byte-identically across runs (determinism, zero LLM calls).
 - **SC-004**: Flat-text split precision, measured on 50 sampled flat jobs reviewed by the PO, meets the ≥ 90 % gate; below it the raw text is shown.
-- **SC-005**: Backfill processes the active-status catalogue and records, per job, re-fetch vs. best-effort split, without ever blocking ingestion or the nightly run.
+- **SC-005**: A backfill run gives the chosen handful of existing jobs sections and leaves the rest untouched, without ever blocking ingestion or the nightly run.
 - **SC-006**: The job page renders key facts, the AI summary, and the sections in the fixed order; a job with no recognizable headings renders its raw description unchanged.
 
 ## Assumptions
