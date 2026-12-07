@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowUpRight, MoreHorizontal } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import { api, FeedJob, toFeedJob, UndoPayload } from "../../lib/api";
 import { activeScore } from "../../lib/score";
 import { label } from "../../lib/labels";
+import { ageOf } from "../../lib/format";
 import { useMe } from "../../lib/me-context";
 import { STREAMLIT_BASE } from "../../lib/config";
 import { ScoreBadge } from "../../components/ScoreBadge";
@@ -49,6 +50,8 @@ export function JobPage() {
   const [job, setJob] = useState<FeedJob | null>(null);
   const [events, setEvents] = useState<LifecycleEventView[]>([]);
   const [error, setError] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -91,99 +94,162 @@ export function JobPage() {
   if (error) return <div className="empty">Job not found.</div>;
   if (!job) return <div className="loading-row">Loading…</div>;
 
-  const meta = [job.company, job.location].filter(Boolean).join(" · ");
-  const attrs = [
+  const age = ageOf(job.first_seen);
+  const actedOn = job.status !== "new" && job.status != null;
+  const pills = [
     label(job.work_mode),
     label(job.geo_zone),
     label(job.company_size),
     label(job.contract_type),
-    label(job.language_required),
   ].filter(Boolean) as string[];
 
   return (
-    <div>
-      <Link to="/" className="streamlit-link back-link">
-        <ArrowLeft size={16} aria-hidden /> Back
-      </Link>
+    <div className="job-page">
+      {/* J1 — top bar: back · (⋯ menu) · open original */}
+      <header className="job-topbar">
+        <button
+          type="button"
+          className="job-topbar__icon"
+          onClick={() => navigate(-1)}
+          aria-label="Back"
+        >
+          <ArrowLeft size={20} aria-hidden />
+        </button>
+        <div className="job-topbar__spacer" />
+        {job.url && (
+          <a
+            className="job-topbar__icon"
+            href={job.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open original posting"
+          >
+            <ArrowUpRight size={20} aria-hidden />
+          </a>
+        )}
+        <div className="job-topbar__menu-wrap">
+          <button
+            type="button"
+            className="job-topbar__icon"
+            aria-label="More options"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <MoreHorizontal size={20} aria-hidden />
+          </button>
+          {moreOpen && (
+            <div className="job-topbar__menu-pop" role="menu">
+              <a
+                role="menuitem"
+                href={`${STREAMLIT_BASE}/job_detail?id=${job.id}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setMoreOpen(false)}
+              >
+                Open in Streamlit
+              </a>
+            </div>
+          )}
+        </div>
+      </header>
 
+      {/* J2 — header: title, one meta line, one row of pills */}
       <h1 className="job__title">{job.title}</h1>
-      <p className="job__company">{meta}</p>
-
-      <div className="job__badges">
+      <p className="job__meta">
+        {job.company && (
+          job.url ? (
+            <a className="job__company-link" href={job.url} target="_blank" rel="noreferrer">
+              {job.company}
+            </a>
+          ) : (
+            <span>{job.company}</span>
+          )
+        )}
+        {job.location && <span> · {job.location}</span>}
+        {age && <span> · posted {age}</span>}
+      </p>
+      <div className="job__pills">
+        {actedOn && <StatusPill status={job.status} />}
         <ScoreBadge score={job.score} />
-        {job.status !== "new" && <StatusPill status={job.status} />}
+        {pills.map((p) => (
+          <AttrPill key={p}>{p}</AttrPill>
+        ))}
       </div>
 
+      {/* J3 — score card: badge + reason side by side */}
       {job.reason && (
-        <section className="job__section reason-card">
-          <h2>Why this score</h2>
+        <div className="job-card job-card--score">
+          <ScoreBadge score={job.score} />
           <p className="job__reason">{job.reason}</p>
-        </section>
-      )}
-
-      <section className="job__section">
-        <h2>My note</h2>
-        {webActionsEnabled ? (
-          <NoteEditor jobId={job.id} note={job.notes} onDirtyChange={() => {}} />
-        ) : (
-          job.notes && <p className="job__reason">{job.notes}</p>
-        )}
-      </section>
-
-      {events.length > 0 && (
-        <section className="job__section">
-          <h2>Timeline</h2>
-          <ul className="timeline">
-            {events.map((e) => (
-              <li key={e.id} className="timeline__item">
-                <span className="timeline__label">{eventLabel(e)}</span>
-                <span className="timeline__date">{eventDate(e)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="job__section">
-        <h2>Attributes</h2>
-        <div className="job__badges">
-          {attrs.map((a) => (
-            <AttrPill key={a}>{a}</AttrPill>
-          ))}
         </div>
-      </section>
+      )}
 
-      <section className="job__section">
-        <h2>Seen on</h2>
-        <p className="job-row__meta">
-          {job.source}
+      {/* J5 — note + timeline (only for jobs you've acted on) */}
+      {actedOn && (
+        <>
+          <section className="job-card">
+            <h2 className="job-card__title">My note</h2>
+            {webActionsEnabled ? (
+              <NoteEditor jobId={job.id} note={job.notes} onDirtyChange={() => {}} />
+            ) : (
+              job.notes && <p className="job__reason">{job.notes}</p>
+            )}
+          </section>
+
+          {events.length > 0 && (
+            <section className="job-card">
+              <h2 className="job-card__title">Timeline</h2>
+              <ul className="timeline">
+                {events.map((e) => (
+                  <li key={e.id} className="timeline__item">
+                    <span className="timeline__label">{eventLabel(e)}</span>
+                    <span className="timeline__date">{eventDate(e)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+
+      {/* J4 — seen on: one small meta line */}
+      {job.source && (
+        <p className="job__seen">
+          Seen on {job.source}
           {job.url && (
             <>
               {" · "}
-              <a className="streamlit-link" href={job.url} target="_blank" rel="noreferrer">
+              <a className="job__seen-link" href={job.url} target="_blank" rel="noreferrer">
                 original posting
               </a>
             </>
           )}
         </p>
-      </section>
+      )}
 
+      {/* J6 — description, collapsed to ~8 lines */}
       {job.description && (
-        <section className="job__section">
-          <h2>Description</h2>
-          <div className="job__description">
+        <section className="job__desc-section">
+          <div
+            className={`job__description ${descriptionExpanded ? "" : "job__description--collapsed"}`}
+          >
             <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
               {job.description}
             </ReactMarkdown>
           </div>
+          <button
+            type="button"
+            className="job__show-more"
+            aria-expanded={descriptionExpanded}
+            onClick={() => setDescriptionExpanded((v) => !v)}
+          >
+            {descriptionExpanded ? "Show less" : "Show full description"}
+          </button>
         </section>
       )}
 
+      {/* J7 — sticky action bar */}
       {webActionsEnabled && <ActionBar jobId={job.id} onChanged={handleChanged} />}
-
-      <a className="streamlit-link" href={`${STREAMLIT_BASE}/job_detail?id=${job.id}`}>
-        Open in Streamlit →
-      </a>
     </div>
   );
 }

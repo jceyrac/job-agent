@@ -113,6 +113,7 @@
   .bottom-nav { display: none; }
   .rail { display: flex; }
   .shell__main { padding-bottom: var(--space-4); }
+  .action-bar { bottom: var(--space-2); }
 }
 
 /* Feed */
@@ -187,24 +188,94 @@
 }
 
 /* Job page */
-.job__title { font-size: var(--fs-title-lg); font-weight: 600; margin: 0 0 var(--space-1); }
-.job__company { color: var(--text-2); margin: 0 0 var(--space-3); }
-.job__badges { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
-.job__section { margin-bottom: var(--space-6); }
-.job__section h2 { font-size: var(--fs-label); font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--space-2); }
-.job__reason { color: var(--text-2); }
-.reason-card {
+.job-page { padding-bottom: var(--space-4); }
+.job__title { font-size: var(--fs-title-lg); font-weight: 600; margin: 0 0 var(--space-2); }
+.job__meta { color: var(--text-2); font-size: var(--fs-body); margin: 0 0 var(--space-3); }
+.job__company-link { color: var(--accent-fg); font-weight: 500; }
+.job__pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.job__reason { color: var(--text-2); margin: 0; }
+
+/* Cards (surface + border + 12px radius) */
+.job-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
+  margin-bottom: var(--space-3);
 }
+.job-card--score { display: flex; align-items: flex-start; gap: var(--space-3); }
+.job-card--score .score-badge { flex-shrink: 0; }
+.job-card--score .job__reason { flex: 1; }
+.job-card__title {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--space-2);
+}
+
+.job__seen { color: var(--text-3); font-size: var(--fs-body-sm); margin: 0 0 var(--space-4); }
+.job__seen-link { color: var(--accent-fg); }
+
+.job__desc-section { margin-bottom: var(--space-4); }
 .job__description { color: var(--text-2); font-size: var(--fs-body-sm); line-height: var(--lh-body); }
 .job__description p { margin: 0 0 var(--space-3); }
 .job__description ul, .job__description ol { margin: 0 0 var(--space-3); padding-left: var(--space-6); }
 .job__description li { margin-bottom: var(--space-1); }
 .job__description a { color: var(--accent-fg); }
-.back-link { display: inline-flex; margin-bottom: var(--space-3); }
+.job__description--collapsed { max-height: calc(var(--lh-body) * 8); overflow: hidden; }
+.job__show-more {
+  min-height: var(--hit);
+  border: none;
+  background: none;
+  color: var(--accent-fg);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Top bar (J1/J8) */
+.job-topbar { display: flex; align-items: center; height: 56px; margin: 0 0 var(--space-3); }
+.job-topbar__spacer { flex: 1; }
+.job-topbar__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  border: none;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+}
+.job-topbar__icon:hover { background: var(--surface-2); }
+.job-topbar__menu-wrap { position: relative; }
+.job-topbar__menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(var(--hit) + 4px);
+  z-index: 20;
+  min-width: 180px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+}
+.job-topbar__menu-pop a {
+  min-height: var(--hit);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  color: var(--text);
+  font-size: var(--fs-body);
+}
+.job-topbar__menu-pop a:hover { background: var(--surface-2); }
+
 .attr-pill {
   display: inline-flex;
   padding: 3px 10px;
@@ -238,11 +309,15 @@
 /* Web triage (spec 047) — action bar, reason picker, undo bar */
 
 .action-bar {
-  margin: var(--space-4) 0;
+  position: sticky;
+  bottom: calc(var(--bottom-nav-h) + var(--space-2) + env(safe-area-inset-bottom));
+  z-index: 15;
+  margin: var(--space-4) 0 0;
   padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-float);
 }
 .action-bar__buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .action-bar button, .reason-picker button, .undo-bar button {

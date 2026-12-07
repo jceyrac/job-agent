@@ -43,3 +43,20 @@ We have 9 facets, 5 of them short. **Decision: open sections**, keeping the dril
 - Chips **44 px** high (FR-015; the mockup draws 40 px, build at 44), 8 px gaps, check icon when selected.
 - **Sticky footer**: "Clear all" text button left, "Show 96 jobs" primary right (live count).
 - Zero-count values hidden unless selected; "Unknown" kept.
+
+---
+## Job page vs approved mockups, 2026-12-07 (PO: "looks like the Streamlit page")
+
+The PO is right; I should have caught this in the US1/US2 reviews. `JobPage.tsx` stacks Streamlit-style sections ("Why this score", "My note", "Timeline", "Attributes", "Seen on", a fully expanded "Description", then an "Open in Streamlit" link). The approved design is the 046 `Job` board plus the 047 `R1-Job-tracked` board.
+
+Fixes (J1–J8), in page order:
+- **J1 Top bar:** back icon (←, 44 px) and "open original posting" icon (↗) in a 56 px bar; no text back-link.
+- **J2 Header:** title (24 px, semibold); one meta line `Company · Location · posted 3 d ago` with the company as a link; then **one row of pills**: status pill (when not `new`), score badge, work mode, zone, size, contract. No separate "Attributes" section.
+- **J3 Score card:** one card with the score badge and the reason text side by side (the mockup's "Strong match / Gap" layout when the reason has that shape). No "Why this score" heading.
+- **J4 Seen on:** one small meta line with source links (`Seen on LinkedIn · Indeed`), not a section.
+- **J5 For jobs you've acted on** (status not `new`): "My note" card (editable, from US4) and "Timeline" card, placed right after the score card, as in `R1-Job-tracked`.
+- **J6 Description:** until the catalogue has structured sections (role / requirements / benefits), show the raw description **collapsed to ~8 lines** with "Show full description"; keep the markdown rendering. When structured sections arrive, they render as the mockup's collapsible sections.
+- **J7 Action bar:** sticky at the bottom, with page content padded so nothing hides behind it; primary/secondary as in the mockup.
+- **J8 Streamlit link:** move "Open in Streamlit" into the ⋯ menu of the action bar (or the top bar), not a page-body link.
+
+Tokens and components only from the design system (`ScoreBadge`, `StatusPill`, `AttrPill`, cards = `surface` + `border` + 12 px radius, `accent-fg` for links). Same accessibility bar (Lighthouse 100, 44 px targets).
