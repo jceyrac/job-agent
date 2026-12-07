@@ -54,6 +54,24 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
+echo "=== Schema-drift migration (spec 049, release order V1) ==="
+# backup → stop writers → migrate (from the NEW image) → audit → switch.
+# The pre-deploy backup already ran above; stop the writer before the rebuild.
+docker compose stop worker || true
+# Run the one-shot rebuild from the new image against the live DB.
+docker run --rm \
+    -v job_data:/app/data \
+    -e JOB_AGENT_DATA_DIR=/app/data \
+    job-agent-tracker \
+    python -m scripts.migrate_schema_drift --db /app/data/jobs.db --backup-dir /app/data/backups
+
+echo "=== Schema-drift audit gate (abort if drift remains) ==="
+docker run --rm \
+    -v job_data:/app/data \
+    -e JOB_AGENT_DATA_DIR=/app/data \
+    job-agent-tracker \
+    python -m scripts.schema_drift_audit --db /app/data/jobs.db
+
 echo "=== Recreating services (down only when the network subnet must change) ==="
 # The compose `default` network carries an explicit subnet (172.31.251.0/24).
 # Only `down` when the live network's subnet differs from it — a network-definition

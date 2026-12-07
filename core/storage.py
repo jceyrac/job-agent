@@ -511,6 +511,20 @@ def _set_config(conn, key: str, value: str) -> None:
     )
 
 
+# Declared schema for the schema-drift guard (spec 049) — derived once from a
+# fresh `_init_db`, never hand-copied (evals V3).
+_DECLARED_SCHEMA = None
+
+
+def _declared_schema() -> dict:
+    global _DECLARED_SCHEMA
+    if _DECLARED_SCHEMA is None:
+        from core import schema_drift
+        fresh = JobStorage(":memory:")
+        _DECLARED_SCHEMA = schema_drift.derive_declared(fresh._memory_conn)
+    return _DECLARED_SCHEMA
+
+
 # JobStorage
 # ---------------------------------------------------------------------------
 
@@ -1103,7 +1117,27 @@ class JobStorage:
             # ── Platform principal — users.is_service + 'platform' row (spec 045) ──
             self._migrate_platform_principal(conn)
 
+            # ── Schema-drift guard (spec 049) — warn-and-serve, never crash ──
+            if self.db_path != ":memory:":
+                self._guard_schema_drift(conn)
+
         logger.debug(f"[Storage] DB ready at {self.db_path}")
+
+    def _guard_schema_drift(self, conn) -> None:
+        """Log + record (or clear) the drift flag; never take the app down (C3/V6)."""
+        from core import schema_drift
+
+        drift = schema_drift.diff_live_schema(conn, _declared_schema())
+        if drift:
+            logger.error("[Storage] schema drift detected: %s", drift)
+            summary = ",".join(sorted({d["table"] for d in drift}))
+            conn.execute(
+                "INSERT INTO config (key, value) VALUES ('schema_drift', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (summary,),
+            )
+        else:
+            conn.execute("DELETE FROM config WHERE key = 'schema_drift'")
 
     def _migration_applied(self, conn, name: str) -> bool:
         """Check if a named migration has already been applied."""

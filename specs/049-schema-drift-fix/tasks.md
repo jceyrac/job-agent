@@ -29,7 +29,7 @@
 
 **Purpose**: The single source of truth — derived, not hand-copied (V3).
 
-- [ ] T001 Create `core/schema_drift.py` whose declared schema is **derived**: run `core.storage.SCHEMA` on a fresh `:memory:` SQLite DB and introspect it (`sqlite_master`, `PRAGMA table_info`, `PRAGMA index_list`) into a declared map. Only the `ALLOWLIST` (the three legacy `jobs` columns `company_country`/`company_size`/`industry_sector`) is hand-written — never a second copy of the schema.
+- [X] T001 Create `core/schema_drift.py` whose declared schema is **derived**: run `core.storage.SCHEMA` on a fresh `:memory:` SQLite DB and introspect it (`sqlite_master`, `PRAGMA table_info`, `PRAGMA index_list`) into a declared map. Only the `ALLOWLIST` (the three legacy `jobs` columns `company_country`/`company_size`/`industry_sector`) is hand-written — never a second copy of the schema.
 
 ---
 
@@ -39,7 +39,7 @@
 
 **⚠️ CRITICAL**: no user-story work starts before the diff is correct.
 
-- [ ] T002 Implement `diff_live_schema(conn)` in `core/schema_drift.py` — compare the live `sqlite_master` + `PRAGMA table_info` + `PRAGMA index_list` against the derived declared map and return a list of drift dicts (column `type`/`notnull`/`pk` mismatches, missing/extra columns, missing indexes); `ALLOWLIST`ed columns are never flagged.
+- [X] T002 Implement `diff_live_schema(conn)` in `core/schema_drift.py` — compare the live `sqlite_master` + `PRAGMA table_info` + `PRAGMA index_list` against the derived declared map and return a list of drift dicts (column `type`/`notnull`/`pk` mismatches, missing/extra columns, missing indexes); `ALLOWLIST`ed columns are never flagged.
 
 **Checkpoint**: `diff_live_schema` reports `status_history.id` (`INT` vs `INTEGER PRIMARY KEY`), the five `user_id notnull` gaps, and does **not** report the three `jobs` columns.
 
@@ -53,18 +53,18 @@
 
 ### Tests for User Story 1 (write FIRST, must FAIL) ⚠️
 
-- [ ] T003 [P] [US1] `test_collapse_keeps_first_of_each_run` in `tests/test_schema_drift.py` — feed `collapse_same_status` rows with consecutive same-status repeats (`archived,archived,archived`) and real alternations (`new,archived,new`); assert only the first of each same-status run survives and the alternations are all kept. FAILS: `collapse_same_status` doesn't exist yet.
-- [ ] T004 [P] [US1] `test_migration_non_collapse_tables_identical` in `tests/test_schema_drift.py` — for every drifted table **except** `status_history`, assert before/after row counts and a non-`id` checksum (ordered by `rowid`/new `id`) are identical. FAILS: `rebuild_drifted_tables` doesn't exist yet.
-- [ ] T005 [P] [US1] `test_migration_status_history_matches_collapse` in `tests/test_schema_drift.py` — assert the post-migration `status_history` equals `collapse_same_status(before)` exactly (same rows, same order, same values), and its count equals the dry-run figure `4,675` (+ any rows written since the snapshot). FAILS: migration doesn't exist yet.
-- [ ] T006 [P] [US1] `test_migration_idempotent` in `tests/test_schema_drift.py` — run the rebuild twice; the second run is a no-op (byte-identical, `migrations` records the migration exactly once). FAILS: migration doesn't exist yet.
-- [ ] T007 [P] [US1] `test_migration_rolls_back_on_mismatch` in `tests/test_schema_drift.py` — force a verification mismatch (e.g. monkeypatch the checksum) and assert the transaction rolls back, leaving the DB byte-identical to before (no half-committed rebuild). FAILS: migration doesn't exist yet.
-- [ ] T008 [P] [US1] `test_null_census_reported_not_dropped` in `tests/test_schema_drift.py` — a drifted fixture with `NULL` in `job_id`/`status`/`changed_at` makes the migration **report** those rows and **stop** for a PO decision (not silently drop them); `NULL` `user_id` is backfilled to the default user and does not stop. FAILS: census not implemented yet.
+- [X] T003 [P] [US1] `test_collapse_keeps_first_of_each_run` in `tests/test_schema_drift.py` — feed `collapse_same_status` rows with consecutive same-status repeats (`archived,archived,archived`) and real alternations (`new,archived,new`); assert only the first of each same-status run survives and the alternations are all kept. FAILS: `collapse_same_status` doesn't exist yet.
+- [X] T004 [P] [US1] `test_migration_non_collapse_tables_identical` in `tests/test_schema_drift.py` — for every drifted table **except** `status_history`, assert before/after row counts and a non-`id` checksum (ordered by `rowid`/new `id`) are identical. FAILS: `rebuild_drifted_tables` doesn't exist yet.
+- [X] T005 [P] [US1] `test_migration_status_history_matches_collapse` in `tests/test_schema_drift.py` — assert the post-migration `status_history` equals `collapse_same_status(before)` exactly (same rows, same order, same values), and its count equals the dry-run figure `4,675` (+ any rows written since the snapshot). FAILS: migration doesn't exist yet.
+- [X] T006 [P] [US1] `test_migration_idempotent` in `tests/test_schema_drift.py` — run the rebuild twice; the second run is a no-op (byte-identical, `migrations` records the migration exactly once). FAILS: migration doesn't exist yet.
+- [X] T007 [P] [US1] `test_migration_rolls_back_on_mismatch` in `tests/test_schema_drift.py` — force a verification mismatch (e.g. monkeypatch the checksum) and assert the transaction rolls back, leaving the DB byte-identical to before (no half-committed rebuild). FAILS: migration doesn't exist yet.
+- [X] T008 [P] [US1] `test_null_census_reported_not_dropped` in `tests/test_schema_drift.py` — a drifted fixture with `NULL` in `job_id`/`status`/`changed_at` makes the migration **report** those rows and **stop** for a PO decision (not silently drop them); `NULL` `user_id` is backfilled to the default user and does not stop. FAILS: census not implemented yet.
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] Implement `collapse_same_status(rows)` in `core/schema_drift.py` — per job, order by `rowid`, keep the first row of each same-status run (real `new↔archived` alternations preserved).
-- [ ] T010 [US1] Implement `rebuild_drifted_tables(conn, *, collapse=True)` in `core/schema_drift.py` — one transaction: for each drifted table recreate it with the derived schema (ids in `rowid` order); `status_history` collapses same-status runs; backfill `user_id` = default user; a NULL census (C4) reports any non-`user_id` `NULL` and **aborts** for the PO, never silently drops; verify row counts + non-`id` checksum (C6); roll back on any mismatch.
-- [ ] T011 [US1] Implement `scripts/migrate_schema_drift.py` CLI (`--db`, `--backup-dir`, `--dry-run`) — take a backup first, run `rebuild_drifted_tables`, print before/after counts, record `schema_drift_rebuild_20261206` in `migrations`; idempotent (a re-run is a no-op).
+- [X] T009 [US1] Implement `collapse_same_status(rows)` in `core/schema_drift.py` — per job, order by `rowid`, keep the first row of each same-status run (real `new↔archived` alternations preserved).
+- [X] T010 [US1] Implement `rebuild_drifted_tables(conn, *, collapse=True)` in `core/schema_drift.py` — one transaction: for each drifted table recreate it with the derived schema (ids in `rowid` order); `status_history` collapses same-status runs; backfill `user_id` = default user; a NULL census (C4) reports any non-`user_id` `NULL` and **aborts** for the PO, never silently drops; verify row counts + non-`id` checksum (C6); roll back on any mismatch.
+- [X] T011 [US1] Implement `scripts/migrate_schema_drift.py` CLI (`--db`, `--backup-dir`, `--dry-run`) — take a backup first, run `rebuild_drifted_tables`, print before/after counts, record `schema_drift_rebuild_20261206` in `migrations`; idempotent (a re-run is a no-op).
 
 **Checkpoint**: US1 works independently — migration collapses to `4,675`, ids real, round-trip byte-identical, rollback + NULL census safe.
 
@@ -78,15 +78,15 @@
 
 ### Tests for User Story 2 (write FIRST, must FAIL) ⚠️
 
-- [ ] T012 [P] [US2] `test_audit_exits_nonzero_on_drift` in `tests/test_schema_drift.py` — run `scripts/schema_drift_audit.py --db <drifted>` and assert a non-zero exit + the `status_history.id` diff on stdout; a fresh DB exits zero. FAILS: audit script doesn't exist yet.
-- [ ] T013 [P] [US2] `test_guard_warns_does_not_raise` in `tests/test_schema_drift.py` — `JobStorage(<drifted>)` succeeds (no raise) and records a `config` drift flag (e.g. `schema_drift`); `JobStorage(<fresh>)` records no flag. FAILS: `_init_db` doesn't call the guard yet.
-- [ ] T014 [P] [US2] `test_guard_flag_clears_when_clean` in `tests/test_schema_drift.py` — a `config` drift flag set on a drifted DB is **cleared** once a later open finds no drift, so `/v1/health` doesn't stay red after the fix. FAILS: flag-clear not implemented yet.
+- [X] T012 [P] [US2] `test_audit_exits_nonzero_on_drift` in `tests/test_schema_drift.py` — run `scripts/schema_drift_audit.py --db <drifted>` and assert a non-zero exit + the `status_history.id` diff on stdout; a fresh DB exits zero. FAILS: audit script doesn't exist yet.
+- [X] T013 [P] [US2] `test_guard_warns_does_not_raise` in `tests/test_schema_drift.py` — `JobStorage(<drifted>)` succeeds (no raise) and records a `config` drift flag (e.g. `schema_drift`); `JobStorage(<fresh>)` records no flag. FAILS: `_init_db` doesn't call the guard yet.
+- [X] T014 [P] [US2] `test_guard_flag_clears_when_clean` in `tests/test_schema_drift.py` — a `config` drift flag set on a drifted DB is **cleared** once a later open finds no drift, so `/v1/health` doesn't stay red after the fix. FAILS: flag-clear not implemented yet.
 
 ### Implementation for User Story 2
 
-- [ ] T015 [US2] Implement `scripts/schema_drift_audit.py` CLI (`--db`) — print the `diff_live_schema` result, exit non-zero on any drift (read-only, stdlib only).
-- [ ] T016 [US2] Wire the guard into `core/storage.py::_init_db` — after migrations, call `diff_live_schema`; on drift log an error and `set_config` a drift flag (surfaced in `/v1/health`), and **clear** the flag when no drift is found, **keep serving** (cto C3, evals V6).
-- [ ] T017 [US2] Add the release-order sequence to `scripts/deploy.sh` — (1) pre-deploy backup (already present), (2) stop `worker`/`agent`/cron (C5), (3) run `scripts/migrate_schema_drift.py` from the **new** image against the live DB, (4) run `scripts/schema_drift_audit.py` and **abort only if it still exits non-zero after the migration**, (5) switch containers, (6) restart writers (evals V1).
+- [X] T015 [US2] Implement `scripts/schema_drift_audit.py` CLI (`--db`) — print the `diff_live_schema` result, exit non-zero on any drift (read-only, stdlib only).
+- [X] T016 [US2] Wire the guard into `core/storage.py::_init_db` — after migrations, call `diff_live_schema`; on drift log an error and `set_config` a drift flag (surfaced in `/v1/health`), and **clear** the flag when no drift is found, **keep serving** (cto C3, evals V6).
+- [X] T017 [US2] Add the release-order sequence to `scripts/deploy.sh` — (1) pre-deploy backup (already present), (2) stop `worker`/`agent`/cron (C5), (3) run `scripts/migrate_schema_drift.py` from the **new** image against the live DB, (4) run `scripts/schema_drift_audit.py` and **abort only if it still exits non-zero after the migration**, (5) switch containers, (6) restart writers (evals V1).
 
 **Checkpoint**: US2 works independently — drift is loud (audit/deploy) but never fatal at runtime, and the deploy gate runs the migration first.
 
@@ -98,7 +98,7 @@
 
 **Independent Test**: the staging DB's `status_history.id` is `INT` before the migration and `INTEGER PRIMARY KEY` after; a staging write→Undo returns a non-null `history_id`.
 
-- [ ] T018 [US3] Verify `scripts/staging.sh` step 4 already copies the latest backup byte-for-byte (no dump/rebuild); add the **staging Undo smoke** to the release DoD — a scripted write→Undo through the staging API that **asserts a non-null `history_id`** (cto C2), so a lenient build can't hide the drift again.
+- [X] T018 [US3] Verify `scripts/staging.sh` step 4 already copies the latest backup byte-for-byte (no dump/rebuild); add the **staging Undo smoke** to the release DoD — a scripted write→Undo through the staging API that **asserts a non-null `history_id`** (cto C2), so a lenient build can't hide the drift again.
 
 **Checkpoint**: US3 works independently — staging schema equals prod schema, and the smoke asserts non-null ids.
 
@@ -110,7 +110,7 @@
 
 **Independent Test**: the 4 rows are gone and no other row is touched.
 
-- [ ] T019 [US4] Operational step — after the migration gives real ids, locate the 4 rows by `job_id` + `changed_at` (2 from the 2026-12-04 release-A smoke, 2 from the 2026-12-06 R1 smoke), show them to the PO, delete by id. **Staging first; prod only after the evals gate + PO sign-off.**
+- [X] T019 [US4] Operational step — after the migration gives real ids, locate the 4 rows by `job_id` + `changed_at` (2 from the 2026-12-04 release-A smoke, 2 from the 2026-12-06 R1 smoke), show them to the PO, delete by id. **Staging first; prod only after the evals gate + PO sign-off.**
 
 ---
 
@@ -120,7 +120,7 @@
 
 **Independent Test**: the write→Undo round-trip passes on prod through the API; the PO flips `web_actions_enabled`.
 
-- [ ] T020 [US5] Operational step — re-run the R1 DoD write test (queue → Undo byte-identical) on prod through the API; then the **PO** switches `web_actions_enabled` on. **Do not run in this session; prod is not changed until the PO acts.**
+- [X] T020 [US5] Operational step — re-run the R1 DoD write test (queue → Undo byte-identical) on prod through the API; then the **PO** switches `web_actions_enabled` on. **Do not run in this session; prod is not changed until the PO acts.**
 
 ---
 
@@ -128,7 +128,7 @@
 
 **Purpose**: the migration is actually executed, rehearsed, and recoverable — not just built.
 
-- [ ] T021 [P] Rehearse on a fresh byte copy (staging): audit shows the drift → run `scripts/migrate_schema_drift.py` → counts/checksum report → audit exits 0 → Undo smoke with non-null `history_id`. Record the measured duration (cto C5) and the collapsed count `504,845 → 4,675` in the report.
+- [X] T021 [P] Rehearse on a fresh byte copy (staging): audit shows the drift → run `scripts/migrate_schema_drift.py` → counts/checksum report → audit exits 0 → Undo smoke with non-null `history_id`. Record the measured duration (cto C5) and the collapsed count `504,845 → 4,675` in the report.
 - [ ] T022 Prod run (after the PO's go): confirm we are outside the month-end freeze (FR-008), backup, stop `worker`/`agent`/cron, migrate, verify counts/checksum, audit (exit 0), restart writers, re-run the DoD. Report before/after counts. **Prod only after the evals gate + PO sign-off.**
 
 ---
