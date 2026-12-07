@@ -8,109 +8,149 @@
 
 **Input**: User description: "050-structured-job-sections — Keep each source's original description formatting at ingestion (HTML → Markdown) instead of flattening it; split it into fixed sections (About the role, Responsibilities, Requirements, Nice to have, Benefits, About the company) by heading rules in English/French/German, with no LLM (Principle IV); backfill existing jobs by re-fetching where possible, else a best-effort split of the flat text; the job page renders the sections as collapsible blocks per the Job mockup, with the raw text as fallback."
 
+## Goal
+
+The user can read a job on the job page and **decide (prepare / archive) without opening the original posting**. Sections, the key-facts row and the AI summary are the means to that end; the measure is a sub-30-second decision on a representative sample.
+
 ## Context
 
-Job descriptions are the highest-signal part of a posting, but today they are flattened to plain text at ingestion (HTML stripped), so headings, bullets and section boundaries are lost. The job page then shows one undifferentiated wall of text, which is what led to the "Show full description" collapse in spec 047 (J6). We want to preserve the original structure at ingestion, split the description into the six sections the Job mockup already draws (About the role, Responsibilities, Requirements, Nice to have, Benefits, About the company), and render those as collapsible blocks. The split must be deterministic — heading matching against a curated EN/FR/DE vocabulary, never an LLM (Principle IV: prose only; structured fields used for control flow are derived deterministically).
+Job descriptions are the highest-signal part of a posting, but today they are flattened to plain text at ingestion (HTML stripped), so headings, bullets and section boundaries are lost, and the job page shows one undifferentiated wall of text. This feature (a) keeps the original structure at ingestion, (b) splits the description into the six sections the Job mockup already draws, (c) surfaces the facts and the one-paragraph summary that usually force a click through to the original, and (d) renders it all so a decision can be made in place. The split and the fact extraction are deterministic — heading/pattern matching against a curated EN/FR/DE vocabulary, never an LLM (Principle IV). The stored `description` field stays plain text today; new fields carry the structured data (expand/contract).
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - A job opens into named, collapsible sections (Priority: P1)
+### User Story 1 - Key facts at a glance (Priority: P1)
 
-The user opens a job and sees the description as the six named sections, each a collapsible block, instead of one wall of text. Sections that the posting didn't have are simply absent; the whole raw text remains available as a fallback.
+At the top of the job page the user sees the facts that usually force a click to the original — salary range, required languages, seniority, contract type, on-site days / remote policy, start date — but only when the posting states them.
 
-**Why this priority**: this is the visible outcome the whole feature exists for — reading a posting gets faster and the triage decision is better informed.
+**Why this priority**: these facts are the single fastest decision signal, and they are exactly what people open the original for.
 
-**Independent Test**: on a job whose description has recognizable headings, the page renders "About the role", "Responsibilities", "Requirements" etc. as collapsible blocks; opening a block shows its text; a posting with no recognizable headings shows the raw description unchanged.
-
-**Acceptance Scenarios**:
-
-1. **Given** a job whose description has "About the role" and "Requirements" headings, **When** the user opens the job page, **Then** those two sections render as collapsible blocks with their content, and the other four sections are absent.
-2. **Given** a job whose description has no recognizable headings, **When** the user opens the job page, **Then** the raw description renders as before (no empty section blocks).
-3. **Given** a job with sections, **When** the user collapses/expands a block, **Then** only that block toggles and the action bar/targets stay at 44 px.
-
-### User Story 2 - Ingestion keeps the original formatting (Priority: P1)
-
-When a posting is ingested, its description keeps the original structure (headings, lists) by converting HTML to Markdown rather than stripping it to plain text.
-
-**Why this priority**: the section split (US1/US3) is only possible on structured text — flattening at ingestion is the root cause of the wall of text.
-
-**Independent Test**: ingesting a posting whose HTML has `<h3>Responsibilities</h3>` and a `<ul>` yields a Markdown description that still carries the heading and the list markers.
+**Independent Test**: on postings that state these facts, the row shows them; on postings that don't, the row omits them rather than guessing. Facts already in the catalogue (work mode, contract type, language) come from the catalogue.
 
 **Acceptance Scenarios**:
 
-1. **Given** a source posting with heading tags and lists, **When** it is ingested, **Then** the stored description preserves those headings and list markers as Markdown.
+1. **Given** a posting that states a salary range and required languages, **When** the user opens the job page, **Then** those two facts appear in the key-facts row.
+2. **Given** a posting that does not state a start date, **When** the user opens the job page, **Then** no start-date fact is shown (never guessed).
+3. **Given** a fact already known to the catalogue (e.g. contract type), **When** the user opens the job page, **Then** that fact is taken from the catalogue, not re-extracted.
+
+### User Story 2 - "In short" summary (Priority: P1)
+
+Above the sections the user sees the scorer's existing one-paragraph `summary`, labelled as AI-written.
+
+**Why this priority**: it already exists and is prose (allowed by Principle IV) — it gives the decision at a glance with no new model call.
+
+**Independent Test**: a job with a scorer `summary` shows it above the sections with an "AI-written" label; a job without one shows no summary block.
+
+**Acceptance Scenarios**:
+
+1. **Given** a job with a scorer `summary`, **When** the user opens the job page, **Then** the summary renders above the sections, labelled AI-written.
+2. **Given** a job without a `summary`, **When** the user opens the job page, **Then** no "In short" block is shown.
+
+### User Story 3 - Sections in reading order (Priority: P1)
+
+The description renders as named, collapsible sections in a fixed reading order, with the raw text as fallback.
+
+**Why this priority**: this is the visible outcome the feature exists for, and the order is what makes it scannable.
+
+**Independent Test**: on a posting with recognizable headings, the page renders the sections in the fixed order with the right default open/collapsed state; a posting with no recognizable headings renders the raw description unchanged.
+
+**Acceptance Scenarios**:
+
+1. **Given** a posting with all six headings, **When** the user opens the job page, **Then** the order is Responsibilities (open) → Requirements (open) → Nice to have → Benefits → About the role → About the company (collapsed), after the key facts and the summary.
+2. **Given** text before the first heading (the usual intro paragraph), **When** the user opens the job page, **Then** it is shown as "About the role" — collapsed when other sections exist, open when it is the only text.
+3. **Given** a heading outside the vocabulary (e.g. "The team"), **When** the user opens the job page, **Then** that block keeps its own heading and appears in document order inside a collapsed "Other" block at the end, not dropped.
+4. **Given** legal boilerplate (equal opportunity, privacy notices), **When** the user opens the job page, **Then** it is folded into the collapsed "Other" block.
+
+### User Story 4 - Ingestion keeps the original formatting (Priority: P1)
+
+When a posting is ingested, its description keeps the original structure (headings, lists) by converting HTML to Markdown, stored in a new field alongside the existing plain-text `description`.
+
+**Why this priority**: the section split and fact extraction are only possible on structured text; flattening at ingestion is the root cause of the wall of text.
+
+**Independent Test**: ingesting a posting whose HTML has a heading and a list yields a new Markdown field that still carries the heading and list markers, while the existing `description` field is unchanged.
+
+**Acceptance Scenarios**:
+
+1. **Given** a source posting with heading tags and lists, **When** it is ingested, **Then** the new Markdown field preserves those headings and list markers, and the plain-text `description` is left as it is.
 2. **Given** a source posting that is already plain text (no markup), **When** it is ingested, **Then** the description is stored unchanged (no loss, no invented structure).
 
-### User Story 3 - The split is deterministic, never an LLM (Priority: P1)
+### User Story 5 - The split is deterministic, never an LLM (Priority: P1)
 
-The description is split into the six sections by matching headings against a curated English/French/German vocabulary; the same input always produces the same sections.
+The description is split into the six sections and facts are extracted by deterministic heading/pattern matching; the same input always produces the same output.
 
-**Why this priority**: Principle IV — structured fields that drive the UI must be derived deterministically. An LLM split would be non-deterministic and could silently corrupt section boundaries.
+**Why this priority**: Principle IV — structured fields that drive the UI must be derived deterministically; an LLM split would be non-deterministic and could silently corrupt section boundaries.
 
-**Independent Test**: the same description, fed twice, produces byte-identical sections; a fixed set of EN/FR/DE headings each map to the correct section without any model call.
+**Independent Test**: the same description, fed twice, produces byte-identical sections and facts; a fixed set of EN/FR/DE headings each map to the correct section with no model call.
 
 **Acceptance Scenarios**:
 
 1. **Given** the curated heading vocabulary, **When** a heading "Your responsibilities" (or "Missions" or "Deine Aufgaben") is matched, **Then** its following content lands in "Responsibilities".
-2. **Given** the same description, **When** the splitter runs twice, **Then** the output sections are identical.
-3. **Given** a heading that isn't in the vocabulary (e.g. "Team"), **When** the splitter runs, **Then** that content stays in the surrounding/unattributed text rather than being misassigned.
+2. **Given** the same description, **When** the splitter and fact extractor run twice, **Then** the output is identical.
+3. **Given** a heading that isn't in the vocabulary, **When** the splitter runs, **Then** that content stays in "Other" with its own heading rather than being misassigned.
 
-### User Story 4 - Existing jobs are backfilled (Priority: P2)
+### User Story 6 - Existing jobs are backfilled (Priority: P2)
 
-Jobs already in the catalogue (whose descriptions were flattened) get sections back: re-fetch the original posting where it's still reachable, otherwise fall back to a best-effort split of the flat text.
+Jobs already in the catalogue get sections back: re-fetch the original posting where the source supports a clean per-job fetch and the job can still matter, otherwise a best-effort split of the flat text.
 
 **Why this priority**: the catalogue is the value; new ingestions alone would leave most jobs as walls of text for months.
 
-**Independent Test**: a backfill run re-fetches reachable jobs and splits the flat text of the unreachable ones, recording which jobs got sections from a re-fetch vs. a best-effort split.
+**Independent Test**: a backfill run re-fetches only the re-fetchable, still-relevant jobs, splits the flat text of the rest, and records which path each job took.
 
 **Acceptance Scenarios**:
 
-1. **Given** an existing job whose URL is still live, **When** backfill runs, **Then** it re-fetches and splits the original HTML into sections.
-2. **Given** an existing job whose URL is dead, **When** backfill runs, **Then** it makes a best-effort split of the flat text and marks the result accordingly (never blocks ingestion).
+1. **Given** an existing job in an active status (`new`, `queued`, `ready`, `applied`, `interviewing`, `offer`) whose source supports per-job re-fetch, **When** backfill runs, **Then** it re-fetches and splits the original into sections.
+2. **Given** an existing job whose source does not support re-fetch (or whose URL is dead), **When** backfill runs, **Then** it makes a best-effort split of the flat text and records that method.
+3. **Given** an archived or expired job, **When** backfill runs, **Then** it is skipped (sections only on reopen).
 
 ### Edge Cases
 
-- A posting with no headings at all (single paragraph) → raw text fallback, no sections.
-- A heading repeated (e.g. two "Requirements") → later occurrences append to the same section rather than creating a duplicate.
-- Headings in a language we don't curate → treated as unattributed text, not misassigned.
+- A posting with no headings at all → raw text fallback, no sections.
+- A heading repeated → later occurrences append to the same section.
+- Headings in a language we don't curate → unattributed text in "Other", not misassigned.
 - A posting whose HTML is malformed or empty → description stays as-is, no failure.
+- Flat-text split: heading words also appear mid-sentence ("…meets the requirements of…"); use conservative rules (heading phrase at sentence start, title-case or followed by a list-like run) and measure precision — below the gate, show the raw text instead of a wrong split.
 - Markdown conversion must not break the existing description renderer (links, code, emphasis).
-- Backfill must never block ingestion or the nightly run (Principle XI — housekeeping continues on failure).
+- Backfill must never block ingestion or the nightly run (Principle XI).
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: Ingestion MUST convert a source's original description formatting (HTML) to Markdown instead of flattening it to plain text, preserving headings and list structure.
-- **FR-002**: A deterministic splitter MUST divide a Markdown description into a fixed set of sections — About the role, Responsibilities, Requirements, Nice to have, Benefits, About the company — by matching headings against a curated EN/FR/DE vocabulary.
-- **FR-003**: The split MUST NOT use an LLM or any probabilistic model (Principle IV); the same input MUST produce the same output.
-- **FR-004**: Content whose heading is not in the vocabulary MUST remain unattributed/raw rather than being forced into a section.
-- **FR-005**: The job page MUST render present sections as collapsible blocks per the Job mockup, and MUST fall back to the raw description when no sections exist.
-- **FR-006**: Backfill MUST re-fetch reachable jobs to obtain the original structure, and MUST fall back to a best-effort split of the flat text when the posting is unreachable, recording which method was used.
-- **FR-007**: Backfill MUST be a separate, resumable step that never blocks ingestion or the nightly run (Principle XI).
-- **FR-008**: The section data MUST be stored per job without disturbing the existing raw description field (expand/contract — the raw text remains the source of truth and the fallback).
+- **FR-001**: Ingestion MUST convert a source's original description formatting (HTML) to Markdown into a **new** `description_md` field, preserving headings and lists, and MUST leave the existing plain-text `description` field unchanged.
+- **FR-002**: A deterministic splitter MUST divide the Markdown description into the fixed sections — About the role, Responsibilities, Requirements, Nice to have, Benefits, About the company — by matching headings against a curated EN/FR/DE vocabulary, stored in a `sections` field.
+- **FR-003**: The split and the key-fact extraction MUST NOT use an LLM or probabilistic model (Principle IV); the same input MUST produce the same output.
+- **FR-004**: A deterministic key-fact extractor MUST surface salary range, required languages, seniority, contract type, on-site days / remote policy, and start date, **only when stated** (never guessed); facts already in the catalogue come from the catalogue.
+- **FR-005**: The job page MUST render, top to bottom: key facts → the AI-labelled `summary` → sections in the fixed reading order (Responsibilities open, Requirements open, Nice to have, Benefits, About the role, About the company collapsed, then "Other"), and MUST fall back to the raw description when no sections exist.
+- **FR-006**: Text before the first heading MUST be treated as "About the role"; headings outside the vocabulary MUST keep their own heading and appear in document order inside "Other".
+- **FR-007**: Backfill MUST re-fetch only jobs in active statuses (`new`, `queued`, `ready`, `applied`, `interviewing`, `offer`) and only from sources with a clean per-job fetch, rate-limited and resumable; the rest get a best-effort flat-text split, and the method is recorded per job.
+- **FR-008**: The flat-text split MUST use conservative rules and MUST be gated by a measured precision threshold — below it, the raw text is shown instead of a wrong split.
+- **FR-009**: The heading vocabulary MUST be editable without a deploy, versioned in git, with fixture tests run on every change.
+- **FR-010**: Backfill MUST be a separate, resumable step that never blocks ingestion or the nightly run (Principle XI).
 
 ### Key Entities
 
-- **Job description** — the source text, now stored with its original Markdown structure.
-- **Structured sections** — the deterministic split of the description into zero-to-six named sections.
-- **Heading vocabulary** — the curated EN/FR/DE heading → section mapping (the deterministic rule set).
-- **Backfill record** — which jobs were re-fetched vs. best-effort split, and when.
+- **Job description** — the plain-text source (unchanged today).
+- **description_md** — the Markdown rendering of the original structure (new field).
+- **sections** — the deterministic split into zero-to-six named sections plus "Other" (new field).
+- **Key facts** — the deterministically extracted facts shown only when stated.
+- **Heading vocabulary** — the curated EN/FR/DE heading → section mapping (versioned prose).
+- **Backfill record** — per job: re-fetched vs. best-effort split, and when.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: A curated fixture of EN/FR/DE postings is split with 100% of the recognized headings assigned to the correct section (zero LLM calls).
-- **SC-002**: The same description splits byte-identically across runs (determinism).
-- **SC-003**: The job page renders the sections as collapsible blocks, and a job with no recognizable headings renders its raw description unchanged.
-- **SC-004**: Backfill processes the existing catalogue and records, per job, whether sections came from a re-fetch or a best-effort split.
-- **SC-005**: Ingestion and the nightly run remain unaffected — a failed backfill or conversion never stops the pipeline.
+- **SC-001**: On a sample of 20 recent jobs across sources, the PO can decide (prepare / archive) from the job page alone in ≤ 30 s per job, without opening the original, for ≥ 16 of 20.
+- **SC-002**: A coverage measure is recorded — the share of new jobs per source that get ≥ 2 recognized sections — with a target set at plan time.
+- **SC-003**: The same description splits and extracts facts byte-identically across runs (determinism, zero LLM calls).
+- **SC-004**: Flat-text split precision, measured on 50 sampled flat jobs reviewed by the PO, meets the ≥ 90 % gate; below it the raw text is shown.
+- **SC-005**: Backfill processes the active-status catalogue and records, per job, re-fetch vs. best-effort split, without ever blocking ingestion or the nightly run.
+- **SC-006**: The job page renders key facts, the AI summary, and the sections in the fixed order; a job with no recognizable headings renders its raw description unchanged.
 
 ## Assumptions
 
-- The six sections and their order match the already-approved Job mockup (046 `Job` / 047 `R1-Job-tracked`).
+- The six sections and the Job mockup already exist and are approved (046 `Job` / 047 `R1-Job-tracked`); an updated board showing the key-facts row and the "In short" block is drafted for PO approval before UI work (U4).
 - Markdown rendering already exists (spec 047); this feature changes what is stored and how it's split, not the renderer.
-- The curated heading vocabulary is a config/prose artefact editable without a deploy (Principle II prose path) — the splitter itself is code.
-- "Re-fetch where possible" uses the existing scraper/ingestion path and a job's stored URL; jobs without a URL are best-effort only.
-- Existing flat descriptions are not retroactively recoverable to full fidelity — best-effort split is accepted as an approximation for dead links.
+- The scorer's `summary` already exists and is reused as-is for "In short" (no new LLM call).
+- The curated heading vocabulary is versioned prose (Principle II) editable without a deploy; the splitter and fact extractor are code.
+- Re-fetch applies only to sources with a clean per-job fetch (e.g. Greenhouse/ATS APIs and sites already scraped by URL); aggregator-sourced jobs (LinkedIn/Indeed via JobSpy) get the flat-text split.
+- The existing `description` field is left unchanged; `description_md` and `sections` are additive (expand/contract).
