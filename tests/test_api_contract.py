@@ -216,6 +216,8 @@ def test_me_job_detail(api_env):
         "lifecycle": lifecycle,
         "events": events,
         "application": application,
+        "sections": None,
+        "key_facts": None,
     }
 
 

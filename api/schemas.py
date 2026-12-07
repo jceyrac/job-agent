@@ -237,7 +237,6 @@ class CatalogueJob(ApiModel):
     base_location: Any
     posted_date: Any
     description: Any
-    description_md: Any = None
     first_seen: Any
     last_seen: Any
     extracted_at: Any
@@ -425,7 +424,6 @@ class FeedItem(ApiModel):
     base_location: Any
     posted_date: Any
     description: Any
-    description_md: Any = None
     first_seen: Any
     last_seen: Any
     extracted_at: Any

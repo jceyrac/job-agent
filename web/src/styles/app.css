@@ -219,6 +219,44 @@
   letter-spacing: 0.04em;
   margin: 0 0 var(--space-2);
 }
+.job-card__ai {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent-fg);
+}
+
+/* 050 — key facts + collapsible sections */
+.key-facts { list-style: none; margin: 0; padding: 0; }
+.key-facts__item {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  font-size: var(--fs-body-sm);
+}
+.key-facts__label { color: var(--text-3); min-width: 88px; }
+.key-facts__value { color: var(--text); }
+.job-section__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--hit);
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.job-section__toggle::after {
+  content: "▾";
+  color: var(--text-3);
+  transition: transform 120ms ease;
+}
+.job-section__toggle[aria-expanded="false"]::after { transform: rotate(-90deg); }
 
 .job__seen { color: var(--text-3); font-size: var(--fs-body-sm); margin: 0 0 var(--space-4); }
 .job__seen-link { color: var(--accent-fg); }

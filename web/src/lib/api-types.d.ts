@@ -705,8 +705,6 @@ export interface components {
             posted_date: unknown;
             /** Description */
             description: unknown;
-            /** Description Md */
-            description_md?: unknown;
             /** First Seen */
             first_seen: unknown;
             /** Last Seen */
@@ -1186,8 +1184,6 @@ export interface components {
             posted_date: unknown;
             /** Description */
             description: unknown;
-            /** Description Md */
-            description_md?: unknown;
             /** First Seen */
             first_seen: unknown;
             /** Last Seen */

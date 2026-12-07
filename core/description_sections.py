@@ -13,10 +13,9 @@ import re
 import time
 import unicodedata
 
-_VOCAB_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "config", "heading_vocabulary.json",
-)
+from core.paths import PROJECT_ROOT
+
+_VOCAB_PATH = os.path.join(PROJECT_ROOT, "config", "heading_vocabulary.json")
 
 # The fixed reading order (spec U1); `other` is always last.
 SECTION_KEYS = (

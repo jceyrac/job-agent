@@ -39,3 +39,28 @@ export function presentSections(
   if (!sections) return [];
   return SECTION_ORDER.filter((k) => Boolean(sections[k]));
 }
+
+// Key-facts row (spec 050, P2).
+export const FACT_ORDER = [
+  "salary_range",
+  "languages",
+  "seniority",
+  "contract_type",
+  "onsite_remote",
+  "start_date",
+] as const;
+
+export const FACT_LABELS: Record<string, string> = {
+  salary_range: "Salary",
+  languages: "Languages",
+  seniority: "Seniority",
+  contract_type: "Contract",
+  onsite_remote: "Workplace",
+  start_date: "Start",
+};
+
+// A fact value → display string (languages are a list).
+export function factText(value: unknown): string {
+  if (Array.isArray(value)) return value.join(", ");
+  return String(value);
+}

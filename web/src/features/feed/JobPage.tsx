@@ -15,6 +15,14 @@ import { AttrPill } from "../../components/AttrPill";
 import { ActionBar } from "../job/ActionBar";
 import { NoteEditor } from "../job/NoteEditor";
 import { statusChangeOutcome } from "./jobPageState";
+import {
+  factText,
+  FACT_LABELS,
+  FACT_ORDER,
+  isOpenByDefault,
+  presentSections,
+  SECTION_LABELS,
+} from "./jobSections";
 
 interface LifecycleEventView {
   id: number;
@@ -55,6 +63,9 @@ export function JobPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [statusVersion, setStatusVersion] = useState(0);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  const [sections, setSections] = useState<Record<string, string> | null>(null);
+  const [keyFacts, setKeyFacts] = useState<Record<string, unknown> | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const load = useCallback(() => {
     if (!id) return;
@@ -67,6 +78,19 @@ export function JobPage() {
           score: typeof s?.score === "number" ? s.score : null,
           reason: typeof s?.reason === "string" ? s.reason : null,
         });
+        const secs =
+          r.sections && typeof r.sections === "object"
+            ? (r.sections as Record<string, string>)
+            : null;
+        setSections(secs);
+        setCollapsed(
+          new Set(presentSections(secs).filter((k) => !isOpenByDefault(k))),
+        );
+        setKeyFacts(
+          r.key_facts && typeof r.key_facts === "object"
+            ? (r.key_facts as Record<string, unknown>)
+            : null,
+        );
         setEvents(
           (r.events ?? []).map((e) => {
             const ev = e as Record<string, unknown>;
@@ -101,6 +125,15 @@ export function JobPage() {
       setStatusVersion((v) => v + 1);
       setConfirmation(outcome.confirmation);
     }
+  }
+
+  function toggleSection(key: string) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }
 
   if (error) return <div className="empty">Job not found.</div>;
@@ -188,6 +221,31 @@ export function JobPage() {
         ))}
       </div>
 
+      {/* 050 — key facts, only the ones stated */}
+      {keyFacts && FACT_ORDER.some((f) => keyFacts[f]) && (
+        <div className="job-card">
+          <h2 className="job-card__title">Key facts</h2>
+          <ul className="key-facts">
+            {FACT_ORDER.filter((f) => keyFacts[f]).map((f) => (
+              <li key={f} className="key-facts__item">
+                <span className="key-facts__label">{FACT_LABELS[f]}</span>
+                <span className="key-facts__value">{factText(keyFacts[f])}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 050 — "In short", the scorer's existing summary, AI-labelled */}
+      {job.summary && (
+        <div className="job-card">
+          <h2 className="job-card__title">
+            In short <span className="job-card__ai">AI-written</span>
+          </h2>
+          <p className="job__reason">{job.summary}</p>
+        </div>
+      )}
+
       {/* J3 — score card: badge + reason side by side */}
       {job.reason && (
         <div className="job-card job-card--score">
@@ -239,25 +297,49 @@ export function JobPage() {
         </p>
       )}
 
-      {/* J6 — description, collapsed to ~8 lines */}
-      {job.description && (
-        <section className="job__desc-section">
-          <div
-            className={`job__description ${descriptionExpanded ? "" : "job__description--collapsed"}`}
-          >
-            <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-              {job.description}
-            </ReactMarkdown>
-          </div>
-          <button
-            type="button"
-            className="job__show-more"
-            aria-expanded={descriptionExpanded}
-            onClick={() => setDescriptionExpanded((v) => !v)}
-          >
-            {descriptionExpanded ? "Show less" : "Show full description"}
-          </button>
-        </section>
+      {/* 050 — collapsible sections, or the raw description as fallback */}
+      {sections && presentSections(sections).length > 0 ? (
+        <div className="job-sections">
+          {presentSections(sections).map((key) => (
+            <section key={key} className="job-card">
+              <button
+                type="button"
+                className="job-section__toggle"
+                aria-expanded={!collapsed.has(key)}
+                onClick={() => toggleSection(key)}
+              >
+                {SECTION_LABELS[key]}
+              </button>
+              {!collapsed.has(key) && (
+                <div className="job__description">
+                  <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
+                    {sections[key]}
+                  </ReactMarkdown>
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
+      ) : (
+        job.description && (
+          <section className="job__desc-section">
+            <div
+              className={`job__description ${descriptionExpanded ? "" : "job__description--collapsed"}`}
+            >
+              <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
+                {job.description}
+              </ReactMarkdown>
+            </div>
+            <button
+              type="button"
+              className="job__show-more"
+              aria-expanded={descriptionExpanded}
+              onClick={() => setDescriptionExpanded((v) => !v)}
+            >
+              {descriptionExpanded ? "Show less" : "Show full description"}
+            </button>
+          </section>
+        )
       )}
 
       {/* J7 — sticky action bar (re-keyed after a change so next-statuses refetch) */}

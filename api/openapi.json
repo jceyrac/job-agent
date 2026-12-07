@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "job_agent API",
-    "version": "unknown"
+    "version": "SNAPSHOT"
   },
   "paths": {
     "/health": {
@@ -2863,9 +2863,6 @@
           "description": {
             "title": "Description"
           },
-          "description_md": {
-            "title": "Description Md"
-          },
           "first_seen": {
             "title": "First Seen"
           },
@@ -4147,9 +4144,6 @@
           },
           "description": {
             "title": "Description"
-          },
-          "description_md": {
-            "title": "Description Md"
           },
           "first_seen": {
             "title": "First Seen"
