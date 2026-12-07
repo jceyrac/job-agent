@@ -46,14 +46,15 @@ def test_emphasis_kept():
     assert "*italic*" in md
 
 
-def test_strong_section_title_becomes_heading():
-    # ATS descriptions mark section titles with <strong>, not <h2>.
+def test_strong_section_title_kept_as_bold():
+    # ATS descriptions mark section titles with <strong>; the converter emits
+    # bold Markdown and the *splitter* (not the converter) turns it into a heading.
     md = html_to_markdown(
         "<p><strong>Why join us</strong></p><p>Brex is a platform.</p>"
         "<p><strong>Requirements</strong></p><p>5 years PM.</p>"
     )
-    assert "## Why join us" in md
-    assert "## Requirements" in md
+    assert "**Why join us**" in md
+    assert "**Requirements**" in md
 
 
 def test_bold_inside_paragraph_not_a_heading():

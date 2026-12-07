@@ -91,3 +91,44 @@ def test_vocabulary_loads_and_maps():
     assert "missions" in vocab["responsibilities"]
     # The fixtures run against the real file, not a hard-coded copy.
     assert any("aufgaben" in p for p in vocab["responsibilities"])
+
+
+# Real JobSpy Markdown shape — bold section titles, not `##` headings (K1).
+LINKEDIN_MD = (
+    "**About the job**\nWe are hiring a Product Manager to own our core product.\n\n"
+    "**What you'll do**\n- Own the roadmap\n- Ship features with engineering\n\n"
+    "**What we're looking for**\n- 5+ years of PM experience\n- Strong analytics\n\n"
+    "**Benefits**\n- Competitive salary\n- Health insurance"
+)
+
+INDEED_MD = (
+    "**Job Description**\nWe are looking for a Senior Product Manager.\n\n"
+    "**Responsibilities**\n- Define product strategy\n- Work across teams\n\n"
+    "**Qualifications**\n- 8+ years in product management\n- Excellent communication"
+)
+
+
+def test_split_bold_title_linkedin():
+    s = split_sections(LINKEDIN_MD)
+    assert "Own the roadmap" in s["responsibilities"]
+    assert "5+ years of PM experience" in s["requirements"]
+    assert "Competitive salary" in s["benefits"]
+    assert "We are hiring a Product Manager" in s["about_the_role"]
+
+
+def test_split_bold_title_indeed():
+    s = split_sections(INDEED_MD)
+    assert "Define product strategy" in s["responsibilities"]
+    assert "8+ years in product management" in s["requirements"]
+
+
+def test_bold_title_with_colon_stripped():
+    s = split_sections("**Requirements:**\n- Rust\n\n**Nice to have:**\n- Go")
+    assert "Rust" in s["requirements"]
+    assert "Go" in s["nice_to_have"]
+
+
+def test_inline_bold_not_a_heading():
+    s = split_sections("We need **5 years** of experience, not a section title.")
+    assert "requirements" not in s
+    assert "5 years" in s["about_the_role"]

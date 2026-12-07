@@ -71,6 +71,16 @@ def _section_for_heading(heading: str, vocab: dict) -> str | None:
     return None
 
 
+def _is_bold_title(line: str) -> bool:
+    """A line that is only bold short text (`**Title**` / `**Title:**`) is a
+    heading — JobSpy and many ATS use bold for section titles, not `##`."""
+    t = line.strip()
+    if not (t.startswith("**") and t.endswith("**") and t.count("**") == 2):
+        return False
+    inner = t[2:-2].strip().rstrip(":")
+    return bool(inner) and len(inner) <= 80 and "**" not in inner
+
+
 def split_sections(md: str) -> dict[str, str]:
     """Split Markdown into `{section_key: markdown}`.
 
@@ -85,7 +95,7 @@ def split_sections(md: str) -> dict[str, str]:
 
     for line in (md or "").split("\n"):
         stripped = line.strip()
-        if stripped.startswith("#"):
+        if stripped.startswith("#") or _is_bold_title(stripped):
             key = _section_for_heading(stripped, vocab) or "other"
             if current is None:
                 # This is the first heading: the intro text becomes about_the_role.
