@@ -80,6 +80,9 @@ def main(argv: list[str] | None = None) -> int:
             for d in drift:
                 col = f".{d['column']}" if d.get("column") else ""
                 print(f"  {d['table']}{col}: {d['kind']}")
+            sh = conn.execute("SELECT COUNT(*) FROM status_history").fetchone()[0]
+            nj = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+            print(f"read: status_history={sh} jobs={nj}")
             return 0
 
         backup = _backup(args.db, args.backup_dir)

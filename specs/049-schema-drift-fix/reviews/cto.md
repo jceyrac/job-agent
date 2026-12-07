@@ -36,3 +36,24 @@ Also: the three legacy `jobs` columns would trip a strict guard on day one. Eith
 - Same-status repeats (archived→archived 377,821, applied→applied 78,520, …) carry no information: the status didn't change. Keeping the **first** row of each run keeps the earliest, i.e. the most truthful, date.
 - The ~1.8k `new ↔ archived` alternations are real status changes as far as the table can tell; keep them.
 - C2/C3 corrections and C4–C7 read right.
+
+---
+# Implementation review — `0e5db8d` (T001–T021), 2026-12-07: **CHANGES REQUESTED before T022**
+
+The core work is good: schema derived from `SCHEMA` (no copy), per-job collapse, NULL census, rollback, warn-and-serve guard, 909 tests. The rehearsal numbers (0.98 s, 504,845 → 4,675, audit 0, idempotent, non-null `history_id`) are what we wanted. The problem is the `deploy.sh` step, which the rehearsal didn't exercise (E2: `deploy.sh` is never run by staging).
+
+## Blocking
+
+**M1 — `deploy.sh` would migrate an empty volume, not prod.** It runs `docker run -v job_data:/app/data …`. In `docker-compose.yml`, `job_data` has no explicit `name:`, so Compose's real volume is `<project>_job_data` (e.g. `job-agent_job_data`). A plain `docker run -v job_data:…` creates and mounts a **new, empty** volume called `job_data`. The migration then runs on a missing/fresh DB, the audit passes on that fresh DB, and the deploy carries on with prod still drifted, silently.
+Fix:
+- Use Compose so the right volume is mounted: `docker compose run --rm --no-deps tracker python -m scripts.migrate_schema_drift …` (same for the audit).
+- Pass `JOB_AGENT_REQUIRE_DB=1`, and make both scripts refuse to run when the DB file is missing or has no `jobs` rows.
+- Before T022, **dry-run the new `deploy.sh` section on verva** with `--dry-run` for the migration, and show the volume it mounted (`docker volume inspect`) and the row counts it read. They must be prod's (504,845 history rows).
+
+**M2 — Only the worker is stopped (C5).** Also stop `agent` and make sure no nightly run starts during the step (the cron job must skip or wait while the migration holds the DB). `api`/`tracker` can stay up: SQLite locking makes their writes wait for the ~1 s transaction.
+
+## Should fix
+- **M3 — Undo smoke through the API.** The rehearsal called `set_status_with_undo`/`undo_status_change` directly. T014/T021 asked for write → Undo through the staging API (the path the app uses). Run it once on staging after the migration, via `PUT /status` + `POST /undo`, and assert the non-null `history_id` and byte-identical rows.
+- **M4 — Migration on every deploy.** It's idempotent, so fine to keep in `deploy.sh`, but log "no drift — nothing to do" clearly so future deploys aren't confusing, and skip stopping the writers when the audit already exits 0.
+
+**Next:** fix M1–M4, rerun the staging rehearsal through `staging.sh` + the API, then dry-run the `deploy.sh` section on verva (M1). Then T022 with the PO's go.
