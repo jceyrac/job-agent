@@ -40,8 +40,11 @@ The goal: the PO can read a job on the job page and decide (prepare / archive) w
 ## Project Structure
 
 ```text
+config/
+└── heading_vocabulary.yml   # NEW — versioned EN/FR/DE heading → section mapping (prose, E4)
+
 core/
-├── description_sections.py   # NEW — deterministic splitter + key-fact extractor (pure, EN/FR/DE)
+├── description_sections.py   # NEW — deterministic splitter + key-fact extractor + vocabulary loader (pure, EN/FR/DE)
 ├── html_to_markdown.py       # NEW — sanitized HTML→Markdown converter (BeautifulSoup)
 ├── models.py                 # + JobPosting.description_md
 ├── storage.py                # + jobs.description_md (nullable), ingest_batch carries it
@@ -59,10 +62,13 @@ web/src/
 └── (design-system components/tokens only)
 
 scripts/
-└── deploy.sh                 # migration step: ALTER TABLE ADD COLUMN for nullable description_md before the audit (K4)
+├── deploy.sh                 # migration step: ALTER TABLE ADD COLUMN for nullable description_md before the audit (K4)
+├── backfill_description_md.py# NEW — optional small re-fetch for a handful of jobs (US6)
+└── section_coverage.py       # NEW — per-source share of new jobs with ≥2 sections (SC-002 baseline)
 
 tests/
-├── test_description_sections.py  # NEW — EN/FR/DE fixtures, determinism, precision, K4, hostile sanitizer
+├── test_description_sections.py  # NEW — EN/FR/DE fixtures, determinism, precision, fact patterns
+├── test_html_to_markdown.py      # NEW — hostile sanitizer fixture (K5)
 └── (existing suite unchanged)
 ```
 
@@ -82,6 +88,11 @@ The flat-text best-effort split is now **only** a fallback for existing jobs who
 
 - **`jobs.description_md`** (stored, nullable) — Markdown: JobSpy native, or sanitized HTML→Markdown for the rest. `jobs.description` stays plain text (source of truth + fallback).
 - **`sections`** and **`key_facts`** — **computed on read** in `GET /v1/me/jobs/{id}` from `description_md` (or `description`), typed in the API response; never stored.
+
+## Config switches (Principle XI rollback)
+
+- **`job_sections_enabled`** — the render switch: off falls back to today's job page, no redeploy (F1).
+- **`flat_split_enabled`** — the precision gate for the best-effort flat split; default **off** (show raw text) until the PO measures ≥ 90 % on 50 sampled jobs (E2/FR-008).
 
 ## "In short" summary path — already plumbed
 

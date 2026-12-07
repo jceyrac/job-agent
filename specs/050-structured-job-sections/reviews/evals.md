@@ -1,0 +1,33 @@
+# evals — 050 gate, loop 1 (`f950103`), 2026-12-07: **FAIL — fix E1–E6, then re-run**
+
+Checked: FR-001–FR-010 and SC-001–SC-006 against `tasks.md`; cto K1–K8 against the plan. K1's evidence (`_jobspy_helpers.py` L53–59 strips JobSpy's Markdown) and the K8 baseline (68 % of `new` jobs from JobSpy) are convincing: after K1, nearly every new job carries `description_md`.
+
+## Blocking
+
+**E1 — Not test-first.** The splitter and fact extractor are implemented in T003 (Foundational) but their tests come later (T009/T010, US5); the sanitizer (T002) is tested in T016 (Polish). Move T009, T010 and T016 before T002/T003 and show them failing first.
+
+**E2 — The precision gate (FR-008, SC-004) has no task.** Needed:
+- the conservative flat-text rules, in code, with a fixture of "requirements in a sentence" false positives;
+- the gate itself: a config switch (e.g. `flat_split_enabled`, default **off**) that makes jobs without `description_md` show the raw text;
+- an operational task: sample 50 flat jobs, show the split to the PO, record precision; switch the flag on only if ≥ 90 %.
+
+**E3 — Missing tests on the data paths.**
+- K2: ingest via `POST /v1/ingest/batch` with `description_md` stores it; the direct path too; a payload without it still works.
+- K1/T006: for a fixture JobSpy dataframe (LinkedIn and Indeed rows), `description_md` keeps headings and lists, and the flattened `description` is **byte-identical to today's output** (the scorer, cv_agent, dedup and parity read it).
+- K3/K6: `GET /v1/me/jobs/{id}` returns typed `sections` and `key_facts` computed on read, from `description_md` else `description`.
+
+**E4 — The vocabulary (FR-009) has no task.** Where it lives (a versioned file, e.g. `config/heading_vocabulary.yml`), how the API loads it (at start-up or with a short cache, so an edit applies without a deploy), and a test that runs the EN/FR/DE fixtures against the file on every change.
+
+**E5 — The goal and coverage (SC-001, SC-002) have no tasks.**
+- A small read-only script reporting, per source, the share of `new` jobs with ≥ 2 recognized sections. Set the target from its first run after ingestion ships (the deferred decision).
+- An operational task: the PO times 20 recent jobs on the phone (≤ 30 s, ≥ 16/20), recorded in `reviews/`.
+
+**E6 — Release tasks are missing.** Front Vitest for the reading order, open/collapsed defaults and the raw fallback; Lighthouse accessibility on the new job page (light/dark, mobile/desktop); staging with the K4 column step; PO visual check; prod deploy; DoD (nightly, tracker smoke, parity, FELFEL/Lausanne).
+
+## Should fix
+
+- **F1 — A render switch.** A config flag (e.g. `job_sections_enabled`) to fall back to today's job page without a redeploy (Principle XI). Can share the mechanism with E2's flag.
+- **F2 — MVP order.** With K3 (compute on read), US3 can ship before the ingestion change: existing jobs show the flat split behind E2's flag. But the real value arrives with K1. Recommend MVP = K1 ingestion + US3 render together.
+
+## Coverage after fixes (expected)
+FR-001 T002/T006–T008/E3 · FR-002 T003/T009 · FR-003 T009/T010 · FR-004 T003/T010/T013 · FR-005 T012–T014/E6 · FR-006 T003/T009 · FR-007/FR-010 T015 · FR-008 E2 · FR-009 E4 · SC-001/SC-002 E5 · SC-003 T009/T010 · SC-004 E2 · SC-005 T015 · SC-006 T012/E6.

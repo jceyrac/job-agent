@@ -30,12 +30,20 @@ A posting stating a salary and languages yields those two facts; a posting stati
 
 ## 4. Flat-text precision gate
 
-On 50 sampled flat jobs (reviewed by the PO), the best-effort split must be ≥ 90 % correct; below that, the job page shows the raw text instead of a wrong split.
+On 50 sampled flat jobs (reviewed by the PO), the best-effort split must be ≥ 90 % correct; below that, the job page shows the raw text instead of a wrong split. While `flat_split_enabled` is off, a job without `description_md` shows the raw text.
 
-## 5. Job page renders in reading order
+## 5. The vocabulary applies without a redeploy
+
+Edit `config/heading_vocabulary.yml` (e.g. add a heading phrase), reload the splitter (short TTL cache), and confirm the change takes effect and the EN/FR/DE fixtures still pass.
+
+## 6. Config switches
+
+`job_sections_enabled=off` renders today's job page; `on` renders key facts → "In short" → sections. Both flip at runtime, no redeploy.
+
+## 7. Job page renders in reading order
 
 On a job with sections: key facts → "In short" (AI-labelled `summary`) → Responsibilities (open) → Requirements (open) → Nice to have → Benefits → About the role → About the company (collapsed) → Other (collapsed). A job with no sections renders its raw description unchanged.
 
-## 6. Backfill is a small aid
+## 8. Backfill is a small aid
 
 Run the backfill on a chosen handful of jobs; confirm those jobs get sections, the rest are untouched, and a run never blocks ingestion.
