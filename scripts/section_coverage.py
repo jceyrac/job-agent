@@ -10,7 +10,14 @@ import sqlite3
 import sys
 from collections import defaultdict
 
-from core.description_sections import split_sections
+from core.description_sections import split_flat_text, split_sections
+
+
+def _section_count(md: str | None, desc: str | None) -> int:
+    """Sections a job would get: Markdown split when present, else the flat split."""
+    if md:
+        return len(split_sections(md))
+    return len(split_flat_text(desc or ""))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     per_source: dict[str, list[int]] = defaultdict(list)
     covered = 0
     for source, md, desc in rows:
-        n = len(split_sections(md or desc or ""))
+        n = _section_count(md, desc)
         per_source[source or "unknown"].append(n)
         if n >= args.min_sections:
             covered += 1
