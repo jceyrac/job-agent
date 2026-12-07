@@ -6,7 +6,7 @@
 
 ## Summary
 
-The goal: the PO can read a job on the job page and decide (prepare / archive) without opening the original posting. The job page gains, top to bottom: a **key-facts row** (salary, languages, seniority, contract, on-site/remote, start date — only when stated), an **"In short"** block (the scorer's existing `summary`, AI-labelled), then the description **split into six collapsible sections** in a fixed reading order with a raw-text fallback. The split and the facts are **deterministic** (EN/FR/DE heading/pattern matching, no LLM). Ingestion gains a **Markdown description** (new `description_md` field) for sources that still have their HTML; JobSpy sources (LinkedIn/Indeed) keep the flat text and get a best-effort split. Backfill is a small optional aid for a handful of existing jobs, not a catalogue migration.
+The goal: the PO can read a job on the job page and decide (prepare / archive) without opening the original posting. The job page gains, top to bottom: a **key-facts row**, an **"In short"** block (the scorer's existing `summary`, AI-labelled), then the description **split into six collapsible sections** in a fixed reading order with a raw-text fallback. The split and the facts are **deterministic** (EN/FR/DE heading/pattern matching, no LLM) and **computed on read**, not stored. Ingestion stores only a **Markdown description** (`description_md`): JobSpy already produces Markdown (we stop flattening it — K1), and the HTML sources convert their HTML to Markdown via a small sanitized converter. No backfill job is needed — every job gets the split on read.
 
 ## Technical Context
 
@@ -14,86 +14,86 @@ The goal: the PO can read a job on the job page and decide (prepare / archive) w
 
 **Primary Dependencies**: `beautifulsoup4` (already used by scrapers) for a small deterministic HTML→Markdown converter — **no new backend dependency**. Frontend already renders Markdown (`react-markdown`).
 
-**Storage**: `data/jobs.db`. New additive columns on `jobs`: `description_md` (Markdown), `sections` (JSON), `key_facts` (JSON). `description` stays plain text.
+**Storage**: `data/jobs.db`. One new nullable column `jobs.description_md` (Markdown). `sections` and `key_facts` are **not stored** — computed on read.
 
-**Testing**: pytest (splitter/fact fixtures EN/FR/DE, determinism, precision gate) + vitest (job-page render) + existing parity/guard tests.
+**Testing**: pytest (splitter/fact fixtures EN/FR/DE, determinism, precision gate, hostile sanitizer fixture, K4 migration, ingest-via-API + direct path) + vitest (job-page render) + existing parity/guard tests.
 
 **Target Platform**: verva (Ubuntu, Docker) + tailnet web front.
 
 **Project Type**: monorepo (`core/` domain + `api/` + `web/` front).
 
-**Performance Goals**: the splitter and fact extractor are pure functions — per-job, sub-millisecond, no model call; ingestion unchanged in shape (one extra field).
+**Performance Goals**: the splitter and fact extractor are pure functions — sub-millisecond per job, no model call; computed per read in the API (an in-memory cache can be added later if needed).
 
-**Constraints**: no LLM anywhere in the split/fact path (Principle IV); deterministic (byte-identical across runs); `description` field untouched (expand/contract); backfill optional and never blocks ingestion (Principle XI).
+**Constraints**: no LLM in the split/fact path (Principle IV); deterministic; `description` field untouched (expand/contract); no backfill job; sanitized third-party HTML (Principle VII).
 
-**Scale/Scope**: 25+ scrapers, ~3,000 jobs; new fields on one table; one new job-page render path.
+**Scale/Scope**: 25+ scrapers, ~3,000 jobs; one nullable column; one new deterministic module; one job-page render path.
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
-
-- **IV (deterministic, prose LLM only)** — PASS. The section split and key-fact extraction are heading/pattern matching, never an LLM; the scorer's `summary` is prose and already produced by the LLM at scoring time.
-- **II (prose vs code)** — PASS. The heading vocabulary is versioned prose (editable without deploy); the splitter/fact extractor are code.
-- **V (surgical)** — PASS. Additive fields on `jobs`, one new deterministic module, one job-page render change; no scraper/orchestration rewrite.
-- **X (shared catalogue vs user space)** — PASS. `description_md`/`sections`/`key_facts` are catalogue facts (per job, no user), like the existing extracted fields.
-- **XI (progressive migration)** — PASS. Additive columns, raw `description` retained as fallback, backfill optional and non-blocking.
+- **IV (deterministic, prose LLM only)** — PASS. Split and facts are heading/pattern matching, never an LLM; the scorer's `summary` is prose already produced at scoring time.
+- **II (prose vs code)** — PASS. Heading vocabulary + fact patterns are versioned prose; splitter/extractor are code.
+- **V (surgical)** — PASS. One nullable column, one deterministic module, one API read path, one job-page render change.
+- **VII (security)** — PASS. HTML→Markdown sanitized (script/style/iframe/forms dropped, http(s)/mailto links only, no `rehype-raw`).
+- **X (shared catalogue vs user space)** — PASS. `description_md` is a catalogue fact; the computed sections/facts are user-independent.
+- **XI (progressive migration)** — PASS. Nullable column added via `ALTER TABLE ADD COLUMN` (never a `jobs` rebuild), `description` retained as fallback, computed on read so no backfill.
 
 ## Project Structure
 
-### Documentation (this feature)
-
-```text
-specs/050-structured-job-sections/
-├── plan.md
-├── research.md
-├── data-model.md
-├── quickstart.md
-├── contracts/
-└── tasks.md          # /speckit-tasks (not created here)
-```
-
-### Source Code (repository root)
-
 ```text
 core/
-├── description_sections.py   # NEW — deterministic splitter + key-fact extractor (pure)
-├── html_to_markdown.py       # NEW — small deterministic HTML→Markdown converter (BeautifulSoup)
-├── scrape.py                 # ingestion writes description_md where HTML is available
-├── storage.py                # + description_md / sections / key_facts columns (additive)
-└── (scrapers keep their HTML where available; JobSpy sources stay flat)
+├── description_sections.py   # NEW — deterministic splitter + key-fact extractor (pure, EN/FR/DE)
+├── html_to_markdown.py       # NEW — sanitized HTML→Markdown converter (BeautifulSoup)
+├── models.py                 # + JobPosting.description_md
+├── storage.py                # + jobs.description_md (nullable), ingest_batch carries it
+├── scrape.py                 # ingest writes description_md (direct + API paths)
+├── scrapers/boards/_jobspy_helpers.py  # stop flattening JobSpy's Markdown (K1)
+└── (HTML scrapers pass description_md via the converter)
+
+api/
+├── schemas.py                # ingest payload + JobDetailResponse gain description_md / sections / key_facts (typed)
+├── routers/me.py             # GET /v1/me/jobs/{id} computes sections + key_facts on read
+└── openapi.json              # regenerated
 
 web/src/
 ├── features/feed/JobPage.tsx # render key facts → "In short" → collapsible sections → raw fallback
 └── (design-system components/tokens only)
 
+scripts/
+└── deploy.sh                 # migration step: ALTER TABLE ADD COLUMN for nullable description_md before the audit (K4)
+
 tests/
-├── test_description_sections.py  # NEW — EN/FR/DE fixtures, determinism, precision gate
+├── test_description_sections.py  # NEW — EN/FR/DE fixtures, determinism, precision, K4, hostile sanitizer
 └── (existing suite unchanged)
 ```
 
-## Per-source table — who keeps HTML, who gets the flat split
+## Per-source table — Markdown is available everywhere (K1)
 
-| Category | Sources | HTML at ingestion? |
+| Category | Sources | Markdown at ingestion? |
 |---|---|---|
-| ATS adapters | `greenhouse`, `lever`, `ashby`, `gem`, `workable`, `smartrecruiters`, `recruitee`, `workday` | **Yes** (API returns HTML/structured content) → convert to Markdown |
-| Company sites | `sygnum`, `tangem` | **Yes** (HTML scrape) → Markdown |
-| HTML-scraped boards | `web3career`, `cryptojobs_com`, `cryptojobslist`, `defi_jobs`, `tietalent`, `jobup`, `joinup`, `free_work`, `hh_network`, `beincrypto_jobs`, `xing`, `malt`, `jobs_ch` | **Yes** (HTML scrape) → Markdown |
-| API boards (HTML description) | `remoteok`, `weworkremotely` | **Yes** (API returns HTML, currently stripped with regex) → Markdown |
-| JobSpy aggregators | `linkedin`, `indeed` | **No** (JobSpy flattens) → flat-text best-effort split |
+| JobSpy aggregators | `linkedin`, `indeed` | **Yes — native** (JobSpy `description_format='markdown'`); we currently flatten it in `_jobspy_helpers.py` — stop |
+| ATS adapters | `greenhouse`, `lever`, `ashby`, `gem`, `workable`, `smartrecruiters`, `recruitee`, `workday` | **Yes** — convert HTML → Markdown |
+| Company sites | `sygnum`, `tangem` | **Yes** — convert HTML → Markdown |
+| HTML-scraped boards | `web3career`, `cryptojobs_com`, `cryptojobslist`, `defi_jobs`, `tietalent`, `jobup`, `joinup`, `free_work`, `hh_network`, `beincrypto_jobs`, `xing`, `malt`, `jobs_ch` | **Yes** — convert HTML → Markdown |
+| API boards | `remoteok`, `weworkremotely` | **Yes** — convert HTML → Markdown |
 
-The exact per-adapter field (e.g. Greenhouse `content`, Lever `descriptionBody`) is verified during implementation; the category mapping above is the source of truth for which path each source takes.
+The flat-text best-effort split is now **only** a fallback for existing jobs whose `description_md` is absent. The exact per-adapter field is verified during implementation.
 
-## New fields and how the summary reaches the page
+## New field and computed outputs
 
-- **`jobs.description_md`** — Markdown rendering of the original structure, written at ingestion for the "HTML at ingestion" sources; NULL for JobSpy/flat sources.
-- **`jobs.sections`** — JSON `{name: markdown}` of the deterministic split (six sections + `other` + `about_the_role` intro), derived from `description_md` (or the flat `description`).
-- **`jobs.key_facts`** — JSON of the deterministic facts (salary, languages, seniority, contract, on-site/remote, start date), only the ones found.
-- **`jobs.description`** — unchanged plain text (source of truth + fallback).
+- **`jobs.description_md`** (stored, nullable) — Markdown: JobSpy native, or sanitized HTML→Markdown for the rest. `jobs.description` stays plain text (source of truth + fallback).
+- **`sections`** and **`key_facts`** — **computed on read** in `GET /v1/me/jobs/{id}` from `description_md` (or `description`), typed in the API response; never stored.
 
-**"In short" path (no new plumbing):** the scorer already writes `summary` (2–3 sentences) → stored in `jobs.summary` → returned by `GET /v1/me/jobs/{id}` (`JobPrepare.summary`) → mapped to `FeedJob.summary` by `web/src/lib/api.ts` (`toFeedJob`) → the job page renders it as the AI-labelled "In short" block. Only the render is new.
+## "In short" summary path — already plumbed
+
+scorer `summary` → `jobs.summary` → `GET /v1/me/jobs/{id}` (`JobPrepare.summary`) → `toFeedJob` (`FeedJob.summary`) → job page renders it AI-labelled. Only the render is new.
+
+## Coverage baseline (K8)
+
+On the current catalogue (prod 2026-12-07), **2,203 `new` jobs**: Indeed 989 (44.9 %) + LinkedIn 517 (23.5 %) = **1,506 (68.4 %) JobSpy** (now native Markdown); **697 (31.6 %) HTML sources** (HeadHunter 244, free_work 191, Greenhouse 96, WeWorkRemotely 63, Web3Career 40, Jobup 20, CryptoJobsList 16, RemoteOK 13, Lever 9, Workable 3, Gem 1, paste 1). After K1, **~100 %** of new jobs will carry `description_md` — the baseline for the deferred coverage target (SC-002).
 
 ## Complexity Tracking
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |---|---|---|
-| A small custom HTML→Markdown converter (vs a lib like `markdownify`) | Avoids a new dependency (constitution: justify every new dep) and the conversion is a bounded, deterministic subset (headings/lists/paragraphs/links/emphasis) | A lib is battle-tested but adds a dependency for a ~100-line deterministic transform |
+| A small custom HTML→Markdown converter (vs a lib like `markdownify`) | Avoids a new dependency and gives control over sanitization (K5) | A lib is battle-tested but adds a dependency + a sanitization pass anyway |
+| Split/facts computed on read (vs stored) | The vocabulary is editable without deploy; stored values would go stale | Storing them needs a re-processing/backfill job (K3 rejects it) |

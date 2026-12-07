@@ -1,18 +1,18 @@
 # Data model — Structured job sections (050)
 
-Additive columns on the existing `jobs` table (shared catalogue, no user). `jobs.description` is unchanged.
+One additive nullable column on `jobs` (shared catalogue, no user). `jobs.description` is unchanged; `sections` and `key_facts` are **computed on read**, never stored (K3).
 
-## New columns on `jobs`
+## Stored column on `jobs`
 
 | Column | Type | Meaning | Null? |
 |---|---|---|---|
-| `description_md` | TEXT | Markdown rendering of the original structure (headings/lists preserved) | NULL for JobSpy/flat sources |
-| `sections` | TEXT (JSON) | The deterministic split, `{section_key: markdown}` | NULL until split |
-| `key_facts` | TEXT (JSON) | The deterministic facts, only the ones stated | NULL until extracted |
+| `description_md` | TEXT | Markdown rendering of the original structure (JobSpy native, or sanitized HTML→Markdown) | NULL until ingestion writes it |
 
-## `sections` shape (JSON object)
+## Computed on read (not stored)
 
-Keys are the fixed section set; only the present ones appear. Text before the first heading is `about_the_role`; unrecognized headings go in `other` (their own heading kept, in document order); legal boilerplate also lands in `other`.
+The API computes these in `GET /v1/me/jobs/{id}` from `description_md` (or `description` when `description_md` is absent):
+
+**`sections`** — `{section_key: markdown}`; only the present keys appear. Text before the first heading is `about_the_role`; unrecognized headings keep their own heading in `other` (document order); legal boilerplate also lands in `other`.
 
 ```json
 {
@@ -26,7 +26,7 @@ Keys are the fixed section set; only the present ones appear. Text before the fi
 }
 ```
 
-## `key_facts` shape (JSON object)
+**`key_facts`** — only the facts the posting states; absent keys are never guessed.
 
 ```json
 {
@@ -39,13 +39,14 @@ Keys are the fixed section set; only the present ones appear. Text before the fi
 }
 ```
 
-Any fact the posting doesn't state is absent. `contract_type` (and work mode/language where the catalogue already holds them) come from the existing `jobs` columns rather than re-extraction.
+`contract_type` (and work mode/language where the catalogue already holds them) come from the existing `jobs` columns rather than re-extraction.
 
-## The heading vocabulary (prose, versioned)
+## The heading vocabulary + fact patterns (prose, versioned)
 
-A curated, git-versioned mapping of EN/FR/DE heading phrases → section key (e.g. "Your responsibilities", "Missions", "Deine Aufgaben" → `responsibilities`). Editable without a deploy (Principle II); the splitter and fact extractor are the code that reads it.
+A curated, git-versioned mapping of EN/FR/DE heading phrases → section key, plus the salary/date patterns per currency/language (K7). Editable without a deploy (Principle II); the splitter/extractor are the code that read it. Because outputs are computed on read, a vocabulary fix applies to every job at once with no re-processing.
 
 ## Relations
 
-- `jobs.sections` / `jobs.key_facts` / `jobs.description_md` are **catalogue facts** per job — written by ingestion/split, read by the API and the job page; never user-scoped.
-- `jobs.summary` (already present) feeds the "In short" block; it is unchanged.
+- `jobs.description_md` is a **catalogue fact** per job — written by ingestion, read by the API.
+- `sections` / `key_facts` are **derived views** — computed from the description, returned by the API, rendered by the job page; they are never persisted and never user-scoped.
+- `jobs.summary` (already present) feeds the "In short" block; unchanged.
