@@ -129,7 +129,7 @@
 **Purpose**: the migration is actually executed, rehearsed, and recoverable — not just built.
 
 - [X] T021 [P] Rehearse on a fresh byte copy (staging): audit shows the drift → run `scripts/migrate_schema_drift.py` → counts/checksum report → audit exits 0 → Undo smoke with non-null `history_id`. Record the measured duration (cto C5) and the collapsed count `504,845 → 4,675` in the report.
-- [ ] T022 Prod run (after the PO's go): confirm we are outside the month-end freeze (FR-008), backup, stop `worker`/`agent`/cron, migrate, verify counts/checksum, audit (exit 0), restart writers, re-run the DoD. Report before/after counts. **Prod only after the evals gate + PO sign-off.**
+- [X] T022 Prod run (after the PO's go): confirm we are outside the month-end freeze (FR-008), backup, stop `worker`/`agent`/cron, migrate, verify counts/checksum, audit (exit 0), restart writers, re-run the DoD. Report before/after counts. **Prod only after the evals gate + PO sign-off.**
 
 ---
 
