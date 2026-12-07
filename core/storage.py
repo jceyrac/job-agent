@@ -595,6 +595,11 @@ class JobStorage:
                 conn.execute("ALTER TABLE jobs ADD COLUMN base_location TEXT")
                 logger.info("[Storage] Migration: added base_location column to jobs")
 
+            # Structured description (spec 050) — nullable, added for existing DBs.
+            if "description_md" not in jobs_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN description_md TEXT")
+                logger.info("[Storage] Migration: added description_md column to jobs")
+
             # URL canonicalization for intra-source dedup (LinkedIn/Indeed)
             if "canonical_url" not in jobs_cols:
                 conn.execute("ALTER TABLE jobs ADD COLUMN canonical_url TEXT")
