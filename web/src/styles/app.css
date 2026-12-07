@@ -189,7 +189,11 @@
 }
 
 /* Job page */
-.job-page { padding-bottom: var(--space-4); }
+.job-page {
+  /* Reserve room for the sticky action bar so the expanded description's last
+     lines stay visible above it (≈ action bar height + spacing). */
+  padding-bottom: calc(var(--hit) + var(--space-8));
+}
 .job__title { font-size: var(--fs-title-lg); font-weight: 600; margin: 0 0 var(--space-2); }
 .job__meta { color: var(--text-2); font-size: var(--fs-body); margin: 0 0 var(--space-3); }
 .job__company-link { color: var(--accent-fg); font-weight: 500; }
