@@ -65,24 +65,25 @@ Regression test added: `tests/test_storage.py::test_set_status_same_status_write
 
 - **IV (deterministic structure)** — PASS. The migration is deterministic (rowid-order id assignment); no LLM.
 - **V (surgical)** — PASS. Two additions (`core/schema_drift.py` + a migration step) and the `core/storage.py` `_init_db` gains a non-blocking guard call. No Undo/API/frontend change.
-- **XI (migration, backup, flag, always operational)** — PASS. Backup first; staging rehearsal on a byte copy; idempotent; recorded in `migrations`; **not run during the month-end freeze**; the guard warns-and-serves (never takes the app down), and the deploy script aborts before switching containers on drift.
+- **XI (migration, backup, flag, always operational)** — PASS. Backup first; staging rehearsal on a byte copy; idempotent; recorded in `migrations`; **not run during the month-end freeze**; the guard warns-and-serves (never takes the app down); the deploy sequence runs the migration **before** the audit gate, which aborts only if drift remains.
 - **I, II, III, VI, VII, VIII, IX, X** — not implicated (no ingestion/LLM/scraper/user-space change).
 
 ## Project Structure
 
 ```text
 core/
-├── schema_drift.py        # NEW — declared-schema → live diff (guard + rebuild helper)
-├── storage.py             # + _init_db calls the guard (warn-and-serve, records a config flag)
+├── schema_drift.py        # NEW — derived declared schema (introspects a fresh SCHEMA DB) + diff + collapse + rebuild
+├── storage.py             # + _init_db calls the guard (warn-and-serve, records/clears a config flag)
 └── (unchanged elsewhere)
 
 scripts/
-├── schema_drift_audit.py  # NEW — dump/diff the live schema vs SCHEMA (read-only, non-zero on drift)
-├── deploy.sh              # + runs schema_drift_audit.py BEFORE switching containers; aborts on drift
+├── schema_drift_audit.py  # NEW — dump/diff the live schema vs the derived SCHEMA (read-only, non-zero on drift)
+├── migrate_schema_drift.py# NEW — one-shot rebuild migration (backup, rebuild+collapse, verify, record)
+├── deploy.sh              # + release order: backup → stop writers → migrate → audit (abort only if drift remains) → switch
 └── (unchanged elsewhere)
 
 tests/
-├── test_schema_drift.py   # NEW — idempotency, rowid-order ids, guard, byte-identical round-trip
+├── test_schema_drift.py   # NEW — collapse, counts+checksum, idempotence, rollback, NULL census, guard, audit
 └── (unchanged elsewhere)
 ```
 
@@ -92,6 +93,18 @@ tests/
 - **C5 — maintenance window.** Stop `worker`, `agent` and the nightly cron during the rebuild; `api`/`tracker` stay up read-only (or are stopped for the few seconds it takes). Record the measured duration in the staging rehearsal.
 - **C6 — verification script.** Before/after: row counts per table, plus a checksum of every non-`id` column ordered by `rowid` (or the new `id`). If C1 collapse is chosen, the expected count is computed in the dry run and must match.
 - **C7 — test rows.** After the rebuild, find the 4 smoke rows by `job_id` + `changed_at` (release-A and R1), show them to the PO, then delete by id.
+
+## Release order (evals V1/V2)
+
+The deploy gate must **not** block this very release — prod drifts today, so an audit-first gate would abort before the migration can run. The deploy sequence (and the tasks) run in this order:
+
+1. **backup** (the existing pre-deploy `backup_db.py` step);
+2. **stop writers** — `worker`, `agent`, nightly cron (C5);
+3. **migrate** — `scripts/migrate_schema_drift.py` from the **new** image against the live DB;
+4. **audit** — `scripts/schema_drift_audit.py` must exit 0 (abort the deploy only if drift *remains*);
+5. **switch containers**, then restart writers.
+
+The migration is rehearsed first on a fresh byte copy (staging) with the before/after counts + duration recorded; a verification mismatch rolls back and the fallback is restoring the backup taken in step 1.
 
 ## Complexity Tracking
 
