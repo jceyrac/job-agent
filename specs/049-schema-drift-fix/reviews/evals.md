@@ -24,5 +24,9 @@ backup → stop writers (C5) → run `scripts/migrate_schema_drift.py` from the 
 - **V6 — Guard flag clears.** T010/T012: when a later open finds no drift, the `schema_drift` config flag is cleared, so `/v1/health` doesn't stay red after the fix.
 - **V7 — Legacy value.** The collapse keeps one row with status `saved`, which isn't in today's status list. Fine to keep as history; note it in the release note so the Applications report doesn't trip on it.
 
+## Loop 2 (`650d4be`), 2026-12-07: **PASS → implementation (T001–T020) and the staging rehearsal (T021) may start; T022 (prod) waits for the PO's go**
+V1 release order in `plan.md`/`quickstart.md`/`deploy.sh` task ✅ · V2 T021/T022 + rollback test T007 ✅ · V3 schema derived from `core.storage.SCHEMA` (T001) ✅ · V4 split T004/T005 ✅ · V5 T008 ✅ · V6 T014 ✅ · V7 T024 ✅.
+For T022: run it on a weekday well before the month-end freeze, and report the T021 duration first so the PO knows how long the app is read-only.
+
 ## Coverage after fixes (expected)
 FR-001 T007/T008 · FR-002 V2 · FR-003 T004/V4 · FR-004 T010–T013/V1 · FR-005 T001–T002/V3 · FR-006 T014 · FR-007 T015 · FR-008 V2 · FR-009 T003/T006 · SC-001 audit after V2 · SC-002 T016 + staging smoke · SC-003 T005 · SC-004 V2 rehearsal · SC-005 T016.
