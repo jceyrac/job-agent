@@ -15,7 +15,12 @@ from urllib.parse import urlparse
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 _DROP_TAGS = {"script", "style", "iframe", "form", "head", "noscript", "object", "embed"}
-_BLOCK_TAGS = {"p", "div", "section", "article", "header", "footer", "li", "blockquote", "pre"}
+# Containers recurse (their nested blocks each become their own line); leaf
+# blocks render inline. Keeping `<div>`/`<section>` out of the leaf set is what
+# stops `<div><p><strong>Title</strong></p><p>body…</p></div>` from being glued
+# into `**Title** body…` — the splitter can then see a standalone `**Title**`.
+_CONTAINER_TAGS = {"html", "body", "div", "section", "article", "header", "footer", "main", "aside"}
+_LEAF_BLOCK_TAGS = {"p", "li", "blockquote", "pre"}
 _HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 _ALLOWED_LINK_SCHEMES = ("http", "https", "mailto")
@@ -77,6 +82,9 @@ def html_to_markdown(html: str) -> str:
             name = child.name or ""
             if name in _DROP_TAGS:
                 continue
+            if name in _CONTAINER_TAGS:
+                _walk(child)  # recurse — nested blocks each become their own line
+                continue
             if name in _HEADING_TAGS:
                 level = int(name[1])
                 text = _clean_text(_render_inline(child))
@@ -88,7 +96,7 @@ def html_to_markdown(html: str) -> str:
                     if text:
                         bullet = "-" if name == "ul" else "1."
                         lines.append(f"{bullet} {text}")
-            elif name in _BLOCK_TAGS:
+            elif name in _LEAF_BLOCK_TAGS:
                 text = _clean_text(_render_inline(child))
                 if text:
                     lines.append(text)

@@ -1,9 +1,11 @@
+import html
 import re
 import time
 from datetime import datetime
 
 import httpx
 
+from core.html_to_markdown import html_to_markdown
 from core.scrapers.base import BaseScraper
 from core.models import JobFilter, JobPosting
 from core.title_gate import title_matches_profile
@@ -174,9 +176,16 @@ class GreenhouseScraper(BaseScraper):
                                 pass
 
                         raw_content = item.get("content") or ""
-                        description = ""
+                        description_md = None
+                        description = None
                         if raw_content:
-                            description = BeautifulSoup(raw_content, "html.parser").get_text(" ", strip=True)[:300]
+                            # Greenhouse double-encodes the `content` HTML (the field
+                            # holds entity-escaped markup, not tags). Decode it once,
+                            # then keep the Markdown structure (spec 050) and a short
+                            # plain-text excerpt for the scorer/dedup readers.
+                            content_html = html.unescape(raw_content)
+                            description_md = html_to_markdown(content_html) or None
+                            description = BeautifulSoup(content_html, "html.parser").get_text(" ", strip=True)[:300] or None
 
                         jobs.append(JobPosting(
                             source=self.SOURCE_NAME,
@@ -186,6 +195,7 @@ class GreenhouseScraper(BaseScraper):
                             url=abs_url,
                             posted_date=posted_date,
                             description=description or None,
+                            description_md=description_md,
                             tags=[],
                             salary=None,
                             work_mode=work_mode,

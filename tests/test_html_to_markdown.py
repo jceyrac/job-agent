@@ -60,3 +60,12 @@ def test_strong_section_title_kept_as_bold():
 def test_bold_inside_paragraph_not_a_heading():
     md = html_to_markdown("<p>We need <strong>5 years</strong> of PM experience.</p>")
     assert md == "We need **5 years** of PM experience."  # inline bold, not a heading
+
+
+def test_container_blocks_not_glued():
+    # A <div> wrapping two <p>s must not glue the <strong> title to the body —
+    # the splitter needs a standalone `**Title**` line (Greenhouse API content).
+    md = html_to_markdown(
+        "<div><p><strong>Why join us</strong></p><p>Brex is a platform.</p></div>"
+    )
+    assert "**Why join us**\nBrex is a platform." in md

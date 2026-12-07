@@ -172,6 +172,63 @@ def test_greenhouse_uses_injected_boards_and_titles(monkeypatch):
     assert all(j.base_location == "United States" for j in jobs)
 
 
+def test_greenhouse_stores_description_md_from_api_content(monkeypatch):
+    # The API entity-encodes the `content` HTML. The scraper must unescape it and
+    # keep the Markdown structure as description_md (spec 050), not flatten it to
+    # a short plain-text excerpt only.
+    import html as html_lib
+
+    from core.models import JobFilter
+    from core.scrapers import greenhouse as mod
+
+    class _Resp:
+        status_code = 200
+
+        def __init__(self, token):
+            self._token = token
+
+        def json(self):
+            content = (
+                "<div><p><strong>Why join us</strong></p>"
+                "<p>Brex is a platform.</p></div>"
+            )
+            return {"jobs": [{
+                "title": "Product Manager",
+                "absolute_url": f"https://boards.greenhouse.io/{self._token}/jobs/1",
+                "location": {"name": "Remote - USA"},
+                "updated_at": "2026-01-05T00:00:00+00:00",
+                "content": html_lib.escape(content),
+            }]}
+
+    class _Client:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url):
+            token = url.split("/boards/")[1].split("/")[0]
+            return _Resp(token)
+
+    monkeypatch.setattr(mod.httpx, "Client", _Client)
+    monkeypatch.setattr(mod.time, "sleep", lambda *a, **k: None)
+
+    scraper = mod.GreenhouseScraper(boards=["brex"], title_families=["product manager"])
+    jobs = scraper.fetch(JobFilter(titles=["product manager"]))
+
+    assert len(jobs) == 1
+    j = jobs[0]
+    assert j.description_md is not None
+    assert "**Why join us**" in j.description_md
+    assert "Brex is a platform." in j.description_md
+    # The flat excerpt is plain text, not literal escaped tags.
+    assert "<div" not in (j.description or "")
+
+
 # ── Lever: slugs come from the injected plan (no get_lever_slugs) ──────────────
 
 def test_lever_uses_injected_slugs(monkeypatch):

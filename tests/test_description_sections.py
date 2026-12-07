@@ -73,6 +73,20 @@ def test_extract_key_facts_fr_de_salary():
     assert "salary_range" in extract_key_facts("Gehalt: EUR 90.000")
 
 
+def test_extract_key_facts_small_budget_not_salary():
+    # "€500 per year learning budget" / "€50 per person" are benefits, not a salary.
+    facts = extract_key_facts(
+        "€500 per year learning budget. Team events with €50 per person per month."
+    )
+    assert "salary_range" not in facts
+
+
+def test_extract_key_facts_salary_sized_kept():
+    assert extract_key_facts("Salary: €120,000 per year.")["salary_range"] == "€ 120,000"
+    assert "salary_range" in extract_key_facts("Compensation: €5000/month")
+    assert extract_key_facts("Comp: £90k + equity.")["salary_range"] == "£ 90k"
+
+
 def test_extract_key_facts_languages_seniority():
     facts = extract_key_facts("Senior PM. Fluent in English and French.")
     assert facts["seniority"] == "senior"

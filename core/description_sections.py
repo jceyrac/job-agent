@@ -197,16 +197,31 @@ _SENIORITY = {
 }
 
 
+def _salary_sized(amount: str) -> bool:
+    """A lone figure is a salary only when it has a magnitude marker.
+
+    Rejects per-unit budget figures like "€500 per year learning budget" or
+    "€50 per person" (K7 precision) while keeping real salaries ("€120,000",
+    "90.000 €", "120k"): a `k`/`K` suffix, a thousands separator, or 4+ digits.
+    """
+    a = amount.strip()
+    if re.search(r"[kK]$", a):
+        return True
+    if re.search(r"[.,'\s]\d{3}\b", a) or len(re.findall(r"\d", a)) >= 4:
+        return True
+    return False
+
+
 def _extract_salary(text: str) -> str | None:
     m = _SALARY_RE.search(text)
     if m:
         cur, lo, hi = m.group(1), m.group(2), m.group(3)
         return f"{cur} {lo}–{hi}".strip()
     m = _SALARY_SINGLE_RE.search(text)
-    if m:
+    if m and _salary_sized(m.group(2)):
         return f"{m.group(1)} {m.group(2)}".strip()
     m = _SALARY_AMOUNT_CURRENCY_RE.search(text)
-    if m:
+    if m and _salary_sized(m.group(1)):
         return f"{m.group(1)} {m.group(2)}".strip()
     return None
 
