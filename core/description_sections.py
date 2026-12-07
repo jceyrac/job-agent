@@ -1,0 +1,256 @@
+"""Deterministic job-description sectioning + key-fact extraction (spec 050).
+
+Pure functions, no LLM (Principle IV). The heading → section mapping is a
+versioned JSON file (`config/heading_vocabulary.json`) loaded with a short TTL
+cache so an edit applies without a redeploy (cto E4). The splitter runs on
+Markdown (`description_md`) or, for flat text, a conservative best-effort split.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import unicodedata
+
+_VOCAB_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "config", "heading_vocabulary.json",
+)
+
+# The fixed reading order (spec U1); `other` is always last.
+SECTION_KEYS = (
+    "about_the_role", "responsibilities", "requirements", "nice_to_have",
+    "benefits", "about_the_company", "other",
+)
+
+_CACHE_TTL = 30.0
+_vocab_cache: tuple[float, dict] | None = None
+
+
+def _strip_accents(s: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", s)
+        if not unicodedata.combining(c)
+    )
+
+
+def load_vocabulary() -> dict[str, list[str]]:
+    """The heading vocabulary: `section -> [lowercased, accent-folded phrases]`.
+
+    Loaded from the versioned JSON with a short TTL cache so a prose edit is
+    picked up without a redeploy.
+    """
+    global _vocab_cache
+    now = time.monotonic()
+    if _vocab_cache is not None and now - _vocab_cache[0] < _CACHE_TTL:
+        return _vocab_cache[1]
+    with open(_VOCAB_PATH, encoding="utf-8") as fh:
+        raw = json.load(fh)
+    vocab = {
+        section: [_strip_accents(p).lower() for p in phrases]
+        for section, phrases in raw.items()
+    }
+    _vocab_cache = (now, vocab)
+    return vocab
+
+
+def _normalize_heading(line: str) -> str:
+    h = re.sub(r"^#{1,6}\s*", "", line.strip())
+    h = re.sub(r"[*_`>]", "", h)
+    return _strip_accents(h).strip(" .:;-").lower()
+
+
+def _section_for_heading(heading: str, vocab: dict) -> str | None:
+    h = _normalize_heading(heading)
+    if not h:
+        return None
+    for section, phrases in vocab.items():
+        for phrase in phrases:
+            if h == phrase or phrase in h:
+                return section
+    return None
+
+
+def split_sections(md: str) -> dict[str, str]:
+    """Split Markdown into `{section_key: markdown}`.
+
+    The text before the first heading is `about_the_role`; recognized headings
+    map to their section (repeated headings append); unrecognized headings keep
+    their own heading and land in `other` (document order).
+    """
+    vocab = load_vocabulary()
+    sections: dict[str, list[str]] = {}
+    current: str | None = None  # section key for the text being accumulated
+    intro: list[str] = []
+
+    for line in (md or "").split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            key = _section_for_heading(stripped, vocab) or "other"
+            if current is None:
+                # This is the first heading: the intro text becomes about_the_role.
+                if intro:
+                    sections.setdefault("about_the_role", []).extend(intro)
+                    intro = []
+            else:
+                sections.setdefault(current, []).append("")  # blank between blocks
+            sections.setdefault(key, []).append(stripped)
+            current = key
+            continue
+        if current is None:
+            intro.append(line)
+        else:
+            sections.setdefault(current, []).append(line)
+
+    if current is None:
+        # No headings at all — the whole text is the intro.
+        sections["about_the_role"] = intro
+    elif intro:
+        sections.setdefault("about_the_role", []).extend(intro)
+
+    result: dict[str, str] = {}
+    for key in SECTION_KEYS:
+        lines = sections.get(key)
+        if not lines:
+            continue
+        text = "\n".join(lines).strip()
+        if text:
+            result[key] = text
+    return result
+
+
+def split_flat_text(text: str) -> dict[str, str]:
+    """Conservative best-effort split of flat text (no Markdown headings, K7/C2).
+
+    Only a vocabulary phrase at a sentence boundary (start of text, or after
+    `. ! ? :` / a newline) that is followed by a colon is treated as a heading.
+    Mid-sentence words ("…meets the requirements of…") are ignored, so a wrong
+    split is avoided. Returns {} when nothing looks safe to split.
+    """
+    vocab = load_vocabulary()
+    phrases = sorted({p for ps in vocab.values() for p in ps}, key=len, reverse=True)
+    alt = "|".join(re.escape(p) for p in phrases)
+    pat = re.compile(
+        rf"(?:(?<=^)|(?<=[.!?:]\s)|(?<=\n))"   # sentence boundary
+        rf"({alt})"                              # the heading phrase
+        rf"\s*:\s*",                             # required colon
+        re.IGNORECASE,
+    )
+
+    matches = list(pat.finditer(text))
+    if not matches:
+        return {}
+
+    sections: dict[str, list[str]] = {}
+    intro = text[: matches[0].start()].strip()
+    if intro:
+        sections.setdefault("about_the_role", []).append(intro)
+
+    for i, m in enumerate(matches):
+        key = _section_for_heading(m.group(1), vocab) or "other"
+        start = m.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        content = text[start:end].strip()
+        if content:
+            sections.setdefault(key, []).append(content)
+
+    result: dict[str, str] = {}
+    for key in SECTION_KEYS:
+        lines = sections.get(key)
+        if lines:
+            joined = "\n\n".join(lines).strip()
+            if joined:
+                result[key] = joined
+    return result
+
+
+# ── key facts ─────────────────────────────────────────────────────────────────
+
+_CURRENCY = r"(?:CHF|EUR|GBP|USD|€|£|\$)"
+_AMOUNT = r"[\d][\d\s,.'’]*(?:k)?"
+_SALARY_RE = re.compile(
+    rf"({_CURRENCY})\s*({_AMOUNT})\s*(?:[-–—]|to|–)\s*(?:(?:{_CURRENCY})\s*)?({_AMOUNT})",
+    re.IGNORECASE,
+)
+_SALARY_SINGLE_RE = re.compile(rf"({_CURRENCY})\s*({_AMOUNT})", re.IGNORECASE)
+# FR/DE order — amount then currency ("120.000 €", "90.000 EUR").
+_SALARY_AMOUNT_CURRENCY_RE = re.compile(
+    rf"({_AMOUNT})\s*({_CURRENCY})", re.IGNORECASE,
+)
+
+_LANGUAGES = {
+    "english", "french", "german", "spanish", "italian", "dutch", "portuguese",
+}
+_SENIORITY = {
+    "junior", "mid-level", "mid level", "senior", "staff", "lead", "principal",
+    "director", "head of", "vp of", "c-level",
+}
+
+
+def _extract_salary(text: str) -> str | None:
+    m = _SALARY_RE.search(text)
+    if m:
+        cur, lo, hi = m.group(1), m.group(2), m.group(3)
+        return f"{cur} {lo}–{hi}".strip()
+    m = _SALARY_SINGLE_RE.search(text)
+    if m:
+        return f"{m.group(1)} {m.group(2)}".strip()
+    m = _SALARY_AMOUNT_CURRENCY_RE.search(text)
+    if m:
+        return f"{m.group(1)} {m.group(2)}".strip()
+    return None
+
+
+def _extract_languages(text: str) -> list[str] | None:
+    low = text.lower()
+    found = [lang for lang in sorted(_LANGUAGES) if lang in low]
+    return found or None
+
+
+def _extract_seniority(text: str) -> str | None:
+    low = text.lower()
+    for s in sorted(_SENIORITY, key=len, reverse=True):
+        if s in low:
+            return s
+    return None
+
+
+def _extract_onsite_remote(text: str) -> str | None:
+    low = text.lower()
+    if "remote" in low and "hybrid" not in low and "on-site" not in low and "onsite" not in low:
+        return "Remote"
+    if "hybrid" in low:
+        return "Hybrid"
+    if "on-site" in low or "onsite" in low or "on site" in low:
+        return "On-site"
+    return None
+
+
+def _extract_start_date(text: str) -> str | None:
+    m = re.search(
+        r"(?:start(?:ing)? date|start date|starting|available to start)\s*[:\-]?\s*([A-Za-z]{3,9}\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Za-z]{3,9}\s+\d{4})",
+        text, re.IGNORECASE,
+    )
+    return m.group(1).strip() if m else None
+
+
+def extract_key_facts(text: str) -> dict:
+    """Deterministic key facts — only the ones stated, never guessed (K7)."""
+    facts: dict = {}
+    salary = _extract_salary(text)
+    if salary:
+        facts["salary_range"] = salary
+    langs = _extract_languages(text)
+    if langs:
+        facts["languages"] = langs
+    seniority = _extract_seniority(text)
+    if seniority:
+        facts["seniority"] = seniority
+    onsite = _extract_onsite_remote(text)
+    if onsite:
+        facts["onsite_remote"] = onsite
+    start = _extract_start_date(text)
+    if start:
+        facts["start_date"] = start
+    return facts

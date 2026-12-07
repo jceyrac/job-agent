@@ -54,6 +54,22 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
+echo "=== Nullable-column migration (spec 050, K4) ==="
+# Add missing nullable columns (ALTER TABLE ADD COLUMN, never a rebuild) before
+# the drift audit, so a new nullable column in SCHEMA doesn't flag the live DB.
+docker compose run --rm --no-deps tracker python -c "
+import sqlite3
+c = sqlite3.connect('/app/data/jobs.db')
+cols = {r[1] for r in c.execute('PRAGMA table_info(jobs)').fetchall()}
+if 'description_md' not in cols:
+    c.execute('ALTER TABLE jobs ADD COLUMN description_md TEXT')
+    c.commit()
+    print('added jobs.description_md')
+else:
+    print('jobs.description_md already present')
+c.close()
+"
+
 echo "=== Schema-drift audit + migration (spec 049, release order V1) ==="
 # Pre-check: audit first (via Compose, so the real `<project>_job_data` volume is
 # mounted — a bare `docker run -v job_data:…` would create an empty volume, M1).

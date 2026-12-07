@@ -18,6 +18,7 @@ class JobPosting:
     norm_company: Optional[str] = None    # computed in __post_init__ via normalize_company()
     posted_date: Optional[date] = None
     description: Optional[str] = None  # max 200 chars
+    description_md: Optional[str] = None  # Markdown rendering of the original structure (spec 050)
     tags: list[str] = field(default_factory=list)
     salary: Optional[str] = None
     summary: Optional[str] = None
@@ -48,6 +49,8 @@ class JobPosting:
     def __post_init__(self):
         if self.description and len(self.description) > 3000:
             self.description = self.description[:3000]
+        if self.description_md and len(self.description_md) > 6000:
+            self.description_md = self.description_md[:6000]
         if self.url and self.source:
             self.canonical_url = normalize_url(self.url, self.source)
         if self.title:

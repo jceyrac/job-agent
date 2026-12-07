@@ -1,0 +1,46 @@
+"""Sanitized HTML → Markdown (spec 050, T002/K5)."""
+from core.html_to_markdown import html_to_markdown
+
+
+def test_headings_and_lists_kept():
+    md = html_to_markdown("<h3>Responsibilities</h3><ul><li>Ship the roadmap</li></ul><p>We use Rust.</p>")
+    assert "### Responsibilities" in md
+    assert "- Ship the roadmap" in md
+    assert "We use Rust." in md
+
+
+def test_script_dropped():
+    md = html_to_markdown("<script>alert('xss')</script><p>Safe text</p>")
+    assert "alert" not in md
+    assert "Safe text" in md
+
+
+def test_style_iframe_form_dropped():
+    md = html_to_markdown(
+        "<style>body{color:red}</style><iframe src='https://evil.example'></iframe>"
+        "<form><input name='x'></form><p>Body</p>"
+    )
+    assert "evil.example" not in md
+    assert "<form" not in md and "<input" not in md
+    assert "Body" in md
+
+
+def test_javascript_link_stripped_https_kept():
+    md = html_to_markdown(
+        "<a href='javascript:alert(1)'>bad</a> "
+        "<a href='https://example.com'>good</a>"
+    )
+    assert "javascript:" not in md
+    assert "[good](https://example.com)" in md
+
+
+def test_no_raw_html_passthrough():
+    md = html_to_markdown("<div onclick='x'>text</div>")
+    assert "<div" not in md and "onclick" not in md
+    assert "text" in md
+
+
+def test_emphasis_kept():
+    md = html_to_markdown("<p><strong>Bold</strong> and <em>italic</em></p>")
+    assert "**Bold**" in md
+    assert "*italic*" in md

@@ -1,0 +1,93 @@
+"""Deterministic section split + key facts (spec 050, T003/T004/T007/T013)."""
+from core.description_sections import (
+    extract_key_facts,
+    load_vocabulary,
+    split_flat_text,
+    split_sections,
+)
+
+
+def test_split_en():
+    md = (
+        "## About the role\nWe are a startup.\n\n"
+        "## Responsibilities\n- Ship the roadmap\n- Own the backlog\n\n"
+        "## Requirements\n- 5+ years PM"
+    )
+    s = split_sections(md)
+    assert "We are a startup." in s["about_the_role"]
+    assert "Ship the roadmap" in s["responsibilities"]
+    assert "5+ years PM" in s["requirements"]
+
+
+def test_split_fr_and_de():
+    fr = split_sections("## Missions\n- Livrer\n\n## Prérequis\n- 5 ans")
+    assert "Livrer" in fr["responsibilities"]
+    assert "5 ans" in fr["requirements"]
+
+    de = split_sections("## Aufgaben\n- Liefern\n\n## Anforderungen\n- 5 Jahre")
+    assert "Liefern" in de["responsibilities"]
+    assert "5 Jahre" in de["requirements"]
+
+
+def test_intro_is_about_the_role():
+    s = split_sections("We build payments.\n\n## Requirements\n- Rust")
+    assert "We build payments." in s["about_the_role"]
+
+
+def test_unrecognized_heading_goes_to_other():
+    s = split_sections("## The team\nAlice and Bob\n\n## Requirements\n- Rust")
+    assert "The team" in s["other"]
+    assert "Alice and Bob" in s["other"]
+    assert "Rust" in s["requirements"]
+
+
+def test_determinism():
+    md = "## Responsibilities\n- Ship\n\n## Requirements\n- Rust\n\n## Nice to have\n- Go"
+    assert split_sections(md) == split_sections(md)
+
+
+def test_no_headings_is_about_the_role():
+    s = split_sections("A single paragraph with no headings.")
+    assert "A single paragraph with no headings." in s["about_the_role"]
+
+
+def test_flat_text_conservative_split():
+    s = split_flat_text("We are hiring.\n\nRequirements: 5 years PM.\n\nBenefits: health.")
+    assert "5 years PM" in s.get("requirements", "")
+    assert "health" in s.get("benefits", "")
+
+
+def test_flat_text_no_false_positive():
+    # "requirements" mid-sentence must NOT become a section heading.
+    s = split_flat_text("This role meets the requirements of the job description.")
+    assert "requirements" not in s
+
+
+def test_extract_key_facts_salary_range():
+    facts = extract_key_facts("Compensation: CHF 120k–160k per year.")
+    assert facts["salary_range"] == "CHF 120k–160k"
+
+
+def test_extract_key_facts_fr_de_salary():
+    assert "salary_range" in extract_key_facts("Salaire : 120.000 € par an")
+    assert "salary_range" in extract_key_facts("Gehalt: EUR 90.000")
+
+
+def test_extract_key_facts_languages_seniority():
+    facts = extract_key_facts("Senior PM. Fluent in English and French.")
+    assert facts["seniority"] == "senior"
+    assert set(facts["languages"]) >= {"english", "french"}
+
+
+def test_extract_key_facts_absent_not_emitted():
+    facts = extract_key_facts("A short posting with no salary or dates.")
+    assert "salary_range" not in facts
+    assert "start_date" not in facts
+
+
+def test_vocabulary_loads_and_maps():
+    vocab = load_vocabulary()
+    assert "responsibilities" in vocab
+    assert "missions" in vocab["responsibilities"]
+    # The fixtures run against the real file, not a hard-coded copy.
+    assert any("aufgaben" in p for p in vocab["responsibilities"])

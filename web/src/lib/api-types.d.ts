@@ -665,6 +665,8 @@ export interface components {
             location?: string | null;
             /** Description */
             description?: string | null;
+            /** Description Md */
+            description_md?: string | null;
             /** Base Location */
             base_location?: string | null;
             /** Posted Date */
@@ -703,6 +705,8 @@ export interface components {
             posted_date: unknown;
             /** Description */
             description: unknown;
+            /** Description Md */
+            description_md?: unknown;
             /** First Seen */
             first_seen: unknown;
             /** Last Seen */
@@ -1182,6 +1186,8 @@ export interface components {
             posted_date: unknown;
             /** Description */
             description: unknown;
+            /** Description Md */
+            description_md?: unknown;
             /** First Seen */
             first_seen: unknown;
             /** Last Seen */
@@ -1397,6 +1403,8 @@ export interface components {
             /** Events */
             events: components["schemas"]["LifecycleEvent"][];
             application: components["schemas"]["Application"] | null;
+            sections?: components["schemas"]["JobSections"] | null;
+            key_facts?: components["schemas"]["KeyFacts"] | null;
         };
         /** JobListEnvelope */
         JobListEnvelope: {
@@ -1431,6 +1439,8 @@ export interface components {
             posted_date: unknown;
             /** Description */
             description: unknown;
+            /** Description Md */
+            description_md?: unknown;
             /** First Seen */
             first_seen: unknown;
             /** Last Seen */
@@ -1471,10 +1481,48 @@ export interface components {
             notes?: unknown;
         };
         /**
+         * JobSections
+         * @description The deterministic split (spec 050) — one optional field per section.
+         */
+        JobSections: {
+            /** About The Role */
+            about_the_role?: string | null;
+            /** Responsibilities */
+            responsibilities?: string | null;
+            /** Requirements */
+            requirements?: string | null;
+            /** Nice To Have */
+            nice_to_have?: string | null;
+            /** Benefits */
+            benefits?: string | null;
+            /** About The Company */
+            about_the_company?: string | null;
+            /** Other */
+            other?: string | null;
+        };
+        /**
          * JobStatus
          * @enum {string}
          */
         JobStatus: "new" | "queued" | "ready" | "applied" | "interviewing" | "offer" | "rejected" | "withdrawn" | "archived" | "expired";
+        /**
+         * KeyFacts
+         * @description The deterministic key facts (spec 050) — only the ones stated.
+         */
+        KeyFacts: {
+            /** Salary Range */
+            salary_range?: string | null;
+            /** Languages */
+            languages?: string[] | null;
+            /** Seniority */
+            seniority?: string | null;
+            /** Contract Type */
+            contract_type?: string | null;
+            /** Onsite Remote */
+            onsite_remote?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+        };
         /** LifecycleEvent */
         LifecycleEvent: {
             /** Id */
@@ -1697,6 +1745,8 @@ export interface components {
             posted_date: unknown;
             /** Description */
             description: unknown;
+            /** Description Md */
+            description_md?: unknown;
             /** First Seen */
             first_seen: unknown;
             /** Last Seen */

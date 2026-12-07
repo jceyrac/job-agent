@@ -1,0 +1,26 @@
+{
+  "about_the_role": [
+    "about the role", "the role", "about this role", "about the job", "your role",
+    "what you'll do", "a propos du poste", "le poste", "votre role", "uber die rolle", "deine rolle"
+  ],
+  "responsibilities": [
+    "responsibilities", "your responsibilities", "key responsibilities", "what you'll do",
+    "what you will do", "missions", "vos missions", "your missions", "aufgaben", "deine aufgaben", "ihre aufgaben"
+  ],
+  "requirements": [
+    "requirements", "what we're looking for", "what we are looking for", "qualifications",
+    "your profile", "you have", "must have", "prerequis", "exigences", "votre profil",
+    "anforderungen", "dein profil", "ihr profil", "you'll need", "you will need"
+  ],
+  "nice_to_have": [
+    "nice to have", "nice-to-have", "bonus", "bonus points", "preferred", "preferred qualifications", "boni"
+  ],
+  "benefits": [
+    "benefits", "what we offer", "what we offer you", "perks", "perks and benefits",
+    "why join us", "why work with us", "we offer", "avantages", "ce que nous offrons", "was wir bieten"
+  ],
+  "about_the_company": [
+    "about us", "about the company", "about the team", "who we are", "about", "our company",
+    "a propos de nous", "qui nous sommes", "notre entreprise", "uber uns", "wer wir sind", "uber das unternehmen"
+  ]
+}

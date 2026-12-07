@@ -195,6 +195,7 @@ def _posting_to_job(posting: dict):
         location=posting.get("location") or "",
         url=posting.get("url") or "",
         description=posting.get("description"),
+        description_md=posting.get("description_md"),
         base_location=posting.get("base_location"),
         posted_date=posted_date,
     )
@@ -276,6 +277,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     base_location TEXT,
     posted_date   TEXT,
     description   TEXT,
+    description_md TEXT,
     first_seen    TEXT NOT NULL,
     last_seen     TEXT NOT NULL,
     FOREIGN KEY (company_id) REFERENCES companies(id)
@@ -2277,11 +2279,11 @@ class JobStorage:
             """INSERT INTO jobs (
                    id, title, company, company_id, url, canonical_url, norm_title, norm_company,
                    source, location, base_location,
-                   posted_date, description, first_seen, last_seen, monitored_company_id
+                   posted_date, description, description_md, first_seen, last_seen, monitored_company_id
                ) VALUES (
                    :id, :title, :company, :company_id, :url, :canonical_url, :norm_title, :norm_company,
                    :source, :location, :base_location,
-                   :posted_date, :description, :now, :now, :monitored_company_id
+                   :posted_date, :description, :description_md, :now, :now, :monitored_company_id
                )
                ON CONFLICT(id) DO UPDATE SET
                    last_seen  = excluded.last_seen,
@@ -2305,6 +2307,7 @@ class JobStorage:
                 "base_location": getattr(job, "base_location", None),
                 "posted_date":   str(getattr(job, "posted_date", "") or ""),
                 "description":   getattr(job, "description", None),
+                "description_md": getattr(job, "description_md", None),
                 "now":           now,
                 "monitored_company_id": monitored_company_id,
             },
@@ -3576,6 +3579,7 @@ class JobStorage:
             row = conn.execute(
                 """SELECT j.id, j.title, j.company, j.company_id, j.url, j.source,
                           j.location, j.base_location, j.posted_date, j.description,
+                          j.description_md,
                           j.first_seen, j.last_seen, j.extracted_at, j.extracted_by,
                           j.monitored_company_id,
                           j.canonical_url, j.norm_title, j.norm_company,

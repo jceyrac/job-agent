@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "job_agent API",
-    "version": "SNAPSHOT"
+    "version": "unknown"
   },
   "paths": {
     "/health": {
@@ -2748,6 +2748,17 @@
             ],
             "title": "Description"
           },
+          "description_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Md"
+          },
           "base_location": {
             "anyOf": [
               {
@@ -2851,6 +2862,9 @@
           },
           "description": {
             "title": "Description"
+          },
+          "description_md": {
+            "title": "Description Md"
           },
           "first_seen": {
             "title": "First Seen"
@@ -4134,6 +4148,9 @@
           "description": {
             "title": "Description"
           },
+          "description_md": {
+            "title": "Description Md"
+          },
           "first_seen": {
             "title": "First Seen"
           },
@@ -4722,6 +4739,26 @@
                 "type": "null"
               }
             ]
+          },
+          "sections": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobSections"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key_facts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeyFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -4798,6 +4835,9 @@
           },
           "description": {
             "title": "Description"
+          },
+          "description_md": {
+            "title": "Description Md"
           },
           "first_seen": {
             "title": "First Seen"
@@ -4891,6 +4931,91 @@
         ],
         "title": "JobPrepare"
       },
+      "JobSections": {
+        "properties": {
+          "about_the_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About The Role"
+          },
+          "responsibilities": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsibilities"
+          },
+          "requirements": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirements"
+          },
+          "nice_to_have": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nice To Have"
+          },
+          "benefits": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benefits"
+          },
+          "about_the_company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About The Company"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "JobSections",
+        "description": "The deterministic split (spec 050) \u2014 one optional field per section."
+      },
       "JobStatus": {
         "type": "string",
         "enum": [
@@ -4906,6 +5031,83 @@
           "expired"
         ],
         "title": "JobStatus"
+      },
+      "KeyFacts": {
+        "properties": {
+          "salary_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Range"
+          },
+          "languages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Languages"
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority"
+          },
+          "contract_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
+          },
+          "onsite_remote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onsite Remote"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "KeyFacts",
+        "description": "The deterministic key facts (spec 050) \u2014 only the ones stated."
       },
       "LifecycleEvent": {
         "properties": {
@@ -5427,6 +5629,9 @@
           },
           "description": {
             "title": "Description"
+          },
+          "description_md": {
+            "title": "Description Md"
           },
           "first_seen": {
             "title": "First Seen"

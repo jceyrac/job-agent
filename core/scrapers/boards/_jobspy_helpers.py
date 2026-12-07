@@ -50,8 +50,11 @@ def dataframe_to_postings(df, source: str) -> list[JobPosting]:
         s_max = None if (s_max is None or (isinstance(s_max, float) and math.isnan(s_max))) else int(s_max)
         salary = f"{currency} {s_min or 0:,}–{s_max or 0:,}".strip() if (s_min or s_max) else None
 
-        # Description — strip HTML/markdown to plain text
+        # Description — JobSpy returns Markdown (description_format='markdown').
+        # Keep it as description_md (K1) and also emit a flattened plain text so
+        # the scorer/cv_agent/dedup/parity readers stay byte-identical to today.
         raw_description = row.get("description") or ""
+        description_md = raw_description or None
         description = raw_description
         if description:
             description = re.sub(r"<[^>]+>", " ", description)
@@ -104,6 +107,7 @@ def dataframe_to_postings(df, source: str) -> list[JobPosting]:
             url=str(row.get("job_url") or ""),
             posted_date=posted_date if isinstance(posted_date, date) else None,
             description=description or None,
+            description_md=description_md,
             tags=[],
             salary=salary,
             work_mode=work_mode,

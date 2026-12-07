@@ -237,6 +237,7 @@ class CatalogueJob(ApiModel):
     base_location: Any
     posted_date: Any
     description: Any
+    description_md: Any = None
     first_seen: Any
     last_seen: Any
     extracted_at: Any
@@ -351,6 +352,7 @@ class BatchPosting(ApiModel):
     url: str | None = None
     location: str | None = None
     description: str | None = None
+    description_md: str | None = None
     base_location: str | None = None
     posted_date: str | None = None
     monitored_company_id: int | None = None
@@ -423,6 +425,7 @@ class FeedItem(ApiModel):
     base_location: Any
     posted_date: Any
     description: Any
+    description_md: Any = None
     first_seen: Any
     last_seen: Any
     extracted_at: Any
@@ -475,6 +478,7 @@ class JobPrepare(ApiModel):
     base_location: Any
     posted_date: Any
     description: Any
+    description_md: Any = None
     first_seen: Any
     last_seen: Any
     extracted_at: Any
@@ -595,12 +599,35 @@ class ApplicationUpdate(ApiModel):
     cover_letter: str
 
 
+class JobSections(ApiModel):
+    """The deterministic split (spec 050) — one optional field per section."""
+    about_the_role: str | None = None
+    responsibilities: str | None = None
+    requirements: str | None = None
+    nice_to_have: str | None = None
+    benefits: str | None = None
+    about_the_company: str | None = None
+    other: str | None = None
+
+
+class KeyFacts(ApiModel):
+    """The deterministic key facts (spec 050) — only the ones stated."""
+    salary_range: str | None = None
+    languages: list[str] | None = None
+    seniority: str | None = None
+    contract_type: str | None = None
+    onsite_remote: str | None = None
+    start_date: str | None = None
+
+
 class JobDetailResponse(ApiModel):
     job: JobPrepare
     scores: list[Score]
     lifecycle: LifecycleSummary
     events: list[LifecycleEvent]
     application: Application | None
+    sections: JobSections | None = None
+    key_facts: KeyFacts | None = None
 
 
 # ── read:me — stats / dashboard / applications ───────────────────────────────

@@ -10,6 +10,7 @@ from core.profiles import SearchProfile
 from core.storage import JobStorage
 from core.transitions import allowed_next_statuses, is_allowed
 from core.feed_filter import FeedFilter, apply as apply_feed_filter, facet_counts
+from core.description_sections import extract_key_facts, split_flat_text, split_sections
 
 from api.deps import AuthContext, get_user_db, require_scope
 from api.serializers import to_model, to_model_list
@@ -151,13 +152,38 @@ def job_detail(
     job = db.get_job_for_prepare(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    sections, key_facts = _compute_sections(db, job)
     return schemas.JobDetailResponse(
         job=to_model(schemas.JobPrepare, job),
         scores=to_model_list(schemas.Score, db.get_user_scores_for_job(job_id)),
         lifecycle=to_model(schemas.LifecycleSummary, db.get_lifecycle_summary(job_id)),
         events=to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id)),
         application=to_model(schemas.Application, db.get_application(job_id)),
+        sections=schemas.JobSections(**sections) if sections else None,
+        key_facts=schemas.KeyFacts(**key_facts) if key_facts is not None else None,
     )
+
+
+def _compute_sections(db: JobStorage, job: dict) -> tuple[dict | None, dict | None]:
+    """Compute sections + key facts on read, gated by the render/precision flags.
+
+    `job_sections_enabled` (default off) is the render switch — off returns
+    nothing (today's page). `flat_split_enabled` (default off) gates the
+    best-effort split of jobs that have no `description_md` (E2/F1).
+    """
+    enabled = (db.get_config("job_sections_enabled") or "").strip().lower()
+    if enabled not in ("1", "true", "on", "yes"):
+        return None, None
+    md = job.get("description_md") or ""
+    flat = job.get("description") or ""
+    source = md or flat
+    key_facts = extract_key_facts(source)
+    if md:
+        sections = split_sections(md)
+    else:
+        flat_enabled = (db.get_config("flat_split_enabled") or "").strip().lower()
+        sections = split_flat_text(flat) if flat_enabled in ("1", "true", "on", "yes") else None
+    return sections, key_facts
 
 
 @router.get("/stats", response_model=schemas.Stats)
