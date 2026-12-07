@@ -31,7 +31,7 @@ export function ActionBar({
   onChanged,
 }: {
   jobId: string;
-  onChanged: (status: string, undo: UndoPayload | null) => void;
+  onChanged: (status: string, undo: UndoPayload | null, occurredAt?: string) => void;
 }) {
   const [transitions, setTransitions] = useState<Transition[] | null>(null);
   const [archiveSheet, setArchiveSheet] = useState(false);
@@ -55,7 +55,7 @@ export function ActionBar({
     setError(null);
     try {
       const r = await api.setStatus(jobId, status, occurredAt, notes);
-      onChanged(status, r.undo);
+      onChanged(status, r.undo, occurredAt);
       setArchiveSheet(false);
       setReason(null);
       setNote("");

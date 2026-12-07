@@ -9,8 +9,18 @@ const BUCKETS = [
   { key: "closed", label: "Closed", statuses: ["rejected", "withdrawn", "archived", "expired"] },
 ];
 
+// J10 — status filter chips for the Closed tab (multi-status GET /feed).
+const CLOSED_FILTERS: { value: string | null; label: string }[] = [
+  { value: null, label: "All" },
+  { value: "archived", label: "Archived" },
+  { value: "rejected", label: "Rejected" },
+  { value: "withdrawn", label: "Withdrawn" },
+  { value: "expired", label: "Expired" },
+];
+
 export function ApplicationsPage() {
   const [active, setActive] = useState("prepare");
+  const [closedFilter, setClosedFilter] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<FeedJob[]>([]);
   const [loading, setLoading] = useState(false);
@@ -27,13 +37,14 @@ export function ApplicationsPage() {
   useEffect(() => {
     const b = BUCKETS.find((x) => x.key === active);
     if (!b) return;
+    const statuses = active === "closed" && closedFilter ? [closedFilter] : b.statuses;
     setLoading(true);
     api
-      .feed(200, 0, { status: b.statuses })
+      .feed(200, 0, { status: statuses })
       .then((r) => setJobs(r.items.map(toFeedJob)))
       .catch(() => setJobs([]))
       .finally(() => setLoading(false));
-  }, [active]);
+  }, [active, closedFilter]);
 
   return (
     <div>
@@ -52,6 +63,20 @@ export function ApplicationsPage() {
           </button>
         ))}
       </div>
+      {active === "closed" && (
+        <div className="feed__chips" role="group" aria-label="Closed status">
+          {CLOSED_FILTERS.map((f) => (
+            <button
+              key={f.value ?? "all"}
+              className={`chip ${closedFilter === f.value ? "active" : ""}`}
+              aria-pressed={closedFilter === f.value}
+              onClick={() => setClosedFilter(f.value)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
       {loading && <div className="loading-row">Loading…</div>}
       {!loading && jobs.map((j) => <JobRow key={j.id} job={j} />)}
       {!loading && jobs.length === 0 && (

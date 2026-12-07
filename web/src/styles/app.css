@@ -114,6 +114,7 @@
   .rail { display: flex; }
   .shell__main { padding-bottom: var(--space-4); }
   .action-bar { bottom: var(--space-2); }
+  .confirmation-bar { bottom: calc(var(--hit) + var(--space-4)); }
 }
 
 /* Feed */
@@ -369,6 +370,24 @@
 }
 .undo-bar span { color: var(--text); font-size: var(--fs-body); }
 .undo-bar button { color: var(--accent-fg); border: none; background: none; }
+
+/* Confirmation toast after an in-place status change (J9) — sits above the sticky action bar */
+.confirmation-bar {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--bottom-nav-h) + var(--hit) + var(--space-4) + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  z-index: 25;
+  font-size: var(--fs-body);
+}
 
 /* Bottom sheet (archive reason) + action-bar error */
 .sheet-backdrop {

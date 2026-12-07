@@ -60,3 +60,11 @@ Fixes (J1–J8), in page order:
 - **J8 Streamlit link:** move "Open in Streamlit" into the ⋯ menu of the action bar (or the top bar), not a page-body link.
 
 Tokens and components only from the design system (`ScoreBadge`, `StatusPill`, `AttrPill`, cards = `surface` + `border` + 12 px radius, `accent-fg` for links). Same accessibility bar (Lighthouse 100, 44 px targets).
+
+## PO check on prod, 2026-12-07 (flag on)
+Clean overall. Two findings:
+- **J9 — No feedback after a status change that stays on the page.** Un-archive (and any move that isn't archive/queue, e.g. Applied, Back to feed, Re-open) writes correctly, but the page doesn't update until a reload: same status pill, same action bar. After every successful status change: refetch the job and its `next-statuses`, update the pill, timeline and action bar in place, and show a short confirmation bar ("Moved back to the Feed", "Marked as applied · 4 Dec"). Vitest: after un-archive, the pill and the actions change without a reload.
+- **J10 — Archived jobs are hard to find.** They're in Applications › Closed, mixed with rejected, withdrawn and expired, and nothing points there. Fix:
+  - Closed tab gets filter chips: All · Archived · Rejected · Withdrawn · Expired (multi-status `GET /feed`, already supported).
+  - The Undo bar after an archive reads "Archived · Undo" and, once it closes, nothing else is needed; but the job page of an archived job shows the status pill and "Un-archive" at the top.
+  - The Feed stays "new jobs only"; no status filter there (keeps triage focused).

@@ -16,3 +16,12 @@ export function ageOf(dateStr: string | null): string {
 export function formatCount(n: number): string {
   return n.toLocaleString("en-US");
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-04" → "4 Dec"; returns the input unchanged when unparseable. */
+export function shortDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}

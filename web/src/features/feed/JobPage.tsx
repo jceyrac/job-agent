@@ -14,6 +14,7 @@ import { StatusPill } from "../../components/StatusPill";
 import { AttrPill } from "../../components/AttrPill";
 import { ActionBar } from "../job/ActionBar";
 import { NoteEditor } from "../job/NoteEditor";
+import { statusChangeOutcome } from "./jobPageState";
 
 interface LifecycleEventView {
   id: number;
@@ -52,6 +53,8 @@ export function JobPage() {
   const [error, setError] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [statusVersion, setStatusVersion] = useState(0);
+  const [confirmation, setConfirmation] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -81,13 +84,22 @@ export function JobPage() {
 
   useEffect(load, [load]);
 
-  function handleChanged(status: string, undo: UndoPayload | null) {
-    if (undo) {
-      const message =
-        status === "archived" ? "Archived" : status === "queued" ? "To prepare" : status;
-      navigate("/", { state: { pendingUndo: { jobId: id, message, undo } } });
+  useEffect(() => {
+    if (!confirmation) return;
+    const t = setTimeout(() => setConfirmation(null), 4000);
+    return () => clearTimeout(t);
+  }, [confirmation]);
+
+  function handleChanged(status: string, undo: UndoPayload | null, occurredAt?: string) {
+    const outcome = statusChangeOutcome(status, undo, occurredAt);
+    if (outcome.kind === "navigate") {
+      navigate("/", {
+        state: { pendingUndo: { jobId: id, message: outcome.message, undo: outcome.undo } },
+      });
     } else {
       load();
+      setStatusVersion((v) => v + 1);
+      setConfirmation(outcome.confirmation);
     }
   }
 
@@ -248,8 +260,17 @@ export function JobPage() {
         </section>
       )}
 
-      {/* J7 — sticky action bar */}
-      {webActionsEnabled && <ActionBar jobId={job.id} onChanged={handleChanged} />}
+      {/* J7 — sticky action bar (re-keyed after a change so next-statuses refetch) */}
+      {webActionsEnabled && (
+        <ActionBar key={statusVersion} jobId={job.id} onChanged={handleChanged} />
+      )}
+
+      {/* J9 — confirmation after an in-place status change */}
+      {confirmation && (
+        <div className="confirmation-bar" role="status">
+          {confirmation}
+        </div>
+      )}
     </div>
   );
 }
