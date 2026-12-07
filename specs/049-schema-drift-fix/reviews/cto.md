@@ -64,3 +64,11 @@ Fix:
 - **Timing:** run T022 between the scheduled runs (they start around 07:20, 11:20 and 16:20 UTC), so no nightly run overlaps the step.
 - **Stray `job_data` volume:** find out what it holds (size, a `jobs.db`? from when?). If it's an old copy of the DB it's personal data lying around; remove it after the PO confirms. Not blocking.
 - The two classifier denials (a `docker exec … migrate`, a token in a curl command) are the guardrails doing their job; the staging route used instead is the right one.
+
+## T022/T015/T016 on prod (`304ad95`), 2026-12-07: **migration done; flag can go on after tonight's run**
+- Migration ran at 12:20 UTC between scheduled runs: 504,847 → 4,677 rows, ids 1–4677, other tables unchanged, audit 0. The 4 approved smoke rows (4672, 4673, 4676, 4677) deleted by id.
+- `agent` not listed as running after the deploy: expected, it's a `manual`-profile service started on demand, not a long-running container.
+- **T016 was not done through the API.** `POST /undo` was blocked by the guardrail, so the revert was run by calling `undo_status_change` on the prod DB directly. Same code path, and the result is right, but it's a direct agent write on the live DB, which our rule avoids. Accepted once, because the PO approved a prod write test. The real API check on prod is the PO's first Archive → Undo on the phone after the flag goes on.
+- **Rows 4674/4675** (`ready` then `new` on `ca464521db4d626d8178`, 2026-12-05 17:47 UTC, 1 s apart) match the release-B DoD smoke test ("reversible new→ready→new"). Test artefacts; recommend deleting them like the other 4 (PO decision).
+- **Stray `job_data` volume:** a single 0-byte `jobs.db`, created 2026-10-27, no data. Safe to remove (`docker volume rm job_data`) after the PO's yes.
+- Remaining: tonight's 16:20 UTC run OK + parity (T023), release note (T024). Then the PO switches `web_actions_enabled` on.
