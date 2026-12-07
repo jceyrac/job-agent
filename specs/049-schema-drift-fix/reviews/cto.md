@@ -57,3 +57,10 @@ Fix:
 - **M4 — Migration on every deploy.** It's idempotent, so fine to keep in `deploy.sh`, but log "no drift — nothing to do" clearly so future deploys aren't confusing, and skip stopping the writers when the audit already exits 0.
 
 **Next:** fix M1–M4, rerun the staging rehearsal through `staging.sh` + the API, then dry-run the `deploy.sh` section on verva (M1). Then T022 with the PO's go.
+
+## Re-review `ef2adb2`, 2026-12-07: **M1–M4 fixed → T022 may run with the PO's go**
+- M1 confirmed on verva: both `job-agent_job_data` (the live one, mounted by `job-tracker`) and a stray `job_data` volume exist, so the old step would have hit the wrong one. `deploy.sh` now uses `docker compose run --rm --no-deps tracker`; the dry-run read prod's counts (504,847 history rows, 3,064 jobs) and the 10 drifts. Scripts refuse a missing or empty DB.
+- M2 `worker` + `agent` stopped; M3 write → Undo through the staging API with `history_id` 4677 and a byte-identical restore; M4 audit-first skip.
+- **Timing:** run T022 between the scheduled runs (they start around 07:20, 11:20 and 16:20 UTC), so no nightly run overlaps the step.
+- **Stray `job_data` volume:** find out what it holds (size, a `jobs.db`? from when?). If it's an old copy of the DB it's personal data lying around; remove it after the PO confirms. Not blocking.
+- The two classifier denials (a `docker exec … migrate`, a token in a curl command) are the guardrails doing their job; the staging route used instead is the right one.
