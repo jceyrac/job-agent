@@ -44,3 +44,18 @@ def test_emphasis_kept():
     md = html_to_markdown("<p><strong>Bold</strong> and <em>italic</em></p>")
     assert "**Bold**" in md
     assert "*italic*" in md
+
+
+def test_strong_section_title_becomes_heading():
+    # ATS descriptions mark section titles with <strong>, not <h2>.
+    md = html_to_markdown(
+        "<p><strong>Why join us</strong></p><p>Brex is a platform.</p>"
+        "<p><strong>Requirements</strong></p><p>5 years PM.</p>"
+    )
+    assert "## Why join us" in md
+    assert "## Requirements" in md
+
+
+def test_bold_inside_paragraph_not_a_heading():
+    md = html_to_markdown("<p>We need <strong>5 years</strong> of PM experience.</p>")
+    assert md == "We need **5 years** of PM experience."  # inline bold, not a heading

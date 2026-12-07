@@ -25,6 +25,16 @@ def _clean_text(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _bold_heading(text: str) -> str | None:
+    """A block that is *only* bold short text is a section title (ATS `<strong>`)."""
+    t = text.strip()
+    if t.startswith("**") and t.endswith("**") and t.count("**") == 2:
+        inner = t[2:-2].strip()
+        if inner and len(inner) <= 80 and "**" not in inner:
+            return inner
+    return None
+
+
 def _link_href(href: str | None) -> str | None:
     if not href:
         return None
@@ -90,12 +100,18 @@ def html_to_markdown(html: str) -> str:
                         lines.append(f"{bullet} {text}")
             elif name in _BLOCK_TAGS:
                 text = _clean_text(_render_inline(child))
-                if text:
+                heading = _bold_heading(text) if text else None
+                if heading:
+                    lines.append(f"## {heading}")
+                elif text:
                     lines.append(text)
             else:
                 # Inline tag at the top level (a/strong/em/…) — render it.
                 text = _clean_text(_render_inline(child))
-                if text:
+                heading = _bold_heading(text) if text else None
+                if heading:
+                    lines.append(f"## {heading}")
+                elif text:
                     lines.append(text)
 
     _walk(soup)
