@@ -34,6 +34,15 @@ def _strip_accents(s: str) -> str:
     )
 
 
+def _fold_punct(s: str) -> str:
+    """Fold curly quotes/dashes to ASCII so "what you'll do" matches "what you’ll do"."""
+    return (
+        s.replace("‘", "'").replace("’", "'")
+         .replace("“", '"').replace("”", '"')
+         .replace("–", "-").replace("—", "-")
+    )
+
+
 def load_vocabulary() -> dict[str, list[str]]:
     """The heading vocabulary: `section -> [lowercased, accent-folded phrases]`.
 
@@ -47,7 +56,7 @@ def load_vocabulary() -> dict[str, list[str]]:
     with open(_VOCAB_PATH, encoding="utf-8") as fh:
         raw = json.load(fh)
     vocab = {
-        section: [_strip_accents(p).lower() for p in phrases]
+        section: [_strip_accents(_fold_punct(p)).lower() for p in phrases]
         for section, phrases in raw.items()
     }
     _vocab_cache = (now, vocab)
@@ -57,7 +66,7 @@ def load_vocabulary() -> dict[str, list[str]]:
 def _normalize_heading(line: str) -> str:
     h = re.sub(r"^#{1,6}\s*", "", line.strip())
     h = re.sub(r"[*_`>]", "", h)
-    return _strip_accents(h).strip(" .:;-").lower()
+    return _strip_accents(_fold_punct(h)).strip(" .:;-").lower()
 
 
 def _section_for_heading(heading: str, vocab: dict) -> str | None:

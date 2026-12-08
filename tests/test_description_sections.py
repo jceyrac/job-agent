@@ -229,3 +229,9 @@ def test_keyword_fallback_skills_youll_develop_is_benefits():
     s = split_sections("**Skills you'll develop**\n- Mentorship and ownership")
     assert "Mentorship and ownership" in s["benefits"]
     assert "requirements" not in s
+
+
+def test_curly_apostrophe_folded():
+    # JobSpy/Greenhouse emit U+2019 (') — must match the straight-apostrophe vocab.
+    s = split_sections("**What you’ll do**\n- Ship the roadmap")
+    assert "Ship the roadmap" in s["responsibilities"]
