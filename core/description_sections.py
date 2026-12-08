@@ -191,9 +191,19 @@ _SALARY_AMOUNT_CURRENCY_RE = re.compile(
 _LANGUAGES = {
     "english", "french", "german", "spanish", "italian", "dutch", "portuguese",
 }
-_SENIORITY = {
-    "junior", "mid-level", "mid level", "senior", "staff", "lead", "principal",
-    "director", "head of", "vp of", "c-level",
+# Raw phrase → clean display label (P2: Junior/Mid/Senior/Lead/Head of/Director).
+_SENIORITY_LABELS = {
+    "junior": "Junior",
+    "mid-level": "Mid",
+    "mid level": "Mid",
+    "senior": "Senior",
+    "staff": "Senior",
+    "lead": "Lead",
+    "principal": "Lead",
+    "director": "Director",
+    "head of": "Head of",
+    "vp of": "Director",
+    "c-level": "Director",
 }
 
 
@@ -212,17 +222,30 @@ def _salary_sized(amount: str) -> bool:
     return False
 
 
+def _clean_amount(a: str) -> str:
+    """Normalize a matched amount: drop a trailing separator (a cut-off range
+    end like "90,000,") and any internal spaces."""
+    a = a.strip().rstrip(".,'")
+    return re.sub(r"\s+", "", a)
+
+
+def _fmt_salary(cur: str, amount: str) -> str:
+    """Currency + amount: symbol currencies (€ $ £) are glued, ISO codes spaced."""
+    a = _clean_amount(amount)
+    return f"{cur}{a}" if len(cur) == 1 else f"{cur} {a}"
+
+
 def _extract_salary(text: str) -> str | None:
     m = _SALARY_RE.search(text)
     if m:
         cur, lo, hi = m.group(1), m.group(2), m.group(3)
-        return f"{cur} {lo}–{hi}".strip()
+        return f"{_fmt_salary(cur, lo)}–{_clean_amount(hi)}"
     m = _SALARY_SINGLE_RE.search(text)
     if m and _salary_sized(m.group(2)):
-        return f"{m.group(1)} {m.group(2)}".strip()
+        return _fmt_salary(m.group(1), m.group(2))
     m = _SALARY_AMOUNT_CURRENCY_RE.search(text)
     if m and _salary_sized(m.group(1)):
-        return f"{m.group(1)} {m.group(2)}".strip()
+        return _fmt_salary(m.group(2), m.group(1))
     return None
 
 
@@ -234,9 +257,9 @@ def _extract_languages(text: str) -> list[str] | None:
 
 def _extract_seniority(text: str) -> str | None:
     low = text.lower()
-    for s in sorted(_SENIORITY, key=len, reverse=True):
-        if s in low:
-            return s
+    for phrase in sorted(_SENIORITY_LABELS, key=len, reverse=True):
+        if phrase in low:
+            return _SENIORITY_LABELS[phrase]
     return None
 
 

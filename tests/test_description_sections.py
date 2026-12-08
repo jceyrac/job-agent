@@ -68,6 +68,12 @@ def test_extract_key_facts_salary_range():
     assert facts["salary_range"] == "CHF 120k–160k"
 
 
+def test_extract_key_facts_salary_range_no_stray_comma():
+    # "€ 90,000,–120,000" (German trailing separator) → "€90,000–120,000".
+    facts = extract_key_facts("Compensation: € 90,000,–120,000 per year.")
+    assert facts["salary_range"] == "€90,000–120,000"
+
+
 def test_extract_key_facts_fr_de_salary():
     assert "salary_range" in extract_key_facts("Salaire : 120.000 € par an")
     assert "salary_range" in extract_key_facts("Gehalt: EUR 90.000")
@@ -82,15 +88,23 @@ def test_extract_key_facts_small_budget_not_salary():
 
 
 def test_extract_key_facts_salary_sized_kept():
-    assert extract_key_facts("Salary: €120,000 per year.")["salary_range"] == "€ 120,000"
+    assert extract_key_facts("Salary: €120,000 per year.")["salary_range"] == "€120,000"
     assert "salary_range" in extract_key_facts("Compensation: €5000/month")
-    assert extract_key_facts("Comp: £90k + equity.")["salary_range"] == "£ 90k"
+    assert extract_key_facts("Comp: £90k + equity.")["salary_range"] == "£90k"
 
 
 def test_extract_key_facts_languages_seniority():
     facts = extract_key_facts("Senior PM. Fluent in English and French.")
-    assert facts["seniority"] == "senior"
+    assert facts["seniority"] == "Senior"
     assert set(facts["languages"]) >= {"english", "french"}
+
+
+def test_extract_key_facts_seniority_clean_labels():
+    assert extract_key_facts("Junior PM role.")["seniority"] == "Junior"
+    assert extract_key_facts("Mid-level PM role.")["seniority"] == "Mid"
+    assert extract_key_facts("Lead Product Manager.")["seniority"] == "Lead"
+    assert extract_key_facts("Head of Product.")["seniority"] == "Head of"
+    assert extract_key_facts("Director of Product.")["seniority"] == "Director"
 
 
 def test_extract_key_facts_absent_not_emitted():
