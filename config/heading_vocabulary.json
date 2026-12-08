@@ -10,7 +10,10 @@
   "requirements": [
     "requirements", "what we're looking for", "what we are looking for", "qualifications",
     "your profile", "you have", "must have", "prerequis", "exigences", "votre profil",
-    "anforderungen", "dein profil", "ihr profil", "you'll need", "you will need"
+    "anforderungen", "dein profil", "ihr profil", "you'll need", "you will need",
+    "who you are", "about you", "you are", "what you bring", "profil recherche",
+    "ce que nous recherchons", "das bringst du mit", "was du mitbringst",
+    "required skills and experience"
   ],
   "nice_to_have": [
     "nice to have", "nice-to-have", "bonus", "bonus points", "preferred", "preferred qualifications", "boni"

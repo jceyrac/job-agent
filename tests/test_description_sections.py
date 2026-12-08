@@ -160,3 +160,72 @@ def test_inline_bold_not_a_heading():
     s = split_sections("We need **5 years** of experience, not a section title.")
     assert "requirements" not in s
     assert "5 years" in s["about_the_role"]
+
+
+# Real JobSpy Markdown from staging job a4a0a6adf613f8c9705f (Check Point Software,
+# Senior Product Manager). "Who you are" is a Requirements heading, not "other".
+CHECKPOINT_MD = (
+    "**Job Description**\n"
+    "Securing AI apps and agents is one of the most important problems of our generation.\n\n"
+    "**What You Will Do**\n"
+    "- Define what an incident means for AI apps and agents\n"
+    "- Own the roadmap for your area\n\n"
+    "**Qualifications**\n"
+    "**Who you are**\n"
+    "- You have 5+ years of product management experience\n"
+    "- You write clearly, and you can explain the same idea to a CISO and to a developer\n\n"
+    "**Why you'll like it here**\n"
+    "- An open problem. Companies are putting agents into production faster than they can understand them"
+)
+
+
+def test_split_checkpoint_who_you_are_is_requirements():
+    s = split_sections(CHECKPOINT_MD)
+    assert "You have 5+ years of product management experience" in s["requirements"]
+    assert "Define what an incident means" in s["responsibilities"]
+    # "Why you'll like it here" isn't in the vocabulary yet → still "other".
+    assert "An open problem" in s["other"]
+
+
+def test_new_requirements_headings_en_fr_de():
+    s = split_sections(
+        "**About you**\n- Rust\n\n"
+        "**Profil recherché**\n- 5 ans\n\n"
+        "**Das bringst du mit**\n- 5 Jahre\n\n"
+        "**Required Skills and Experience:**\n- Python"
+    )
+    assert "Rust" in s["requirements"]
+    assert "5 ans" in s["requirements"]
+    assert "5 Jahre" in s["requirements"]
+    assert "Python" in s["requirements"]
+
+
+# Real JobSpy Markdown from staging job 8a456972d4a2c58c1180 (Coinbase, Senior PM).
+# "Required Skills and Experience:" maps to requirements.
+COINBASE_MD = (
+    "**What you'll do:**\n"
+    "- Own the India product strategy, multi-year roadmap and business outcomes\n\n"
+    "**Required Skills and Experience:**\n"
+    "- 8+ years of product management experience\n"
+    "- Deep understanding of the Indian market"
+)
+
+
+def test_split_coinbase_required_skills_experience():
+    s = split_sections(COINBASE_MD)
+    assert "Own the India product strategy" in s["responsibilities"]
+    assert "8+ years of product management experience" in s["requirements"]
+
+
+def test_keyword_fallback_stems():
+    # Singular/variant headings the exact vocab misses, caught by the stems.
+    s = split_sections("**Responsibility**\n- Ship\n\n**Required Experience**\n- 5 years")
+    assert "Ship" in s["responsibilities"]
+    assert "5 years" in s["requirements"]
+
+
+def test_keyword_fallback_skills_youll_develop_is_benefits():
+    # "skills" would naively map to requirements, but "develop" (growth) → benefits.
+    s = split_sections("**Skills you'll develop**\n- Mentorship and ownership")
+    assert "Mentorship and ownership" in s["benefits"]
+    assert "requirements" not in s

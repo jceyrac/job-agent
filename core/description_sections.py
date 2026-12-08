@@ -71,6 +71,38 @@ def _section_for_heading(heading: str, vocab: dict) -> str | None:
     return None
 
 
+# Keyword fallback (substring) — checked in this fixed order after exact-vocab
+# matching returns nothing. Each keyword is a lowercased, accent-folded stem.
+# Order matters: benefits runs first so a growth heading like
+# "Skills you'll develop" beats the requirements "skills" stem.
+_KEYWORD_FALLBACK: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("benefits", (
+        "benefit", "perks", "offer", "avantages", "vorteile", "wir bieten",
+        "develop", "learn", "grow",
+    )),
+    ("about_the_company", ("about us", "who we are", "uber uns", "a propos")),
+    ("responsibilities", (
+        "responsibilit", "what you'll do", "your role", "missions", "aufgaben",
+    )),
+    ("requirements", (
+        "requir", "qualification", "skills", "experience", "profile", "profil",
+        "competences", "anforderungen",
+    )),
+)
+
+
+def _section_for_keyword(heading: str) -> str | None:
+    """Substring fallback after exact-vocab matching returns nothing."""
+    h = _normalize_heading(heading)
+    if not h:
+        return None
+    for section, keywords in _KEYWORD_FALLBACK:
+        for kw in keywords:
+            if kw in h:
+                return section
+    return None
+
+
 def _is_bold_title(line: str) -> bool:
     """A line that is only bold short text (`**Title**` / `**Title:**`) is a
     heading — JobSpy and many ATS use bold for section titles, not `##`."""
@@ -96,7 +128,7 @@ def split_sections(md: str) -> dict[str, str]:
     for line in (md or "").split("\n"):
         stripped = line.strip()
         if stripped.startswith("#") or _is_bold_title(stripped):
-            key = _section_for_heading(stripped, vocab) or "other"
+            key = _section_for_heading(stripped, vocab) or _section_for_keyword(stripped) or "other"
             if current is None:
                 # This is the first heading: the intro text becomes about_the_role.
                 if intro:
