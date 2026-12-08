@@ -1,11 +1,14 @@
 {
   "about_the_role": [
-    "about the role", "the role", "about this role", "about the job", "your role",
-    "a propos du poste", "le poste", "votre role", "uber die rolle", "deine rolle"
+    "about the role", "the role", "about this role", "about the job",
+    "a propos du poste", "le poste", "votre role", "uber die rolle", "deine rolle",
+    "why this role", "where you'll work", "logistics", "who you will partner with",
+    "job description"
   ],
   "responsibilities": [
     "responsibilities", "your responsibilities", "key responsibilities", "what you'll do",
-    "what you will do", "missions", "vos missions", "your missions", "aufgaben", "deine aufgaben", "ihre aufgaben"
+    "what you will do", "missions", "vos missions", "your missions", "aufgaben", "deine aufgaben", "ihre aufgaben",
+    "your role", "what success looks like", "the work", "what you'll be doing", "what you will own"
   ],
   "requirements": [
     "requirements", "what we're looking for", "what we are looking for", "qualifications",
@@ -13,17 +16,21 @@
     "anforderungen", "dein profil", "ihr profil", "you'll need", "you will need",
     "who you are", "about you", "you are", "what you bring", "profil recherche",
     "ce que nous recherchons", "das bringst du mit", "was du mitbringst",
-    "required skills and experience"
+    "required skills and experience",
+    "what you'll bring", "what we look for in you", "who would be a great fit",
+    "some things that might make you successful in a role like this"
   ],
   "nice_to_have": [
     "nice to have", "nice-to-have", "bonus", "bonus points", "preferred", "preferred qualifications", "boni"
   ],
   "benefits": [
     "benefits", "what we offer", "what we offer you", "perks", "perks and benefits",
-    "why join us", "why work with us", "we offer", "avantages", "ce que nous offrons", "was wir bieten"
+    "why join us", "why work with us", "we offer", "avantages", "ce que nous offrons", "was wir bieten",
+    "compensation", "pay transparency notice", "why you'll like it here", "why join"
   ],
   "about_the_company": [
     "about us", "about the company", "about the team", "who we are", "about", "our company",
-    "a propos de nous", "qui nous sommes", "notre entreprise", "uber uns", "wer wir sind", "uber das unternehmen"
+    "a propos de nous", "qui nous sommes", "notre entreprise", "uber uns", "wer wir sind", "uber das unternehmen",
+    "join us"
   ]
 }

@@ -179,7 +179,7 @@ def _compute_sections(db: JobStorage, job: dict) -> tuple[dict | None, dict | No
     source = md or flat
     key_facts = extract_key_facts(source)
     if md:
-        sections = split_sections(md)
+        sections = split_sections(md, title=job.get("title"))
     else:
         flat_enabled = (db.get_config("flat_split_enabled") or "").strip().lower()
         sections = split_flat_text(flat) if flat_enabled in ("1", "true", "on", "yes") else None

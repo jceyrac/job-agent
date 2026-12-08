@@ -112,6 +112,24 @@ def _section_for_keyword(heading: str) -> str | None:
     return None
 
 
+# Regex patterns (checked last) — company-agnostic shapes that a substring can't
+# express. "why stripe" / "why join …" → benefits; "Product at Brex" → company.
+_PATTERN_RULES: tuple[tuple[str, "re.Pattern[str]"], ...] = (
+    ("benefits", re.compile(r"^why\s+\w+\??$", re.IGNORECASE)),
+    ("about_the_company", re.compile(r"^\w+\s+at\s+\w+$", re.IGNORECASE)),
+)
+
+
+def _section_for_pattern(heading: str) -> str | None:
+    h = _normalize_heading(heading)
+    if not h:
+        return None
+    for section, pattern in _PATTERN_RULES:
+        if pattern.match(h):
+            return section
+    return None
+
+
 def _is_bold_title(line: str) -> bool:
     """A line that is only bold short text (`**Title**` / `**Title:**`) is a
     heading — JobSpy and many ATS use bold for section titles, not `##`."""
@@ -122,12 +140,55 @@ def _is_bold_title(line: str) -> bool:
     return bool(inner) and len(inner) <= 80 and "**" not in inner
 
 
-def split_sections(md: str) -> dict[str, str]:
+def _heading_text(stripped: str) -> str:
+    """The heading's visible text — `#`/`**` markers and a trailing colon removed."""
+    h = re.sub(r"^#{1,6}\s*", "", stripped.strip())
+    if h.startswith("**") and h.endswith("**"):
+        h = h[2:-2]
+    return h.strip().rstrip(":")
+
+
+def _is_list_item(line: str) -> bool:
+    """A markdown list item (`- `, `* `, `1. `…) is content, not a heading."""
+    t = line.lstrip()
+    if t.startswith(("- ", "* ", "+ ", "• ")):
+        return True
+    return bool(re.match(r"^\d+[.)]\s", t))
+
+
+def _is_junk_heading(stripped: str, title: str | None) -> bool:
+    """Skip a heading line that is a LinkedIn tag, a job ref code, or the job title."""
+    h = _normalize_heading(stripped).lstrip("#")
+    if not h:
+        return True
+    if re.match(r"^li[-_]", h):                      # "li-at3", "li-hybrid", "#LI-…"
+        return True
+    if re.match(r"^[a-z]{1,3}\d{3,}$", h):          # job ref code "p77114"
+        return True
+    if title and h == _normalize_heading(title):
+        return True
+    return False
+
+
+def _is_sentence_like(stripped: str) -> bool:
+    """A sentence, not a title: > 8 words, or it ends with sentence punctuation."""
+    h = _heading_text(stripped).strip()
+    words = h.split()
+    if not words:
+        return False
+    if len(words) > 8:
+        return True
+    return h.rstrip().endswith((".", "?", "!"))
+
+
+def split_sections(md: str, title: str | None = None) -> dict[str, str]:
     """Split Markdown into `{section_key: markdown}`.
 
     The text before the first heading is `about_the_role`; recognized headings
     map to their section (repeated headings append); unrecognized headings keep
-    their own heading and land in `other` (document order).
+    their own heading and land in `other` (document order). Junk lines (LinkedIn
+    tags, job ref codes, the job title), list items, and sentence-like bold lines
+    are treated as content, not headings.
     """
     vocab = load_vocabulary()
     sections: dict[str, list[str]] = {}
@@ -136,8 +197,16 @@ def split_sections(md: str) -> dict[str, str]:
 
     for line in (md or "").split("\n"):
         stripped = line.strip()
-        if stripped.startswith("#") or _is_bold_title(stripped):
-            key = _section_for_heading(stripped, vocab) or _section_for_keyword(stripped) or "other"
+        heading_like = stripped.startswith("#") or _is_bold_title(stripped)
+        if heading_like and _is_junk_heading(stripped, title):
+            continue  # filter junk (LinkedIn tags, ref codes, the job title)
+        if (heading_like
+                and not _is_list_item(line)
+                and not _is_sentence_like(stripped)):
+            key = (_section_for_heading(stripped, vocab)
+                   or _section_for_keyword(stripped)
+                   or _section_for_pattern(stripped)
+                   or "other")
             if current is None:
                 # This is the first heading: the intro text becomes about_the_role.
                 if intro:

@@ -183,8 +183,7 @@ def test_split_checkpoint_who_you_are_is_requirements():
     s = split_sections(CHECKPOINT_MD)
     assert "You have 5+ years of product management experience" in s["requirements"]
     assert "Define what an incident means" in s["responsibilities"]
-    # "Why you'll like it here" isn't in the vocabulary yet → still "other".
-    assert "An open problem" in s["other"]
+    assert "An open problem" in s["benefits"]  # "why you'll like it here" → benefits
 
 
 def test_new_requirements_headings_en_fr_de():
@@ -235,3 +234,48 @@ def test_curly_apostrophe_folded():
     # JobSpy/Greenhouse emit U+2019 (') — must match the straight-apostrophe vocab.
     s = split_sections("**What you’ll do**\n- Ship the roadmap")
     assert "Ship the roadmap" in s["responsibilities"]
+
+
+def test_pattern_why_word_is_benefits():
+    s = split_sections("**Why Stripe**\n- Mission driven")
+    assert "Mission driven" in s["benefits"]
+
+
+def test_pattern_word_at_word_is_company():
+    s = split_sections("**Product at Brex**\n- The team builds spend software")
+    assert "The team builds spend software" in s["about_the_company"]
+
+
+def test_join_us_is_company():
+    s = split_sections("**Join us in building the future of finance**\n- Coinbase mission")
+    assert "Coinbase mission" in s["about_the_company"]
+
+
+def test_your_role_is_responsibilities():
+    s = split_sections("**Your role**\n- Own the roadmap")
+    assert "Own the roadmap" in s["responsibilities"]
+
+
+def test_junk_linkedin_tag_and_ref_code_skipped():
+    s = split_sections("**li-at3**\n**P77114**\n\n**What you'll do**\n- Ship")
+    assert "Ship" in s["responsibilities"]
+    assert "other" not in s
+
+
+def test_heading_equal_to_title_skipped():
+    s = split_sections("**Senior Product Manager**\n\n**What you'll do**\n- Ship",
+                       title="Senior Product Manager")
+    assert "Senior Product Manager" not in s.get("other", "")
+    assert "Ship" in s["responsibilities"]
+
+
+def test_list_item_bold_is_content_not_heading():
+    # Stripe bullets: bold inline in a list item → content, not a section heading.
+    s = split_sections("**What you'll do**\n- **Set the core UX vision** — write the vision")
+    assert "Set the core UX vision" in s["responsibilities"]
+    assert "other" not in s
+
+
+def test_long_sentence_like_bold_is_not_a_heading():
+    s = split_sections("**Get people to a first action, and get them to come back**\ncontent")
+    assert "other" not in s
