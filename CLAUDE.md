@@ -137,7 +137,7 @@ Any spec touching the tracker UI or the `web/` front requires a mockup approved 
 - DB access always goes through `JobStorage` methods — never raw `sqlite3` outside `core/storage.py`.
 - Any read-then-write transaction must use `BEGIN IMMEDIATE` (write lock up front). A deferred `BEGIN` that upgrades to a write after reads fails with `SQLITE_BUSY` in WAL under the always-on worker's commits; `busy_timeout` cannot resolve a stale-snapshot upgrade.
 - Housekeeping must never block ingestion — in `core.main`, a failed purge/cleanup is logged and skipped (the pipeline continues to scrape/score), never raised.
-- No file other than `core/llm.py` names an LLM provider. Never put LLM calls or long-running work inside an HTTP request handler (use the `tasks` table + worker, or a streamed session).
+- No application runtime file other than `core/llm.py` names an LLM provider (dev tooling under `.claude/` and `scripts/dev/` may name providers and their variables, but never outputs or logs secret values — Constitution VII). Never put LLM calls or long-running work inside an HTTP request handler (use the `tasks` table + worker, or a streamed session).
 - No user-dependent data on catalogue entities (`jobs`, `companies`); no user-independent logic keyed by profile (Constitution X).
 - Session state keys follow the pattern `jobs_<name>`, `bg_<name>` etc. — don't add generic keys that could collide across pages.
 

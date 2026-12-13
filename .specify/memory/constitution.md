@@ -1,7 +1,24 @@
 <!--
   Sync Impact Report
   ==================
-  Version change: 2.1.1 → 2.1.2
+  Version change: 2.1.2 → 2.1.3
+  Bump rationale: PATCH — clarification de portée du Principe VII (spec 048).
+  La règle « aucun autre fichier ne nomme un fournisseur LLM » vise le code
+  applicatif d'exécution (runtime) ; l'outillage de développement sous
+  `.claude/` et `scripts/dev/` peut nommer des fournisseurs et leurs
+  variables (endpoint, clé), mais ne doit jamais afficher ni journaliser de
+  valeur secrète. Portée seule : aucune clause réseau n'est ajoutée (le hook
+  `ci_gate.py` appelle `gh`). Le test `tests/test_guard_llm_provider.py`
+  (qui ne parcourt ni `.claude/` ni `scripts/`) reste inchangé. Aucun
+  principe existant ne change de sens.
+
+  Modified sections:
+    - Principe VII — portée de la règle de nommage du fournisseur LLM
+      précisée (code runtime vs outillage de développement).
+
+  Templates : aucun changement requis (plan, spec, tasks, constitution).
+
+  Prior version (2.1.2) :
   Bump rationale: PATCH — la stack de `web/` est enregistrée explicitement
   dans Architecture Constraints › Dépendances (React + Vite + TypeScript,
   build Node uniquement), fixée par sa première spec (046-web-foundation).
@@ -242,7 +259,10 @@ Les secrets (clés API, tokens) MUST NEVER être commités ni loggés.
 
 L'egress réseau MUST être contrôlé : les scrapers ne contactent que leurs
 cibles déclarées, l'appel LLM ne sort que vers le fournisseur déclaré dans
-`core/llm.py` (DeepSeek). Aucun autre fichier ne nomme un fournisseur LLM.
+`core/llm.py` (DeepSeek). Aucun autre fichier du code applicatif (runtime) ne
+nomme un fournisseur LLM ; l'outillage de développement sous `.claude/` et
+`scripts/dev/` PEUT nommer des fournisseurs et leurs variables, et MUST NOT
+afficher ni journaliser de valeur secrète.
 
 L'API MUST être joignable uniquement via Tailscale, jamais exposée
 publiquement. Chaque client reçoit un token à scopes minimaux : un scraper
@@ -453,4 +473,4 @@ constitution, la constitution prévaut.
 - Les violations connues listées dans le Sync Impact Report sont tolérées
   jusqu'à l'étape de roadmap qui les résout.
 
-**Version**: 2.1.2 | **Ratified**: 2026-06-12 | **Last Amended**: 2026-12-05
+**Version**: 2.1.3 | **Ratified**: 2026-06-12 | **Last Amended**: 2026-12-13
