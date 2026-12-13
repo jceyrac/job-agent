@@ -157,6 +157,25 @@ Any spec touching the tracker UI or the `web/` front requires a mockup approved 
 
 ---
 
+## Builder sessions
+
+Two Claude Code terminals in VS Code build the project (spec 048, dev tooling only):
+
+- **`claude`** — the subscription session. Default model **Sonnet**; Opus only when Jean Claude asks. A status line shows `SUBSCRIPTION`, the 5-hour and weekly usage with their resets, and the budget thresholds; a `UserPromptSubmit` hook (`.claude/hooks/budget_guard.py`) **refuses the next prompt** when weekly usage ≥ 60% or 5-hour usage ≥ 85% (defaults; a turn already running is never interrupted, so a long turn can overshoot).
+- **`./claude-deepseek.sh`** — the DeepSeek session (status line `DEEPSEEK`, guardrail does nothing). Used when the subscription budget is reached.
+
+Rules:
+
+- Never source `claude-deepseek.sh` or `.env` in the subscription terminal; never put an endpoint or key in a Claude Code settings file. A status line saying `BUILDER UNKNOWN` means the session is not the plain subscription: stop and find out why.
+- The only override of the guardrail is raising the threshold in `.claude/budget.json` (untracked, mode 0600, created with the defaults on first run; read at every prompt). There is no other bypass, and the hook fails open (with `GUARDRAIL OFF: …` in the status line) rather than blocking on its own error.
+- **Commit rule (`/speckit-implement`)**: tick every finished task in `tasks.md`; commit locally at every green point, i.e. whenever `ruff check .` and `python -m pytest tests/` are both green. A task that is red by design (tests first) is ticked but committed together with the task that makes it green. Pushing and the CI gate are unchanged.
+- **Switching** (budget reached, or the budget resets): finish or commit, then paste this line in the other terminal:
+
+  `Continue /speckit-implement for the current spec at the first unticked task in tasks.md. First run git status and report uncommitted changes; ask me whether to keep or discard them before doing anything else.`
+
+  On resume the session reports uncommitted changes first and waits for keep/discard (covers a limit hit mid-turn and a switch between a red-by-design task and its fix).
+- Usage log: `.claude/logs/builder_usage.jsonl` (untracked); `python -m scripts.dev.usage_summary` prints the weekly summary (sessions per builder, guardrail stops). Note DeepSeek spend by hand from the DeepSeek console.
+
 ## LLM / API constraints
 
 - All calls go through `llm.call()`: up to 3 retries with exponential backoff on 429/5xx/network (5s → 10s → 20s), plus a short `sleep_after` between calls. Don't add extra sleeps or retry loops elsewhere.

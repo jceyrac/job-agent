@@ -73,3 +73,7 @@ Done 2026-12-14: `/tmp/048-spike/` removed (including the stray `mode,` file), t
 - Files: `.claude/budget.json` and the snapshot are mode 0600, all `.claude/logs/*` and `budget.json` are gitignored, log lines carry no token or prompt text.
 - **Two defects found in the real log, both caused by several sessions refreshing at the same moment**, fixed with regression tests before T014: (1) two `config_created` lines (check-then-create race) and (2) one DeepSeek `session_start` logged twice (the shared "sessions seen" file was rewritten in full by each session, so a concurrent write dropped an id). Both now use atomic exclusive creation (`O_EXCL`): `budget.json`, and one marker file per session under `.claude/logs/sessions/` (pruned after 14 days). The obsolete `sessions_seen.json` is deleted. The current `builder_usage.jsonl` still holds those duplicate lines from before the fix (the week-one summary should be read with that in mind, or the file cleared before the measurement week).
 
+## 8. T017 manual SC-005 run (2026-12-14)
+
+Reported by Jean Claude: it works (threshold set below current weekly usage → next prompt refused with the banner; raised again → accepted at once; the DeepSeek terminal unaffected). Free-text details of the banner and of the input box after a refusal were not itemised.
+

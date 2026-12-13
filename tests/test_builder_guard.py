@@ -600,3 +600,20 @@ def test_hook_modules_make_no_network_or_subprocess_call():
         src = (HOOKS_DIR / name).read_text()
         for banned in ("import socket", "import urllib.request", "import requests", "import subprocess", "import http"):
             assert banned not in src, (name, banned)
+
+
+# ---------------------------------------------------------------------------
+# CLAUDE.md "Builder sessions" must quote the exact continuation line (T018)
+# ---------------------------------------------------------------------------
+
+def test_claude_md_quotes_the_exact_continuation_line(common):
+    text = (REPO_ROOT / "CLAUDE.md").read_text()
+    assert "## Builder sessions" in text
+    assert f"`{common.CONTINUATION_LINE}`" in text
+
+
+def test_claude_md_documents_the_override_and_the_commit_rule():
+    section = (REPO_ROOT / "CLAUDE.md").read_text().split("## Builder sessions", 1)[1].split("\n## ", 1)[0]
+    for needle in (".claude/budget.json", "claude-deepseek.sh", "commit locally at every green point",
+                   "red by design", "Sonnet", "Opus", "overshoot"):
+        assert needle in section, needle
