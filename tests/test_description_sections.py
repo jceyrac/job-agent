@@ -256,6 +256,12 @@ def test_your_role_is_responsibilities():
     assert "Own the roadmap" in s["responsibilities"]
 
 
+def test_votre_role_is_responsibilities():
+    # French "votre rôle" (accent-folded to "votre role") → responsibilities.
+    s = split_sections("**Votre rôle**\n- Piloter la roadmap")
+    assert "Piloter la roadmap" in s["responsibilities"]
+
+
 def test_junk_linkedin_tag_and_ref_code_skipped():
     s = split_sections("**li-at3**\n**P77114**\n\n**What you'll do**\n- Ship")
     assert "Ship" in s["responsibilities"]
