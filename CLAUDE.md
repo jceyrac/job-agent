@@ -232,7 +232,7 @@ See `docs/roadmap-api.md` for the API migration and the newest `specs/0XX-*/` fo
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/058-applications-timeline-batch/plan.md
+at specs/048-model-routed-build/plan.md
 <!-- SPECKIT END -->
 
 

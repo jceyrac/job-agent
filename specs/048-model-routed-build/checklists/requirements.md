@@ -1,22 +1,22 @@
-# Specification Quality Checklist: Model-routed build
+# Specification Quality Checklist: Subscription-first build with a budget guardrail
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-12-06 (updated 2026-12-06 after PO decisions)
+**Created**: 2026-12-06 · **Updated**: 2026-12-13 (spec rewritten)
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
 
-- [ ] No implementation details (languages, frameworks, APIs) — *accepted exception: this is a developer-tooling spec whose subject is Claude Code itself; tool names, env variables and hook names are the domain. Script language, flags and file layout beyond `scripts/dev/` are left to the plan.*
+- [ ] No implementation details (languages, frameworks, APIs) — *accepted exception: a developer-tooling spec whose subject is Claude Code itself; status line, hooks and usage fields are the domain. Script language and file names are left to the plan.*
 - [x] Focused on user value and business needs
 - [x] Written for non-technical stakeholders (as far as a tooling spec allows)
 - [x] All mandatory sections completed
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain (FR-010 → A, FR-013 → B, checkpoint commit → yes; Clarifications 2026-12-06)
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
-- [x] Success criteria are technology-agnostic (as far as a tooling spec allows; SC-003 names the usage pools because they are the outcome)
+- [x] Success criteria are technology-agnostic (as far as a tooling spec allows)
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
 - [x] Scope is clearly bounded (Non-goals section)
@@ -31,6 +31,5 @@
 
 ## Notes
 
-- Ready for `/speckit-plan`. Open item: SC-004 target (≤ 1 task in 4 to Claude) is [PROPOSED — PO to confirm].
-- First task of the plan: Constitution VII PATCH via `/speckit-constitution` (FR-013), then the hooks spike (FR-016), then the worker.
-- `.specify/feature.json` was deliberately not updated: it points at the in-progress work (047). Update it when 048 is picked up in Claude Code.
+- 2026-12-13: Jean Claude confirmed FR-006 thresholds (60% / 85%), the SC-001 target and the commit rule; cto blocking finding on FR-008 resolved. No open items. Ready for `/speckit-plan`.
+- `.specify/feature.json` not updated; set it when 048 is picked up in Claude Code.
