@@ -289,3 +289,121 @@ def test_common_makes_no_network_or_subprocess_call():
     src = (HOOKS_DIR / "builder_common.py").read_text()
     for banned in ("import socket", "import urllib.request", "import requests", "import subprocess", "import http"):
         assert banned not in src
+
+
+# ---------------------------------------------------------------------------
+# status line (US1): fixtures follow the input shape recorded in research.md
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def statusline(common):
+    return _load("statusline.py")
+
+
+def _payload(*, sid="s1", model="claude-sonnet-5-5", five=None, week=None):
+    p = {"session_id": sid, "model": {"id": model, "display_name": "x"}, "cwd": "/x"}
+    rl = {}
+    if five is not None:
+        rl["five_hour"] = {"used_percentage": five[0], "resets_at": NOW + five[1]}
+    if week is not None:
+        rl["seven_day"] = {"used_percentage": week[0], "resets_at": NOW + week[1]}
+    if rl:
+        p["rate_limits"] = rl
+    return p
+
+
+def _log(base):
+    p = Path(base) / ".claude" / "logs" / "builder_usage.jsonl"
+    return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+
+def _snap(base):
+    p = Path(base) / ".claude" / "logs" / "usage_snapshot.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def test_us1_subscription_line_shows_usage_resets_and_thresholds(common, statusline, tmp_path):
+    payload = _payload(five=(45, HOUR), week=(29, 40 * HOUR))
+    line = statusline.run(payload, {}, NOW, tmp_path)
+    assert "SUBSCRIPTION" in line
+    assert "45%" in line and "29%" in line
+    assert common.format_reset(NOW + HOUR) in line and common.format_reset(NOW + 40 * HOUR) in line
+    assert "85" in line and "60" in line  # thresholds
+
+
+def test_us1_deepseek_line_has_no_usage_and_writes_no_snapshot(statusline, tmp_path):
+    env = {"ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic", "ANTHROPIC_AUTH_TOKEN": "secret-xyz"}
+    line = statusline.run(_payload(model="deepseek-v4-pro"), env, NOW, tmp_path)
+    assert "DEEPSEEK" in line and "deepseek-v4-pro" in line
+    assert "%" not in line and "SUBSCRIPTION" not in line
+    assert "secret-xyz" not in line
+    assert _snap(tmp_path) is None
+
+
+def test_us1_missing_figures_say_so_and_write_nothing(statusline, tmp_path):
+    line = statusline.run(_payload(), {}, NOW, tmp_path)
+    assert "usage: unknown — check /usage" in line
+    assert _snap(tmp_path) is None
+
+
+def test_missing_figures_keep_the_previous_snapshot(statusline, tmp_path):
+    statusline.run(_payload(week=(30, HOUR)), {}, NOW, tmp_path)
+    before = _snap(tmp_path)
+    statusline.run(_payload(sid="s2"), {}, NOW + 5, tmp_path)  # new session, first refresh has no rate_limits
+    assert _snap(tmp_path) == before
+
+
+def test_one_window_absent_renders_the_other(statusline, tmp_path):
+    line = statusline.run(_payload(week=(29, HOUR)), {}, NOW, tmp_path)
+    assert "29%" in line and "5h" not in line
+
+
+def test_unknown_builder_is_red_with_reason_and_never_a_secret(statusline, tmp_path):
+    env = {"ANTHROPIC_BASE_URL": "https://gateway.example.com/v1", "ANTHROPIC_AUTH_TOKEN": "secret-xyz"}
+    line = statusline.run(_payload(), env, NOW, tmp_path)
+    assert "BUILDER UNKNOWN" in line and "gateway.example.com" in line
+    assert "\x1b[31m" in line
+    assert "secret-xyz" not in line and "/v1" not in line  # host only
+
+
+def test_subscription_snapshot_is_written_0600_with_both_windows(statusline, tmp_path):
+    statusline.run(_payload(five=(45, HOUR), week=(29, 40 * HOUR)), {}, NOW, tmp_path)
+    snap = _snap(tmp_path)
+    assert snap["recorded_at"] == NOW and snap["builder"] == "SUBSCRIPTION" and snap["session_id"] == "s1"
+    assert snap["five_hour"] == {"used_percentage": 45, "resets_at": NOW + HOUR}
+    assert snap["seven_day"] == {"used_percentage": 29, "resets_at": NOW + 40 * HOUR}
+    mode = stat.S_IMODE((tmp_path / ".claude" / "logs" / "usage_snapshot.json").stat().st_mode)
+    assert mode == 0o600
+
+
+def test_session_start_logged_once_per_session_for_both_builders(statusline, tmp_path):
+    statusline.run(_payload(sid="a", week=(10, HOUR)), {}, NOW, tmp_path)
+    statusline.run(_payload(sid="a", week=(11, HOUR)), {}, NOW + 3, tmp_path)
+    ds = {"ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic"}
+    statusline.run(_payload(sid="b", model="deepseek-v4-pro"), ds, NOW + 9, tmp_path)
+    starts = [r for r in _log(tmp_path) if r["event"] == "session_start"]
+    assert [(r["session_id"], r["builder"]) for r in starts] == [("a", "SUBSCRIPTION"), ("b", "DEEPSEEK")]
+    assert starts[0]["seven_day_pct"] == 10          # subscription start carries the figures
+    assert "seven_day_pct" not in starts[1]          # DeepSeek start carries none
+
+
+def test_first_run_creates_budget_json_and_logs_it(statusline, tmp_path):
+    statusline.run(_payload(week=(1, HOUR)), {}, NOW, tmp_path)
+    cfg = tmp_path / ".claude" / "budget.json"
+    assert json.loads(cfg.read_text()) == DEFAULT_CONFIG
+    assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
+    assert [r["event"] for r in _log(tmp_path)].count("config_created") == 1
+
+
+def test_invalid_config_is_flagged_in_the_line(statusline, tmp_path):
+    cfg = tmp_path / ".claude" / "budget.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("{broken")
+    line = statusline.run(_payload(week=(1, HOUR)), {}, NOW, tmp_path)
+    assert "GUARDRAIL OFF" in line
+
+
+@pytest.mark.parametrize("bad", [None, "not a dict", 42, {"rate_limits": "x"}])
+def test_any_exception_prints_an_error_line_and_never_raises(statusline, tmp_path, bad):
+    line = statusline.run(bad, {}, NOW, tmp_path)
+    assert isinstance(line, str) and line  # either rendered or "statusline error: <type>"
