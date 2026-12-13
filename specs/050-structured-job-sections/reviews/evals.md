@@ -33,5 +33,14 @@ Checked: FR-001–FR-010 and SC-001–SC-006 against `tasks.md`; cto K1–K8 aga
 E1 tests T002–T004 before T005/T006 ✅ · E2 T013/T014/T022 ✅ · E3 T010/T012/T015 ✅ · E4 T007 ✅ · E5 T020/T021 ✅ · E6 T023–T025 ✅ · F1 `job_sections_enabled` ✅ · F2 MVP = K1 + US3 ✅.
 While implementing: T010, T012 and T015 each carry their own test (write it first); T013's false-positive fixture is written before the rules. Release (T025) goes out with `flat_split_enabled` off; it's switched on only after T022.
 
+## Final gate before release, branch `050-structured-job-sections` @ `1227f31`, 2026-12-13: **PASS once CI is green, then release (T025)**
+- Goal path verified through the **API**, not offline: LinkedIn (JobSpy Markdown kept, K1) and Greenhouse (board API + converter) jobs return typed `sections`, `key_facts` and `summary`. Salary and seniority display clean; the `€ 500` false positive is gone.
+- Heading coverage: "Other" share of section content 14.4 % → 3.4 % after the vocabulary + keyword fallback + junk filter; 87/91 (95.6 %) of jobs with `description_md` get ≥ 2 sections. Across all `new` jobs on staging it's 11.2 %, because most have no `description_md` yet: the coverage target (SC-002) is measured on prod after a week of imports, not now.
+- SC-005 accessibility: 4/4 runs at 100, zero failing audits, after the `link-in-text-block` fix (underlined in-text links). Measured through a local proxy; re-check once on staging after the redeploy.
+- 967 pytest, 29 vitest, lint/build green locally; **CI must be green on `1227f31` before the merge.**
+- Release (T025) conditions: K4 column step runs before the 049 drift audit; set `job_sections_enabled` **on** in prod explicitly (`staging.sh` only covers staging); `flat_split_enabled` stays **off** (T022 not done); DoD (nightly, tracker smoke, parity, FELFEL/Lausanne).
+- Open after release: SC-001 (PO times 20 jobs after a few days of imports), SC-002 target from the first prod coverage run, T022 only if the PO wants old flat jobs split.
+- Watch: Indeed returned 401 through JobSpy twice on staging. Indeed is ~45 % of `new` jobs. Check the prod nightly runs' Indeed counts; if they're zero too, that's a separate scraper incident, not 050.
+
 ## Coverage after fixes (expected)
 FR-001 T002/T006–T008/E3 · FR-002 T003/T009 · FR-003 T009/T010 · FR-004 T003/T010/T013 · FR-005 T012–T014/E6 · FR-006 T003/T009 · FR-007/FR-010 T015 · FR-008 E2 · FR-009 E4 · SC-001/SC-002 E5 · SC-003 T009/T010 · SC-004 E2 · SC-005 T015 · SC-006 T012/E6.
