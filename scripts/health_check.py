@@ -20,7 +20,7 @@ import sqlite3
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from core.paths import DB_PATH
 from core.tasks import WORKER_HEARTBEAT_STALE_SECONDS
@@ -170,6 +170,57 @@ def purge_staleness_warning(age_seconds: float | None,
     return None
 
 
+def source_stall_warnings(path: str, now: datetime) -> list[str]:
+    """Warn for each source that had results in the last 7 days but returned 0
+    in the last two full runs — its ``MAX(last_seen)`` predates the older of the
+    last two ``full`` runs. Read-only diagnostic (mode=ro), like the other probes.
+    """
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.OperationalError:
+        return []
+    try:
+        runs = conn.execute(
+            "SELECT ran_at FROM runs "
+            "WHERE run_type='full' OR run_type IS NULL OR run_type='' "
+            "ORDER BY ran_at DESC, id DESC LIMIT 2"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+    if len(runs) < 2:
+        return []  # not enough runs to judge two consecutive
+    older_run_date = runs[1][0][:10]
+    cutoff7 = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.OperationalError:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT source, MAX(last_seen) AS mx FROM jobs "
+            "WHERE last_seen IS NOT NULL GROUP BY source"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+    warnings: list[str] = []
+    for source, mx in rows:
+        if not mx:
+            continue
+        mx_date = mx[:10]
+        if mx_date >= cutoff7 and mx_date < older_run_date:
+            warnings.append(
+                f"{source} had results in the last 7 days but 0 in the last two runs "
+                f"(last seen {mx_date})"
+            )
+    return warnings
+
+
 def gate_failures(runs_by_type: dict[str, dict], now: datetime,
                   max_age_hours: float) -> list[str]:
     """Failure labels for the latest **full** run (status + age threshold)."""
@@ -239,6 +290,10 @@ def main(argv: list[str] | None = None) -> int:
         warnings.append(purge_warn)
     else:
         print(f"purge last success: OK (age={purge_age / 86400:.1f}d)")
+
+    for stall in source_stall_warnings(args.db, now):
+        print(f"source stall: WARN ({stall})", file=sys.stderr)
+        warnings.append(stall)
 
     if failures:
         print("HEALTH CHECK FAILED: " + "; ".join(failures), file=sys.stderr)

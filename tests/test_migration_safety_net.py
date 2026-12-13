@@ -29,6 +29,7 @@ from scripts.health_check import (
     purge_last_success_age,
     purge_staleness_warning,
     run_age_hours,
+    source_stall_warnings,
 )
 from core.storage import JobStorage
 
@@ -314,6 +315,40 @@ def test_purge_staleness_warning_stale():
 
 def test_purge_staleness_warning_recent_ok():
     assert purge_staleness_warning(1 * 86400) is None
+
+
+def test_source_stall_warnings_flags_recent_silent_source(tmp_path):
+    path = str(tmp_path / "stall.sqlite")
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE jobs (source TEXT, last_seen TEXT)")
+    conn.execute("CREATE TABLE runs (id INTEGER PRIMARY KEY, run_type TEXT, ran_at TEXT)")
+    conn.execute("INSERT INTO runs (run_type, ran_at) VALUES ('full', '2026-12-14 07:00:00')")
+    conn.execute("INSERT INTO runs (run_type, ran_at) VALUES ('full', '2026-12-13 07:00:00')")
+    # Indeed: active 3 days ago, but silent since (stalled across the last 2 runs).
+    conn.execute("INSERT INTO jobs VALUES ('Indeed', '2026-12-11T10:00:00+00:00')")
+    # LinkedIn: active today (no stall).
+    conn.execute("INSERT INTO jobs VALUES ('LinkedIn', '2026-12-14T10:00:00+00:00')")
+    # RemoteOK: active 10 days ago (too old to be "recent" — not flagged).
+    conn.execute("INSERT INTO jobs VALUES ('RemoteOK', '2026-12-04T10:00:00+00:00')")
+    conn.commit()
+    conn.close()
+
+    now = datetime(2026, 12, 14, 12, 0, 0)
+    warns = source_stall_warnings(path, now)
+    assert any("Indeed" in w for w in warns)
+    assert not any("LinkedIn" in w for w in warns)
+    assert not any("RemoteOK" in w for w in warns)
+
+
+def test_source_stall_warnings_needs_two_runs(tmp_path):
+    path = str(tmp_path / "stall1.sqlite")
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE jobs (source TEXT, last_seen TEXT)")
+    conn.execute("CREATE TABLE runs (id INTEGER PRIMARY KEY, run_type TEXT, ran_at TEXT)")
+    conn.execute("INSERT INTO runs (run_type, ran_at) VALUES ('full', '2026-12-14 07:00:00')")
+    conn.commit()
+    conn.close()
+    assert source_stall_warnings(path, datetime(2026, 12, 14, 12, 0, 0)) == []
 
 
 def test_purge_last_success_age(tmp_path):

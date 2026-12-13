@@ -3,7 +3,7 @@
 import time
 
 from core.scrapers.base import BaseScraper
-from core.scrapers.boards._jobspy_helpers import scrape_with_timeout, add_unique, patch_requests_for_indeed, unpatch_requests
+from core.scrapers.boards._jobspy_helpers import scrape_with_timeout, add_unique
 from core.models import JobFilter, JobPosting
 
 SEARCH_TERMS_INDEED = [
@@ -35,6 +35,10 @@ INDEED_COUNTRIES = [
 
 MAX_CONSECUTIVE_TIMEOUTS = 3
 
+# Countries the ingestion scope may carry (for other sources like HeadHunter)
+# that JobSpy's Indeed has no `country_indeed` for — skipped here, not sent.
+INDEED_UNSUPPORTED_COUNTRIES = {"russia"}
+
 
 def _to_indeed_slug(name: str) -> str:
     """Map a display-name location to Indeed's lowercase country slug.
@@ -58,44 +62,43 @@ class IndeedScraper(BaseScraper):
         raw_locs = self._locations
         countries = [_to_indeed_slug(n) for n in raw_locs] if raw_locs else INDEED_COUNTRIES
 
-        original_request = patch_requests_for_indeed()
-        try:
-            for term in terms:
-                for country in countries:
-                    results_wanted = 50 if country == "switzerland" else 25
-                    try:
-                        df = scrape_with_timeout(
-                            60,
-                            site_name=["indeed"],
-                            search_term=term,
-                            results_wanted=results_wanted,
-                            hours_old=240,
-                            country_indeed=country,
-                            verbose=0,
+        for term in terms:
+            for country in countries:
+                if country in INDEED_UNSUPPORTED_COUNTRIES:
+                    print(f"  ⚠️ [Indeed] '{term}' [{country}]: unsupported country — skipped")
+                    continue
+                results_wanted = 50 if country == "switzerland" else 25
+                try:
+                    df = scrape_with_timeout(
+                        60,
+                        site_name=["indeed"],
+                        search_term=term,
+                        results_wanted=results_wanted,
+                        hours_old=240,
+                        country_indeed=country,
+                        verbose=0,
+                    )
+                    if df is None:
+                        consecutive_timeouts += 1
+                        print(
+                            f"  ⚠️ [Indeed] '{term}' [{country}]: timed out "
+                            f"({consecutive_timeouts}/{MAX_CONSECUTIVE_TIMEOUTS})"
                         )
-                        if df is None:
-                            consecutive_timeouts += 1
-                            print(
-                                f"  ⚠️ [Indeed] '{term}' [{country}]: timed out "
-                                f"({consecutive_timeouts}/{MAX_CONSECUTIVE_TIMEOUTS})"
+                        if consecutive_timeouts >= MAX_CONSECUTIVE_TIMEOUTS:
+                            self.report_disable(
+                                f"{MAX_CONSECUTIVE_TIMEOUTS} consecutive timeouts — likely IP block"
                             )
-                            if consecutive_timeouts >= MAX_CONSECUTIVE_TIMEOUTS:
-                                self.report_disable(
-                                    f"{MAX_CONSECUTIVE_TIMEOUTS} consecutive timeouts — likely IP block"
-                                )
-                                return all_jobs
-                            time.sleep(2)
-                            continue
-                        consecutive_timeouts = 0
-                        new, skipped = add_unique(df, "Indeed", seen_urls, all_jobs)
-                        total += new
-                        dupes += skipped
-                        print(f"  [Indeed]   '{term}' [{country}]: {new} new, {skipped} dupes")
-                    except Exception as e:
-                        print(f"  ⚠️ Indeed '{term}' [{country}]: {e}")
-                    time.sleep(2)
-        finally:
-            unpatch_requests(original_request)
+                            return all_jobs
+                        time.sleep(2)
+                        continue
+                    consecutive_timeouts = 0
+                    new, skipped = add_unique(df, "Indeed", seen_urls, all_jobs)
+                    total += new
+                    dupes += skipped
+                    print(f"  [Indeed]   '{term}' [{country}]: {new} new, {skipped} dupes")
+                except Exception as e:
+                    print(f"  ⚠️ Indeed '{term}' [{country}]: {e}")
+                time.sleep(2)
 
         print(f"  [Indeed] Total: {total} | Dupes: {dupes} | Unique: {len(all_jobs)}")
         return all_jobs

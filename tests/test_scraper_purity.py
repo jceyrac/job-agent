@@ -108,8 +108,6 @@ def test_indeed_uses_injected_locations(monkeypatch):
         return None  # timeout → skip
 
     monkeypatch.setattr(mod, "scrape_with_timeout", fake_scrape)
-    monkeypatch.setattr(mod, "patch_requests_for_indeed", lambda: object())
-    monkeypatch.setattr(mod, "unpatch_requests", lambda o: None)
     monkeypatch.setattr(mod.time, "sleep", lambda *a, **k: None)
 
     scraper = mod.IndeedScraper(locations=["United Kingdom", "France"])
@@ -117,6 +115,27 @@ def test_indeed_uses_injected_locations(monkeypatch):
 
     assert jobs == []
     assert {c["country_indeed"] for c in calls} == {"uk", "france"}
+
+
+def test_indeed_skips_unsupported_country(monkeypatch):
+    from core.models import JobFilter
+    from core.scrapers.boards import indeed as mod
+
+    calls: list[dict] = []
+
+    def fake_scrape(timeout_seconds, **kwargs):
+        calls.append(kwargs)
+        return None
+
+    monkeypatch.setattr(mod, "scrape_with_timeout", fake_scrape)
+    monkeypatch.setattr(mod.time, "sleep", lambda *a, **k: None)
+
+    scraper = mod.IndeedScraper(locations=["Switzerland", "Russia"])
+    jobs = scraper.fetch(JobFilter(titles=["product manager"]))
+
+    assert jobs == []
+    # Russia is unsupported for Indeed (JobSpy has no `country_indeed='russia'`).
+    assert {c["country_indeed"] for c in calls} == {"switzerland"}
 
 
 # ── Greenhouse: boards + title families come from the injected plan ────────────
