@@ -259,14 +259,14 @@
 .job-section__toggle[aria-expanded="false"]::after { transform: rotate(-90deg); }
 
 .job__seen { color: var(--text-3); font-size: var(--fs-body-sm); margin: 0 0 var(--space-4); }
-.job__seen-link { color: var(--accent-fg); }
+.job__seen-link { color: var(--accent-fg); text-decoration: underline; text-underline-offset: 3px; }
 
 .job__desc-section { margin-bottom: var(--space-4); }
 .job__description { color: var(--text-2); font-size: var(--fs-body-sm); line-height: var(--lh-body); }
 .job__description p { margin: 0 0 var(--space-3); }
 .job__description ul, .job__description ol { margin: 0 0 var(--space-3); padding-left: var(--space-6); }
 .job__description li { margin-bottom: var(--space-1); }
-.job__description a { color: var(--accent-fg); }
+.job__description a { color: var(--accent-fg); text-decoration: underline; text-underline-offset: 3px; }
 .job__description--collapsed { max-height: calc(var(--lh-body) * 8); overflow: hidden; }
 .job__show-more {
   min-height: var(--hit);
