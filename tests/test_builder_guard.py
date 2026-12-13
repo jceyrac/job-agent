@@ -407,3 +407,49 @@ def test_invalid_config_is_flagged_in_the_line(statusline, tmp_path):
 def test_any_exception_prints_an_error_line_and_never_raises(statusline, tmp_path, bad):
     line = statusline.run(bad, {}, NOW, tmp_path)
     assert isinstance(line, str) and line  # either rendered or "statusline error: <type>"
+
+
+# ---------------------------------------------------------------------------
+# regression: several sessions refresh at the same moment (seen in the real
+# T013 log: two config_created lines, one session_start logged twice)
+# ---------------------------------------------------------------------------
+
+def test_ensure_config_loser_of_a_creation_race_logs_nothing(common, tmp_path, monkeypatch):
+    cfg = tmp_path / ".claude" / "budget.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(json.dumps({"weekly": 40}))  # another session created it first
+    orig_exists = Path.exists
+    monkeypatch.setattr(Path, "exists", lambda self: False if self.name == "budget.json" else orig_exists(self))
+    assert common.ensure_config(tmp_path, now=NOW) is False  # we lost the race
+    assert json.loads(cfg.read_text()) == {"weekly": 40}     # their file is untouched
+    assert _log(tmp_path) == []                              # and only the creator logs
+
+
+def test_session_start_not_logged_when_another_session_already_marked_it(statusline, tmp_path):
+    marker = statusline._seen_marker(tmp_path, "z")
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")  # a concurrent refresh of the same session got there first
+    statusline.run(_payload(sid="z", week=(1, HOUR)), {}, NOW, tmp_path)
+    assert [r for r in _log(tmp_path) if r["event"] == "session_start"] == []
+
+
+def test_many_sessions_each_logged_exactly_once(statusline, tmp_path):
+    for sid in ("a", "b", "c", "d"):
+        for i in range(3):  # three refreshes per session, interleaved
+            statusline.run(_payload(sid=sid, week=(1, HOUR)), {}, NOW + i, tmp_path)
+    starts = [r["session_id"] for r in _log(tmp_path) if r["event"] == "session_start"]
+    assert sorted(starts) == ["a", "b", "c", "d"]
+
+
+def test_old_session_markers_are_pruned(statusline, tmp_path):
+    old = statusline._seen_marker(tmp_path, "old")
+    old.parent.mkdir(parents=True)
+    old.write_text("")
+    os.utime(old, (NOW - 15 * 86400, NOW - 15 * 86400))
+    statusline.run(_payload(sid="new", week=(1, HOUR)), {}, NOW, tmp_path)
+    assert not old.exists() and statusline._seen_marker(tmp_path, "new").exists()
+
+
+def test_session_id_is_never_used_as_a_path(statusline, tmp_path):
+    m = statusline._seen_marker(tmp_path, "../../etc/passwd")
+    assert m.parent == tmp_path / ".claude" / "logs" / "sessions"

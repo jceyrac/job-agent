@@ -154,6 +154,22 @@ def _write_private(path: Path, text: str):
     os.replace(tmp, path)
 
 
+def create_private_exclusive(path, text=""):
+    """Create `path` (mode 0600) only if it does not exist. True if we created it.
+
+    O_EXCL makes creation atomic across concurrent sessions: exactly one wins.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    return True
+
+
 def ensure_config(base, now=None):
     """Create `.claude/budget.json` (mode 0600) with the defaults if absent.
 
@@ -162,7 +178,8 @@ def ensure_config(base, now=None):
     path = config_path(base)
     if path.exists():
         return False
-    _write_private(path, json.dumps(DEFAULT_CONFIG, indent=2) + "\n")
+    if not create_private_exclusive(path, json.dumps(DEFAULT_CONFIG, indent=2) + "\n"):
+        return False  # another session created it first: it logs, we do not
     append_log(log_path(base), "config_created", now=now, path=str(path))
     return True
 

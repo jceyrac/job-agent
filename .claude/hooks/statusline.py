@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -36,32 +37,34 @@ bc = _load_common()
 
 RED = "\x1b[31m"
 RESET = "\x1b[0m"
-_SEEN_MAX = 50
 
 
 def _red(text):
     return f"{RED}{text}{RESET}"
 
 
-def _seen_path(base):
-    return Path(base) / ".claude" / "logs" / "sessions_seen.json"
+_MARKER_MAX_AGE = 14 * 86400
 
 
-def _first_time(base, session_id):
-    """True the first time this session id is seen (kept in a small untracked file)."""
+def _seen_marker(base, session_id):
+    """One marker file per session: creating it atomically decides who logs the start."""
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", str(session_id))[:64]
+    return Path(base) / ".claude" / "logs" / "sessions" / safe
+
+
+def _first_time(base, session_id, now):
+    """True only for the one refresh that creates the session's marker (race-free)."""
     if not session_id:
         return False
-    path = _seen_path(base)
-    try:
-        seen = json.loads(path.read_text())
-        if not isinstance(seen, list):
-            seen = []
-    except Exception:
-        seen = []
-    if session_id in seen:
+    marker = _seen_marker(base, session_id)
+    if not bc.create_private_exclusive(marker):
         return False
-    seen.append(session_id)
-    bc._write_private(path, json.dumps(seen[-_SEEN_MAX:]))
+    for old in marker.parent.iterdir():  # markers are tiny; drop the ones from old sessions
+        try:
+            if old != marker and now - old.stat().st_mtime > _MARKER_MAX_AGE:
+                old.unlink()
+        except OSError:
+            pass
     return True
 
 
@@ -96,7 +99,7 @@ def render(payload, env, now, base):
     cfg, warnings = bc.load_config(bc.config_path(base))
 
     five, week = _window(payload, "five_hour"), _window(payload, "seven_day")
-    first = _first_time(base, session_id)
+    first = _first_time(base, session_id, now)
 
     if builder == bc.SUBSCRIPTION and (five or week):
         bc.write_snapshot(bc.snapshot_path(base), {
