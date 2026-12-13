@@ -453,3 +453,150 @@ def test_old_session_markers_are_pruned(statusline, tmp_path):
 def test_session_id_is_never_used_as_a_path(statusline, tmp_path):
     m = statusline._seen_marker(tmp_path, "../../etc/passwd")
     assert m.parent == tmp_path / ".claude" / "logs" / "sessions"
+
+
+# ---------------------------------------------------------------------------
+# prompt hook (US2, SC-005): refusal = exit code 2 + stderr (validated in the
+# spike, research.md); warnings on an allowed prompt go to a marker the status
+# line shows (the hook itself stays silent on allow)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def guard():
+    return _load("budget_guard.py")
+
+
+def _prompt(sid="s1", text="PROMPT-TEXT-NEVER-LOGGED"):
+    return {"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": text, "cwd": "/x"}
+
+
+def _seed(common, base, snap=None, cfg=None):
+    if snap is not None:
+        common.write_snapshot(common.snapshot_path(base), snap)
+    if cfg is not None:
+        p = common.config_path(base)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(cfg))
+
+
+def _warning(common, base):
+    return common.read_warning(base)
+
+
+def test_us2_weekly_refusal_exit_2_with_message_on_stderr(common, guard, tmp_path, capsys):
+    _seed(common, tmp_path, _snapshot(week=(63, 2 * HOUR)))
+    code = guard.run(_prompt(), {}, NOW, tmp_path)
+    out = capsys.readouterr()
+    assert code == 2
+    assert "63" in out.err and ".claude/budget.json" in out.err and common.CONTINUATION_LINE in out.err
+    assert out.out == ""
+
+
+def test_us2_refusal_logs_exactly_one_guardrail_stop_without_prompt_or_secret(common, guard, tmp_path, capsys):
+    _seed(common, tmp_path, _snapshot(week=(63, 2 * HOUR), five=(20, HOUR)))
+    guard.run(_prompt(sid="s9"), {"ANTHROPIC_AUTH_TOKEN": ""}, NOW, tmp_path)
+    stops = [r for r in _log(tmp_path) if r["event"] == "guardrail_stop"]
+    assert len(stops) == 1
+    assert stops[0]["builder"] == "SUBSCRIPTION" and stops[0]["session_id"] == "s9"
+    assert stops[0]["seven_day_pct"] == 63 and stops[0]["five_hour_pct"] == 20
+    assert "PROMPT-TEXT-NEVER-LOGGED" not in (tmp_path / ".claude" / "logs" / "builder_usage.jsonl").read_text()
+
+
+def test_us2_five_hour_refusal_names_the_reset(common, guard, tmp_path, capsys):
+    snap = _snapshot(five=(88, HOUR), week=(10, 40 * HOUR))
+    _seed(common, tmp_path, snap)
+    assert guard.run(_prompt(), {}, NOW, tmp_path) == 2
+    assert common.format_reset(snap["five_hour"]["resets_at"]) in capsys.readouterr().err
+
+
+def test_us2_reset_window_is_ignored(common, guard, tmp_path, capsys):
+    _seed(common, tmp_path, _snapshot(week=(95, -10), five=(10, HOUR)))
+    assert guard.run(_prompt(), {}, NOW, tmp_path) == 0
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("snap", [None, _snapshot(week=(90, HOUR), age=45 * 60)], ids=["missing", "stale"])
+def test_us2_missing_or_stale_usage_accepts_and_raises_a_warning_marker(common, guard, tmp_path, capsys, snap):
+    _seed(common, tmp_path, snap)
+    assert guard.run(_prompt(), {}, NOW, tmp_path) == 0
+    assert capsys.readouterr().err == ""          # the hook itself stays silent
+    assert "/usage" in _warning(common, tmp_path)  # the status line shows this
+
+
+def test_clean_prompt_clears_a_previous_warning(common, guard, tmp_path):
+    guard.run(_prompt(), {}, NOW, tmp_path)                      # no snapshot: warning marker written
+    assert _warning(common, tmp_path)
+    _seed(common, tmp_path, _snapshot(week=(10, HOUR)))
+    guard.run(_prompt(), {}, NOW + 10, tmp_path)
+    assert _warning(common, tmp_path) is None
+
+
+def test_us2_deepseek_does_nothing_at_all(common, guard, tmp_path, capsys):
+    _seed(common, tmp_path, _snapshot(week=(99, HOUR)))
+    env = {"ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic", "ANTHROPIC_AUTH_TOKEN": "secret-xyz"}
+    assert guard.run(_prompt(sid="ds-session"), env, NOW, tmp_path) == 0  # another session than the snapshot's
+    out = capsys.readouterr()
+    assert out.out == "" and out.err == ""
+    assert _log(tmp_path) == [] and _warning(common, tmp_path) is None
+
+
+def test_us2_raising_the_threshold_lets_the_next_prompt_through(common, guard, tmp_path):
+    _seed(common, tmp_path, _snapshot(week=(70, HOUR)), {"weekly": 60})
+    assert guard.run(_prompt(), {}, NOW, tmp_path) == 2
+    _seed(common, tmp_path, cfg={"weekly": 80})
+    assert guard.run(_prompt(), {}, NOW + 1, tmp_path) == 0
+
+
+def test_unknown_builder_accepts_with_a_warning(common, guard, tmp_path):
+    _seed(common, tmp_path, _snapshot(week=(99, HOUR)))
+    assert guard.run(_prompt(), {"ANTHROPIC_API_KEY": "secret-abc"}, NOW, tmp_path) == 0
+    assert "builder" in _warning(common, tmp_path).lower()
+    assert "secret-abc" not in _warning(common, tmp_path)
+
+
+def test_unexpected_exception_fails_open_visibly(common, guard, tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("disk on fire")
+    monkeypatch.setattr(guard.bc, "load_snapshot", boom)
+    assert guard.run(_prompt(), {}, NOW, tmp_path) == 0
+    assert "RuntimeError" in _warning(common, tmp_path)
+
+
+def test_garbage_payload_never_blocks(common, guard, tmp_path):
+    for bad in (None, "x", 42, {}):
+        assert guard.run(bad, {}, NOW, tmp_path) == 0
+
+
+def test_snapshot_model_id_is_used_only_for_the_same_session(common, guard, tmp_path, capsys):
+    snap = _snapshot(week=(70, HOUR), sid="s1")
+    snap["model_id"] = "deepseek-v4-pro"  # contradicts the clean environment
+    _seed(common, tmp_path, snap)
+    assert guard.run(_prompt(sid="s1"), {}, NOW, tmp_path) == 0      # same session: signals disagree -> UNKNOWN -> warn
+    assert "builder" in _warning(common, tmp_path).lower()
+    assert guard.run(_prompt(sid="other"), {}, NOW, tmp_path) == 2   # other session: model id ignored, env decides
+
+
+def test_status_line_shows_the_hook_warning(common, statusline, guard, tmp_path):
+    guard.run(_prompt(), {}, NOW, tmp_path)  # missing usage -> marker
+    line = statusline.run(_payload(week=(1, HOUR)), {}, NOW + 1, tmp_path)
+    assert "GUARDRAIL OFF" in line and "/usage" in line
+
+
+def test_hook_output_has_no_secret(common, guard, tmp_path, capsys):
+    _seed(common, tmp_path, _snapshot(week=(99, HOUR)))
+    env = {"ANTHROPIC_AUTH_TOKEN": "secret-xyz", "ANTHROPIC_API_KEY": "secret-abc"}
+    guard.run(_prompt(), env, NOW, tmp_path)
+    blob = capsys.readouterr().err + "".join(p.read_text() for p in tmp_path.rglob("*") if p.is_file())
+    assert "secret-xyz" not in blob and "secret-abc" not in blob
+
+
+def test_exit_code_contract_only_0_or_2(common, guard, tmp_path):
+    _seed(common, tmp_path, _snapshot(week=(99, HOUR)))
+    assert guard.run(_prompt(), {}, NOW, tmp_path) in (0, 2)
+
+
+def test_hook_modules_make_no_network_or_subprocess_call():
+    for name in ("statusline.py", "budget_guard.py"):
+        src = (HOOKS_DIR / name).read_text()
+        for banned in ("import socket", "import urllib.request", "import requests", "import subprocess", "import http"):
+            assert banned not in src, (name, banned)

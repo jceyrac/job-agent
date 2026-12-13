@@ -208,6 +208,39 @@ def append_log(logfile, event, now=None, **fields):
         fh.write(json.dumps(rec) + "\n")
 
 
+# --- hook warning marker (fail-open warnings are shown by the status line) ----
+
+_WARNING_MAX_AGE = 6 * 3600
+
+
+def warning_path(base):
+    return Path(base) / ".claude" / "logs" / "guardrail_warning.json"
+
+
+def write_warning(base, message, now=None):
+    now = time.time() if now is None else now
+    _write_private(warning_path(base), json.dumps({"recorded_at": now, "message": " ".join(str(message).split())}))
+
+
+def clear_warning(base):
+    try:
+        warning_path(base).unlink()
+    except FileNotFoundError:
+        pass
+
+
+def read_warning(base, now=None):
+    """The current hook warning text, or None (absent, unreadable or older than 6 h)."""
+    now = time.time() if now is None else now
+    data = load_snapshot(warning_path(base))
+    if not data or not isinstance(data.get("message"), str):
+        return None
+    recorded = data.get("recorded_at")
+    if isinstance(recorded, (int, float)) and now - recorded > _WARNING_MAX_AGE:
+        return None
+    return data["message"]
+
+
 # --- the decision (FR-003, FR-004; pure) ---------------------------------------
 
 @dataclass

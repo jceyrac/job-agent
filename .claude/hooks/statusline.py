@@ -126,8 +126,12 @@ def render(payload, env, now, base):
     if not (five or week):
         parts.append("usage: unknown — check /usage")
     line = " | ".join(parts)
-    if warnings:
-        line += " | " + _red("GUARDRAIL OFF: " + " ".join(warnings))
+    shown = list(warnings)
+    hook_warning = bc.read_warning(base, now)  # left by the prompt hook on the last prompt
+    if hook_warning:
+        shown.append(hook_warning)
+    if shown:
+        line += " | " + _red("GUARDRAIL OFF: " + " ".join(shown))
     return line
 
 
