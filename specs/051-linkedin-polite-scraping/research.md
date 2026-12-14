@@ -40,7 +40,7 @@ Run in a throwaway venv with `python-jobspy==1.5.0` (outside the repo; script an
 - **Consequence for the adapter**: matching the status code from the warning *text* is brittle. The adapter should wrap the session it injects and record the last response status itself (so 403/429 vs redirect vs other is decided from the status, not a message), and treat `{}` plus a recorded 403/429 as a refusal, `{}` plus a redirect or 200-without-markup as a failed fetch (O4: drop the posting, retry tomorrow).
 - **Private surface to guard (T018)**: `LinkedIn._fetch_details` and its signature, the `session`/`scraper_input` attributes, `jobspy.util.create_session`, `RequestsRotating`, `jobspy.linkedin.constant.headers`; plus `requirements.txt` pinning `python-jobspy==1.5.0`.
 
-**Spike verdict (recommendation): GO on adapter A.** Fallback B (own parser) is not needed.
+**Spike verdict: GO on adapter A** (decided by the PO on 2026-12-14, with the status-recording session wrapper, the 1.5.0 pin and the T018 signature guard). Fallback B (own parser) is not needed.
 
 ## R4 — Where schedule and cooldown live
 
