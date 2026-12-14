@@ -1289,6 +1289,20 @@ export interface components {
             /** Monitored Targets */
             monitored_targets: components["schemas"]["MonitoredTarget"][];
             board_slugs: components["schemas"]["BoardSlugs"];
+            /**
+             * Known Urls
+             * @default {}
+             */
+            known_urls: {
+                [key: string]: string[];
+            };
+            /**
+             * Source Schedule
+             * @default {}
+             */
+            source_schedule: {
+                [key: string]: components["schemas"]["SourceSchedule"];
+            };
         };
         /** Interaction */
         Interaction: {
@@ -1705,6 +1719,71 @@ export interface components {
             source: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * SourceRunEvent
+         * @description Outcome of a scheduled source's run (spec 051); persisted platform-side.
+         */
+        SourceRunEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "source_run";
+            /**
+             * Source
+             * @constant
+             */
+            source: "linkedin";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "completed" | "stopped_429" | "skipped_cooldown";
+            /**
+             * Searches
+             * @default 0
+             */
+            searches: number;
+            /**
+             * Listings
+             * @default 0
+             */
+            listings: number;
+            /**
+             * Descriptions
+             * @default 0
+             */
+            descriptions: number;
+            /**
+             * Known Skipped
+             * @default 0
+             */
+            known_skipped: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Cap Hit
+             * @default false
+             */
+            cap_hit: boolean;
+            /** Stopped At */
+            stopped_at?: number | null;
+            /** Detail */
+            detail?: string | null;
+        };
+        /**
+         * SourceSchedule
+         * @description Should a scheduled source run in this pipeline run (spec 051).
+         */
+        SourceSchedule: {
+            /** Run */
+            run: boolean;
+            /** Reason */
+            reason?: string | null;
         };
         /** Stats */
         Stats: {
@@ -3161,7 +3240,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SourceDisabledEvent"] | components["schemas"]["RunEvent"];
+                "application/json": components["schemas"]["SourceDisabledEvent"] | components["schemas"]["RunEvent"] | components["schemas"]["SourceRunEvent"];
             };
         };
         responses: {
