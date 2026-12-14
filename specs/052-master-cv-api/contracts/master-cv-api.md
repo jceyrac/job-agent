@@ -9,7 +9,7 @@ All routes are under `/v1/me/master-cv`, user-scoped (`user_id` from the token),
 | `GET /v1/me/master-cv`, `GET .../versions`, `GET .../versions/{n}` | `read:me` |
 | `PUT /v1/me/master-cv` | `write:me` |
 
-The identity (web app) has both; the CV agent token needs `read:me` only (it never writes the master). Authors: identity → `app`, token → `cli`; `migration` is set only by the one-time script.
+The identity (web app) has both; the CV agent token needs `read:me` only (it never writes the master) and **no new `write:me` token is created for this spec** (S7). Authors: identity → `app`; `cli` means `scripts/master_cv.py` running in the api container (not a token); `migration` is set only by the one-time import.
 
 ## GET /v1/me/master-cv
 
@@ -27,7 +27,7 @@ The identity (web app) has both; the CV agent token needs `read:me` only (it nev
 
 Body: `{ "based_on": 3, "content": MasterCV, "summary": null }` (loose object, validated by `core.master_cv.validate`; `summary` is ignored, the server computes it).
 
-- 200: the new version (same shape as GET). A save whose content equals the current version returns 200 with the **current** version unchanged (no new row).
+- Order of checks (S4): (1) content equal to the current version → 200 with the **current** version, no new row, **even if `based_on` is stale**; (2) otherwise a stale `based_on` → 409; (3) otherwise validation → 422; (4) otherwise 200 with the new version (same shape as GET).
 - 409: `{ "detail": "master changed elsewhere", "current_version": 4 }`, nothing written (FR-003, SC-003).
 - 422: `{ "detail": "invalid master CV", "errors": [ {"path": "roles[1].dates", "message": "..."} ] }`, nothing written; the submitted text is not echoed.
 - 403 without `write:me`. The web editing UI is also hidden unless `web_actions_enabled`; the API does not enforce that switch (same as the other `/v1/me` writes).
@@ -35,7 +35,7 @@ Body: `{ "based_on": 3, "content": MasterCV, "summary": null }` (loose object, v
 
 ## Application write (existing, additive)
 
-`PUT /v1/me/jobs/{job_id}/application` body gains an optional `master_version: int | null`; `GET` responses of `Application` gain `master_version`. Old clients that omit it leave the stored value untouched.
+`PUT /v1/me/jobs/{job_id}/application` body gains an optional `master_version: int | null`; `GET` responses of `Application` gain `master_version`. A write that omits it (agent without a pin, web status/notes updates, `save_application`) **never nulls** the stored value (S5).
 
 ## Agent client (`core/cv_agent/api_client.py`)
 
@@ -43,4 +43,4 @@ New `get_master_cv(version: int | None = None) -> dict` (current or pinned). `re
 
 ## CLI (`python -m scripts.master_cv`, run in the api container on verva)
 
-`import -` (stdin, the legacy file), `show` (counts, version, hashes only), `export --sha256` (hash only). It prints sizes, counts, versions and hashes, never text.
+`import -` (stdin, the legacy file), `show` (counts, version, hashes only), `export --sha256` (hash only). It prints sizes, counts, versions, hashes and PASS/FAIL, never text, and never uses `set -x`. `import` **refuses if the user already has a version** and requires a fresh backup (S1); in import mode it prints the per-rule failure counts of the legacy master (S3). **The PO runs the prod import himself**: `docker compose exec -T api python -m scripts.master_cv import - < cv_data_master.json`; agents rehearse it on staging only.

@@ -13,13 +13,13 @@ Checked against `main` @ `e1f26cf` (worktree `052-master-cv-api`), 2026-12-14. N
 - Same shape of trap, other rule: `_check_spaced_dash` fails a spaced hyphen or en dash (` - `, ` – `) in profile, competencies and bullets, and is retryable. The real master has **0** such cases in those fields (23 in role titles/subs/dates, where the rule allows them, e.g. date ranges).
 - `roles_match_master`, `verbatim_from_master`, `facts_numbers` compare the render with the master: no issue as long as select, review and lint all read **the same master version** (see R5).
 
-**Proposal (recommended): align the lint, not the save.**
+**Decision (PO, after the cto review B1, 2026-12-14): refuse on save, lint unchanged.**
 
-1. `_check_em_dash(data, master)` ignores any string that is an exact master string (the existing `_master_strings(master)` helper already builds that set) and keeps policing everything else, i.e. the LLM-written title/profile when they differ from the master defaults. `run_lint` already has `master`; one signature change, one call site.
-2. FR-005 on save: no em dash check (PO decision). Keep `spaced_dash` on save for competencies, bullets and profile, because the lint enforces it and a retry cannot fix master text (see open point OP5).
-3. Tests: a master whose bullet holds an em dash lints green; an LLM profile with an em dash still fails; a master with a spaced dash in a bullet is refused on save with a plain-words error.
-
-Alternatives rejected: delete the `em_dash` check (loses the guard on LLM prose); keep the check and validate it on save (contradicts the PO decision); strip em dashes silently at render (the agent would stop copying words verbatim, breaking 036b).
+- The PO's CV rule removes em dashes from all CV prose, and the agent copies master lines verbatim. Exempting master strings in the lint (the first proposal) would print an em dash in every CV that uses the line, with no warning. So **the em dash check is applied on save** (FR-005) and **`lint.py` is not touched**: the master stays clean at the source and the lint keeps guarding the LLM text.
+- Consequence: a saved master can never trip `em_dash` or `spaced_dash`, because save validation applies the same two rules to the same fields (`validate` mirrors `_iter_text`/`_iter_claim_text`: title, profile, competencies label+text, role title/dates/sub/bullets, education; spaced dash on profile, competencies and bullets only, as the lint does). En dashes in date ranges stay valid.
+- The first-draft exemption of exact master strings in `_check_em_dash`, and its test, are **dropped**.
+- Tests: save refused for an em dash in each checked field and for a spaced dash in profile/competencies/bullets; a master that passes `validate` produces a rendered CV that passes `_check_em_dash` and `_check_spaced_dash` (cross-check test importing the lint checks, so the two rule sets cannot drift).
+- Import: the legacy master is checked in **import mode** (S3): the per-rule failure counts are reported, never blocking (today's master reports 0).
 
 ## R2. Where the master lives and who reads it
 
@@ -54,12 +54,12 @@ Alternatives rejected: delete the `em_dash` check (loses the guard on LLM prose)
 ## R6. The switch and drift (FR-009)
 
 - The agent runs on the Mac, so the natural no-redeploy switch is an **agent env var** `CV_MASTER_SOURCE=file|api` (default `file` until parity is proven on prod, then flipped to `api`). Rollback is unsetting it. A platform `config` key would also work but forces a new field on `GET /v1/me`; the API read endpoint itself is always on (additive, harmless).
-- `api` mode: fetch, then write the export atomically to `CV_PIPELINE_DIR/cv_data_master.json` with a sidecar `cv_data_master.json.version` recording `{version, sha256}`. If the file on disk has a hash different from the sidecar (a hand edit since the last export) the agent **stops with a clear error** instead of choosing silently (spec edge case); the PO then saves the file's content through the CLI/app or deletes the sidecar.
+- `api` mode: fetch, then write the export atomically to `CV_PIPELINE_DIR/cv_data_master.json` with a sidecar `cv_data_master.json.version` recording `{version, sha256}`. **First switch, no sidecar (S2):** if `cv_data_master.json.version` is missing, compare the file's SHA-256 with the API's current `export_sha256`: equal → write the sidecar and continue; different → stop with "the file changed since the migration". Afterwards, if the file on disk has a hash different from the sidecar (a hand edit since the last export) the agent **stops with a clear error** instead of choosing silently (spec edge case); the PO then saves the file's content through the CLI/app or deletes the sidecar.
 - `file` mode: read the file as today; if the API is reachable and its current export hash differs from the file's, print a one-line warning (never fail: file mode is the fallback).
 
 ## R7. Validation (FR-005)
 
-- One pure module `core/master_cv.py::validate(content) -> list[{path, message}]`, shared by the API and the CLI. Rules mirror the lint where a failure would be unrepairable: required fields (title, profile, roles' title/dates/sub), date range `Mon YYYY – Mon YYYY` with an en dash (the shape of all 9 real dates; the lint itself has **no** date-format rule, it only compares `dates` verbatim, so this is a new save-time rule from FR-005, and an open-ended `Mon YYYY – Present` is allowed only if the PO confirms, see OP6), at least one role, interests non-empty (lint `interests_present`), competencies ≤ 10, banned phrases from `lint_config.BANNED_PHRASES`, `spaced_dash` on profile/competencies/bullets. **No em dash check.** Errors are `{path, message}` in plain words; the response never echoes the submitted text.
+- One pure module `core/master_cv.py::validate(content) -> list[{path, message}]`, shared by the API and the CLI. Rules mirror the lint where a failure would be unrepairable: required fields (title, profile, roles' title/dates/sub), date range `Mon YYYY – Mon YYYY` or `Mon YYYY – Present` with an en dash (PO, OP6; the shape of all 9 real dates is the first form; the lint itself has **no** date-format rule, it only compares `dates` verbatim, so this is a new save-time rule from FR-005), at least one role, interests non-empty (lint `interests_present`), competencies ≤ 10, banned phrases from `lint_config.BANNED_PHRASES`, em dash on every field the lint checks, `spaced_dash` on profile/competencies/bullets. **Em dash and spaced dash are refused** (R1). Errors are `{path, message}` in plain words; the response never echoes the submitted text.
 - FastAPI's default 422 body echoes `input`. The write endpoint therefore takes a loose `dict` body and validates in the pure module, so no master text is returned in error bodies or end up in exception logs.
 
 ## R8. No master content in logs (FR-007, Constitution VII)

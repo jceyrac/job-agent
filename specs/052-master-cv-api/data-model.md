@@ -12,7 +12,7 @@ User space (Constitution X): every row is keyed by `user_id`; nothing on `jobs` 
 | `content_sha256` | TEXT NOT NULL | hash of the canonical content; used for the no-op save check |
 | `export_sha256` | TEXT NOT NULL | hash of `to_legacy(content)` canonical bytes; compared with the exported file |
 | `size_bytes` | INTEGER NOT NULL | for logs and the history list |
-| `author` | TEXT NOT NULL | `app` \| `cli` \| `migration` (server-set, never client-supplied) |
+| `author` | TEXT NOT NULL | `app` (web identity) \| `cli` (`scripts/master_cv.py` running in the container, **not** a token) \| `migration` (the import); server-set, never client-supplied |
 | `based_on` | INTEGER | the version the save started from (NULL for version 1) |
 | `summary` | TEXT NOT NULL | one line, computed deterministically from the diff (no LLM) |
 | `created_at` | TEXT NOT NULL | ISO 8601 UTC |
@@ -44,7 +44,7 @@ MasterCV
 Role
   id: str
   title: str
-  dates: str                      # "Mon YYYY – Mon YYYY"
+  dates: str                      # "Mon YYYY – Mon YYYY" or "Mon YYYY – Present"
   sub: str                        # employer and location
   bullets: [ {id, text, use: "always" | "if_relevant"} ]
 ```
@@ -59,12 +59,12 @@ Role
 |---|---|---|
 | `title`, `profile` | required, non-empty | "The profile is empty." |
 | `roles` | at least 1; each `title`, `dates`, `sub` required | "Role 2: the dates are empty." |
-| `dates` | `Mon YYYY – Mon YYYY` (en dash) | "Role 2: dates should look like 'Jan 2021 – Sep 2021'." |
+| `dates` | `Mon YYYY – Mon YYYY` or `Mon YYYY – Present` (en dash) | "Role 2: dates should look like 'Jan 2021 – Sep 2021' or 'Jan 2024 – Present'." |
 | `competencies` | 1 to 10 entries; label and text non-empty | "At most 10 competencies (you have 11)." |
 | `interests` | at least 1 | mirrors lint `interests_present` |
 | text fields | no banned phrase (`lint_config.BANNED_PHRASES`) | "This wording is banned: ..." (names the phrase from the config, not the user's text) |
 | profile, competencies, bullets | no spaced hyphen or en dash between words (lint `spaced_dash`) | "Remove ' - ' between words." |
-| **em dash** | **not checked** (PO, 2026-12-14); the lint is aligned (research R1) | - |
+| **em dash** (U+2014) | **refused** in every field the lint checks (title, profile, competencies, role title/dates/sub/bullets, education); en dash in dates is fine; `lint.py` is unchanged (research R1) | "Remove the long dash from this line." |
 | ids | unique within the document; server fills missing ids | - |
 
 Errors are `{path, message}` with a JSON-pointer-like `path` (`roles[1].dates`). The submitted text is never echoed.
@@ -74,7 +74,7 @@ Errors are `{path, message}` with a JSON-pointer-like `path` (`roles[1].dates`).
 ```text
 (no master) --migration--> v1 --save(based_on=1)--> v2 --save(based_on=2)--> v3 ...
 save(based_on=N) while MAX(version) > N  -> 409 conflict (nothing written)
-save with content identical to MAX(version) -> 200, no new version (no-op)
+save with content identical to MAX(version) -> 200, no new version (no-op), tested BEFORE the conflict (S4)
 ```
 
 A run pins `master_version` at its start (research R5); the application stores it.
@@ -85,6 +85,7 @@ Deterministic diff by id: "Role 'X': 1 bullet edited, 1 added", "Competencies: 1
 
 ## Migration (FR-008)
 
-1. `from_legacy(<file bytes>)` → content v2; `validate` runs in **import mode** (warnings, not blocking, for the legacy master as it is; blocking errors only for structural problems such as an orphan optional-bullet key).
+0. **Refuses if the user already has any version** (no second v1) and requires a fresh DB backup (S1).
+1. `from_legacy(<file bytes>)` → content v2; `validate` runs in **import mode** (S3): non-blocking, and it **prints the count per rule** that the legacy master would fail on save (today's master: 0 for each), so the PO knows before the first edit; blocking errors only for structural problems such as an orphan optional-bullet key.
 2. Insert as version 1, `author="migration"`, `based_on=NULL`.
 3. Parity: `to_legacy(content)` canonical bytes' SHA-256 must equal the original file's SHA-256 (or, for a non-canonical hand file, parsed-JSON equality plus the recorded export hash). The script prints sizes, counts per section, hashes and PASS/FAIL, never text.
