@@ -19,6 +19,16 @@ def scrape_with_timeout(timeout_seconds: int, **kwargs):
         executor.shutdown(wait=False)
 
 
+def flatten_description(raw: str) -> str:
+    """Flatten a Markdown/HTML description to the plain text stored in `description`."""
+    description = raw
+    if description:
+        description = re.sub(r"<[^>]+>", " ", description)
+        description = re.sub(r"[#*`>\[\]]+", " ", description)
+        description = re.sub(r"\s+", " ", description).strip()
+    return description
+
+
 def dataframe_to_postings(df, source: str) -> list[JobPosting]:
     postings = []
     for _, row in df.iterrows():
@@ -41,11 +51,7 @@ def dataframe_to_postings(df, source: str) -> list[JobPosting]:
         else:
             raw_description = str(raw_description)
         description_md = raw_description or None
-        description = raw_description
-        if description:
-            description = re.sub(r"<[^>]+>", " ", description)
-            description = re.sub(r"[#*`>\[\]]+", " ", description)
-            description = re.sub(r"\s+", " ", description).strip()
+        description = flatten_description(raw_description)
 
         # Date — JobSpy returns datetime.date directly or float NaN when unavailable.
         posted_date = row.get("date_posted")
