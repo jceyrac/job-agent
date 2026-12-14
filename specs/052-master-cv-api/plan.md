@@ -121,7 +121,7 @@ Work on the spec branch; commit at every green point (`ruff check .` and the sui
 3. **P3** migration script + parity on staging; **backup of the prod DB before deploy** (schema change). **The prod import is a prod write run by the PO himself (S1)**; agents rehearse on staging only.
 4. **P4** agent reader, pin, export/drift guard (with the no-sidecar rule S2); default `CV_MASTER_SOURCE=file`.
 5. **P5** web screens (read-only first, then editing behind `web_actions_enabled`).
-6. **P6** prod: the PO migrates (`docker compose exec -T api python -m scripts.master_cv import - < cv_data_master.json`), parity PASS, flip the agent to `api` for one real application, then default.
+6. **P6** prod: the PO migrates (`ssh verva 'cd /opt/job-agent && docker compose exec -T api python -m scripts.master_cv import -' < ~/AI-Suite/.cv_pipeline/cv_data_master.json` (from the Mac; never copy the file to verva)), parity PASS, flip the agent to `api` for one real application, then default.
 
 Each release: CI green on the exact SHA (`tests` and `web`), staging on that SHA built from the latest prod backup with LinkedIn off before any probe, ff-only merge, `scripts/deploy.sh`, `git rev-parse HEAD` equals the merged SHA, `tailscale serve status` lists `tcp 8501` and `https 8443 /api`, then nightly run, tracker smoke, parity script, FELFEL/Lausanne. Merge needs the PO's approval; no deploy without the PO's go.
 
