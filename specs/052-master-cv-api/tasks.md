@@ -14,8 +14,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Baseline in the worktree: `git branch --show-current` is `052-master-cv-api`; `ruff check .` and `python -m pytest tests/` green; record the passing count in the first commit message.
-- [ ] T002 [P] Create synthetic fixtures `tests/fixtures/master_cv/legacy_master.json` (same key set and shape as the real file: 6 roles, 3 optional roles, 7 competencies, optional_bullets keyed by role title, 3 education, 1 optional education, 4 languages, 2 interests, `_note`, `contact`, plus one unknown extra key) with a sentinel string `SENTINEL-052` in one bullet; and `tests/fixtures/master_cv/README.md` stating "synthetic, never real content". No real text.
+- [X] T001 Baseline in the worktree: `git branch --show-current` is `052-master-cv-api`; `ruff check .` and `python -m pytest tests/` green; record the passing count in the first commit message.
+- [X] T002 [P] Create synthetic fixtures `tests/fixtures/master_cv/legacy_master.json` (same key set and shape as the real file: 6 roles, 3 optional roles, 7 competencies, optional_bullets keyed by role title, 3 education, 1 optional education, 4 languages, 2 interests, `_note`, `contact`, plus one unknown extra key) with a sentinel string `SENTINEL-052` in one bullet; and `tests/fixtures/master_cv/README.md` stating "synthetic, never real content". No real text.
 
 ## Phase 2: Foundational (blocks every story)
 

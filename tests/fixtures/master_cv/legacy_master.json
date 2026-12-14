@@ -1,0 +1,187 @@
+{
+  "_note": "Synthetic notes for the agent.\nSecond line.",
+  "contact": "CH",
+  "relocation": "Open to relocation (synthetic)",
+  "filename": "Synthetic_CV",
+  "photo": "photo.jpg",
+  "title": "Synthetic Base Title",
+  "profile": "Synthetic profile text about 5 years of work and 3 teams.",
+  "competencies": [
+    [
+      "Competency 1",
+      "Competency text 1."
+    ],
+    [
+      "Competency 2",
+      "Competency text 2."
+    ],
+    [
+      "Competency 3",
+      "Competency text 3."
+    ],
+    [
+      "Competency 4",
+      "Competency text 4."
+    ],
+    [
+      "Competency 5",
+      "Competency text 5."
+    ],
+    [
+      "Competency 6",
+      "Competency text 6."
+    ],
+    [
+      "Competency 7",
+      "Competency text 7."
+    ]
+  ],
+  "roles": [
+    {
+      "title": "Role Title 1",
+      "dates": "Jan 2024 – Present",
+      "sub": "Employer 1, City 1",
+      "bullets": [
+        "Led the alpha programme across 3 teams.",
+        "Shipped beta feature SENTINEL-052 to 1,200 users."
+      ]
+    },
+    {
+      "title": "Role Title 2",
+      "dates": "Jan 2022 – Nov 2022",
+      "sub": "Employer 2, City 2",
+      "bullets": [
+        "Built gamma pipeline.",
+        "Cut delta cost by 30%."
+      ]
+    },
+    {
+      "title": "Role Title 3",
+      "dates": "Jan 2021 – Sep 2021",
+      "sub": "Employer 3, City 3",
+      "bullets": [
+        "Ran epsilon discovery."
+      ]
+    },
+    {
+      "title": "Role Title 4",
+      "dates": "Apr 2018 – Dec 2019",
+      "sub": "Employer 4, City 4",
+      "bullets": [
+        "Owned zeta roadmap.",
+        "Grew eta revenue 2x."
+      ]
+    },
+    {
+      "title": "Role Title 5",
+      "dates": "May 2014 – Aug 2017",
+      "sub": "Employer 5, City 5",
+      "bullets": [
+        "Managed theta vendors."
+      ]
+    },
+    {
+      "title": "Role Title 6",
+      "dates": "Jan 2006 – Apr 2013",
+      "sub": "Employer 6, City 6",
+      "bullets": [
+        "Delivered iota projects."
+      ]
+    }
+  ],
+  "optional_roles": [
+    {
+      "title": "Role Title 7",
+      "dates": "Feb 2020 – Dec 2020",
+      "sub": "Employer 7, City 7",
+      "bullets": [
+        "Advised kappa clients."
+      ]
+    },
+    {
+      "title": "Role Title 8",
+      "dates": "Jan 2019 – Mar 2019",
+      "sub": "Employer 8, City 8",
+      "bullets": [
+        "Mentored lambda founders."
+      ]
+    },
+    {
+      "title": "Role Title 9",
+      "dates": "Jun 2005 – Dec 2005",
+      "sub": "Employer 9, City 9",
+      "bullets": [
+        "Supported mu operations."
+      ]
+    }
+  ],
+  "optional_bullets": {
+    "Role Title 1": [
+      "Optional bullet one.",
+      "Optional bullet two."
+    ],
+    "Role Title 2": [
+      "Optional bullet three."
+    ],
+    "Role Title 4": [
+      "Optional bullet four."
+    ],
+    "Role Title 5": [
+      "Optional bullet five."
+    ],
+    "Role Title 7": [
+      "Optional bullet six."
+    ]
+  },
+  "education": [
+    [
+      "Degree A",
+      "School A, 2010"
+    ],
+    [
+      "Degree B",
+      "School B, 2008"
+    ],
+    [
+      "Degree C",
+      "School C, 2006"
+    ]
+  ],
+  "optional_education": [
+    [
+      "Course D",
+      "Provider D, 2025"
+    ]
+  ],
+  "languages": [
+    [
+      "English",
+      "Fluent"
+    ],
+    [
+      "French",
+      "Native"
+    ],
+    [
+      "German",
+      "Basic"
+    ],
+    [
+      "Spanish",
+      "Basic"
+    ]
+  ],
+  "interests": [
+    [
+      "Interest A",
+      "detail a"
+    ],
+    [
+      "Interest B",
+      "detail b"
+    ]
+  ],
+  "future_unknown_key": {
+    "keep": "me"
+  }
+}
