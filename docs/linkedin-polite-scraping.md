@@ -50,6 +50,16 @@ The first run after re-enabling is the **catch-up run** (no LinkedIn job since 9
 
 **Rollback** (instant): set `scraper.linkedin.enabled` back to `false` with the same one-liner and `'false'`.
 
+**Rolling back the release itself** (spec 051, released as `e94e80d`; previous prod SHA `e1f26cf`). The new API fields and config keys are additive, so the old code runs on the new data and no DB restore is needed. On verva, as a branch reset, never a detached checkout:
+
+```bash
+cd /opt/job-agent
+git reset --hard e1f26cf        # main now points at the previous release
+./scripts/deploy.sh             # backup first, then rebuild and restart
+```
+
+**The next deploy after a rollback needs `main` brought back to `origin/main` first**: `git fetch origin && git merge --ff-only origin/main` (refuse anything that is not a fast-forward), then `./scripts/deploy.sh`. A plain `deploy.sh` on the reset branch would redeploy the old release.
+
 ## If it stops
 
 `stopped_429` is the outcome name for **every** stop, including a listing timeout (and a second refused description request): it does not always mean an HTTP 429. Read the `detail` part of `last_outcome` (e.g. `listing: … timed out`, `description 3/40: HTTP 429`) to see which.
