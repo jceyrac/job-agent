@@ -59,12 +59,21 @@ def _watching_slugs(db: JobStorage, method: str) -> list[str]:
     return list(dict.fromkeys(r["ats_identifier"] for r in rows if r.get("ats_identifier")))
 
 
+def _scheduled_state(db: JobStorage) -> tuple[dict, dict]:
+    """(known_urls, source_schedule) for every scheduled source (spec 051)."""
+    known = {s: db.get_known_urls(s) for s in JobStorage.SCHEDULED_SOURCES}
+    schedule = {s: schemas.SourceSchedule(**db.get_source_schedule(s))
+                for s in JobStorage.SCHEDULED_SOURCES}
+    return known, schedule
+
+
 @router.get("/plan", response_model=schemas.IngestPlan)
 def get_plan(
     db: JobStorage = Depends(get_user_db),
     _: AuthContext = Depends(ingest),
 ) -> schemas.IngestPlan:
     scope = db.get_ingestion_scope()
+    known_urls, source_schedule = _scheduled_state(db)
     return schemas.IngestPlan(
         title_families=scope["title_families"],
         exclude=scope["exclude"],
@@ -80,6 +89,8 @@ def get_plan(
             workable=_watching_slugs(db, "workable"),
             greenhouse_watching=_watching_slugs(db, "greenhouse"),
         ),
+        known_urls=known_urls,
+        source_schedule=source_schedule,
     )
 
 
@@ -105,6 +116,15 @@ def submit_events(
     if isinstance(body, schemas.SourceDisabledEvent):
         db.set_config(f"scraper.{body.source}.enabled", "false")
         db.set_config(f"scraper.{body.source}.disabled_reason", body.reason)
+        log_write(request, auth, resource_id=body.source, status=200)
+    elif isinstance(body, schemas.SourceRunEvent):
+        detail = (f"searches={body.searches} listings={body.listings} "
+                  f"descriptions={body.descriptions} known_skipped={body.known_skipped} "
+                  f"failed={body.failed}"
+                  + (f" stopped_at={body.stopped_at}" if body.stopped_at is not None else "")
+                  + (" cap_hit" if body.cap_hit else "")
+                  + (f" | {body.detail[:200]}" if body.detail else ""))
+        db.record_source_run(body.source, body.outcome, detail=detail)
         log_write(request, auth, resource_id=body.source, status=200)
     else:
         # A scrape-only run record: no profile (the platform principal has none).

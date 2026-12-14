@@ -357,3 +357,81 @@ def test_events_run_record(api_env):
     assert run["jobs_scraped"] == 42
     assert run["status"] == "scraped"
     assert run["run_type"] == "scrape"
+
+
+# ── spec 051: known_urls + source_schedule in the plan, source_run event ─────
+
+def _li_posting(n, desc="a real description"):
+    return {"source": "LinkedIn", "title": f"PM {n}", "company": f"Co{n}",
+            "url": f"https://www.linkedin.com/jobs/view/{4100000000 + n}?trk=x",
+            "location": "Zurich", "description": desc}
+
+
+def test_plan_known_urls_and_schedule_default_to_empty_for_a_fresh_db(api_env):
+    r = api_env.client.get("/v1/ingest/plan", headers=_auth(api_env.make_token(["ingest"])))
+    plan = r.json()
+    assert plan["known_urls"] == {"linkedin": []}
+    assert plan["source_schedule"] == {"linkedin": {"run": True, "reason": None}}
+
+
+def test_plan_known_urls_and_schedule_equal_the_direct_reads(api_env):
+    db = api_env.db
+    db.ingest_batch([_li_posting(1), _li_posting(2), _li_posting(3, desc="")])
+    db.record_source_run("linkedin", "stopped_429")
+    plan = api_env.client.get("/v1/ingest/plan", headers=_auth(api_env.make_token(["ingest"]))).json()
+    assert plan["known_urls"]["linkedin"] == db.get_known_urls("linkedin")
+    assert len(plan["known_urls"]["linkedin"]) == 2
+    assert plan["source_schedule"]["linkedin"] == db.get_source_schedule("linkedin")
+    assert plan["source_schedule"]["linkedin"] == {"run": False, "reason": "already_ran_today"}
+
+
+def _run_event(**over):
+    e = {"type": "source_run", "source": "linkedin", "outcome": "completed",
+         "searches": 25, "listings": 120, "descriptions": 9, "known_skipped": 100,
+         "failed": 0, "cap_hit": False, "stopped_at": None, "detail": None}
+    e.update(over)
+    return e
+
+
+def test_source_run_event_records_state(api_env):
+    r = api_env.client.post("/v1/ingest/events", json=_run_event(outcome="stopped_429", stopped_at=9,
+                            detail="response status code 429 (blocked: use a proxy)"),
+                            headers=_auth(api_env.make_token(["ingest"])))
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert api_env.db.get_config("scraper.linkedin.cooldown") == "pending"
+    assert api_env.db.get_config("scraper.linkedin.last_run_date")
+    assert api_env.db.get_config("scraper.linkedin.last_outcome").startswith("stopped_429")
+
+
+def test_source_run_event_skipped_cooldown_clears_flag(api_env):
+    api_env.db.record_source_run("linkedin", "stopped_429", today="2026-01-01")
+    r = api_env.client.post("/v1/ingest/events", json=_run_event(outcome="skipped_cooldown"),
+                            headers=_auth(api_env.make_token(["ingest"])))
+    assert r.status_code == 200
+    assert api_env.db.get_config("scraper.linkedin.cooldown") is None
+
+
+def test_source_run_event_requires_ingest_scope(api_env):
+    r = api_env.client.post("/v1/ingest/events", json=_run_event(),
+                            headers=_auth(api_env.make_token(["read:me"])))
+    assert r.status_code == 403
+
+
+def test_source_run_event_rejects_unscheduled_source_and_unknown_outcome(api_env):
+    h = _auth(api_env.make_token(["ingest"]))
+    assert api_env.client.post("/v1/ingest/events", json=_run_event(source="indeed"), headers=h).status_code == 422
+    assert api_env.client.post("/v1/ingest/events", json=_run_event(outcome="boom"), headers=h).status_code == 422
+    assert api_env.db.get_config("scraper.linkedin.last_run_date") is None
+
+
+def test_source_run_event_over_64kb_is_413(api_env):
+    big = _run_event(detail="x" * 70_000)
+    r = api_env.client.post("/v1/ingest/events", json=big, headers=_auth(api_env.make_token(["ingest"])))
+    assert r.status_code == 413
+
+
+def test_source_run_event_log_has_no_body(api_env, api_log_stream):
+    api_env.client.post("/v1/ingest/events", json=_run_event(detail="SECRET-DETAIL-TEXT"),
+                        headers=_auth(api_env.make_token(["ingest"])))
+    out = api_log_stream.getvalue()
+    assert "linkedin" in out and "SECRET-DETAIL-TEXT" not in out
