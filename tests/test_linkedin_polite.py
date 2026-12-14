@@ -243,3 +243,19 @@ def test_a_refusal_is_not_logged_as_an_unexpected_error(monkeypatch, capsys):
     h = Harness(monkeypatch, lambda t, c, n: listing_df([], error=REFUSAL))
     h.run()
     assert "Traceback" not in capsys.readouterr().out
+
+
+# ── M4 (evals T033): postings without a job id are counted, not silently dropped ──
+
+def test_postings_without_a_job_id_are_counted_on_the_run_line(monkeypatch, capsys):
+    def listing(t, c, n):
+        if (t, c) != mod.LINKEDIN_SEARCHES[0]:
+            return listing_df([])
+        df = listing_df([1, 2])
+        df.loc[len(df)] = df.iloc[0]
+        df.loc[len(df) - 1, "job_url"] = "https://www.linkedin.com/jobs/collections/recommended"
+        return df
+    h = Harness(monkeypatch, listing, ok_detail)
+    jobs = h.run()
+    assert h.scraper.run_report["no_id"] == 1 and len(jobs) == 2
+    assert "no_id 1" in capsys.readouterr().out

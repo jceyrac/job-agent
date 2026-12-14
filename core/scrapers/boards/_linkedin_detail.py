@@ -12,6 +12,11 @@ private surface used here changes. jobspy never raises on a refusal (it returns
 `{}` and warns), so the injected session is wrapped to record the HTTP status
 itself; the verdict is decided from the status, never from a message text.
 
+Timeouts are asymmetric on purpose (do not "fix"): a description timeout is a
+refusal and gets one repeat, because the detail GET is synchronous and nothing is
+left running when it times out; a listing timeout (scrape_with_timeout abandons a
+worker thread that may still be requesting) stops the run at once, with no repeat.
+
 Pure: no database, no config (Constitution VIII).
 """
 from __future__ import annotations

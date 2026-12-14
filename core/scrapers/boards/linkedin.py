@@ -121,7 +121,7 @@ class LinkedInScraper(BaseScraper):
         start = time.time()
         report = self.run_report = {
             "outcome": "completed", "searches": 0, "listings": 0, "descriptions": 0,
-            "known_skipped": 0, "failed": 0, "cap_hit": False, "stopped_at": None, "detail": None,
+            "known_skipped": 0, "failed": 0, "no_id": 0, "cap_hit": False, "stopped_at": None, "detail": None,
         }
         postings: list[JobPosting] = []
         seen_urls: set[str] = set()
@@ -142,7 +142,7 @@ class LinkedInScraper(BaseScraper):
         elapsed = time.time() - start
         print(f"  [LinkedIn] {report['outcome']}: searches {report['searches']}/{len(LINKEDIN_SEARCHES)} | "
               f"listings {report['listings']} (dupes {dupes}) | descriptions {report['descriptions']} | "
-              f"known skipped {report['known_skipped']} | failed {report['failed']} | "
+              f"known skipped {report['known_skipped']} | failed {report['failed']} | no_id {report['no_id']} | "
               f"submitted {len(result)} | {elapsed:.1f}s")
         return result
 
@@ -202,6 +202,7 @@ class LinkedInScraper(BaseScraper):
         known = [p for p in postings if self._is_known(p)]
         unknown = [p for p in postings if not self._is_known(p) and _job_id(p.url)]
         report["known_skipped"] = len(known)
+        report["no_id"] = sum(1 for p in postings if not _job_id(p.url))
         if len(unknown) > MAX_DESCRIPTIONS_PER_RUN:
             report["cap_hit"] = True
             print(f"  [LinkedIn] {len(unknown)} unknown jobs, cap {MAX_DESCRIPTIONS_PER_RUN}: "

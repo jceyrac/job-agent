@@ -152,3 +152,54 @@ def test_known_urls_cap(db):
 def test_known_urls_unknown_source_is_rejected(db):
     with pytest.raises(ValueError):
         db.get_known_urls("indeed")
+
+
+# ── E1 (evals T033): an empty stored description is filled on re-ingest ─────
+
+def _li_job(n, desc):
+    return {"source": "LinkedIn", "title": f"PM {n}", "company": f"Co{n}",
+            "url": f"https://www.linkedin.com/jobs/view/{4200000000 + n}", "location": "Zurich",
+            "description": desc, "description_md": None if not desc else f"## R\n- {desc}"}
+
+
+def _description(db, n):
+    with db._conn() as conn:
+        return conn.execute("SELECT description FROM jobs WHERE url LIKE ?",
+                            (f"%{4200000000 + n}",)).fetchone()["description"]
+
+
+def test_empty_description_is_filled_on_reingest_via_ingest_batch(db):
+    db.ingest_batch([_li_job(1, "")])
+    assert db.get_known_urls("linkedin") == []                # empty description: still unknown
+    db.ingest_batch([_li_job(1, "a real description")])
+    assert _description(db, 1) == "a real description"
+    assert db.get_known_urls("linkedin") == [f"https://www.linkedin.com/jobs/view/{4200000001}"]
+
+
+def test_empty_description_is_filled_on_reingest_via_direct_save(db):
+    from core.models import JobPosting
+    def post(desc):
+        return JobPosting(source="LinkedIn", title="PM 2", company="Co2", location="Zurich",
+                          url=f"https://www.linkedin.com/jobs/view/{4200000002}", description=desc)
+    db.save_unscored(post(None))
+    assert db.get_known_urls("linkedin") == []
+    db.save_unscored(post("a real description"))
+    assert _description(db, 2) == "a real description"
+    assert len(db.get_known_urls("linkedin")) == 1
+
+
+def test_non_empty_description_is_never_overwritten(db):
+    db.ingest_batch([_li_job(3, "first")])
+    db.ingest_batch([_li_job(3, "second")])
+    assert _description(db, 3) == "first"
+
+
+def test_empty_description_filled_through_the_api_batch(api_env):
+    from tests.test_api_ingest import _auth
+    h = _auth(api_env.make_token(["ingest"]))
+    api_env.client.post("/v1/ingest/batch", json=[_li_job(4, "")], headers=h)
+    assert api_env.db.get_known_urls("linkedin") == []
+    r = api_env.client.post("/v1/ingest/batch", json=[_li_job(4, "now described")], headers=h)
+    assert r.status_code == 200
+    assert _description(api_env.db, 4) == "now described"
+    assert api_env.db.get_known_urls("linkedin") == [f"https://www.linkedin.com/jobs/view/{4200000004}"]

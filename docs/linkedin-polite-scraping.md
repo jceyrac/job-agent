@@ -52,4 +52,6 @@ The first run after re-enabling is the **catch-up run** (no LinkedIn job since 9
 
 ## If it stops
 
+`stopped_429` is the outcome name for **every** stop, including a listing timeout (and a second refused description request): it does not always mean an HTTP 429. Read the `detail` part of `last_outcome` (e.g. `listing: … timed out`, `description 3/40: HTTP 429`) to see which.
+
 `stopped_429` in `last_outcome` means LinkedIn refused twice in a row; the cooldown applies. The block is per address and may not lift at this volume; the fallback (a proxy) is out of scope and would be a new spec.
