@@ -253,6 +253,7 @@ def _posting_payload(job: JobPosting) -> dict:
         "url": job.url or None,
         "location": job.location or None,
         "description": job.description,
+        "description_md": job.description_md,
         "base_location": job.base_location,
         "posted_date": job.posted_date.isoformat() if job.posted_date else None,
         "monitored_company_id": job.monitored_company_id,

@@ -2293,6 +2293,7 @@ class JobStorage:
                ON CONFLICT(id) DO UPDATE SET
                    last_seen  = excluded.last_seen,
                    base_location = excluded.base_location,
+                   description_md = COALESCE(NULLIF(jobs.description_md, ''), excluded.description_md),
                    norm_title = COALESCE(jobs.norm_title, excluded.norm_title),
                    norm_company = COALESCE(jobs.norm_company, excluded.norm_company),
                    canonical_url = COALESCE(jobs.canonical_url, excluded.canonical_url),
