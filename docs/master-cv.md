@@ -35,11 +35,11 @@ The import refuses a second run (`REFUSED: ... already has a master CV version`)
 
 ## Staging rehearsal (Claude Code)
 
-Build staging from the latest prod backup, switch LinkedIn off before any probe, then take a backup inside staging and import from the Mac the same way (the file is still never copied to verva):
+Build staging from the latest prod backup (`scripts/staging.sh up <full-sha>`), switch LinkedIn off before any probe, then take a backup inside staging and import from the Mac the same way (the file is still never copied to verva). `staging.sh run` does not forward stdin, so use the staging api container directly:
 
 ```bash
-ssh verva 'cd /opt/job-agent && ./scripts/staging.sh run python scripts/backup_db.py --db /app/data/jobs.db --backup-dir /app/data/backups --ref rehearsal'
-ssh verva 'cd /opt/job-agent && ./scripts/staging.sh run python -m scripts.master_cv import -' < ~/AI-Suite/.cv_pipeline/cv_data_master.json
+ssh verva 'docker exec job-agent-staging-api python scripts/backup_db.py --db /app/data/jobs.db --backup-dir /app/data/backups --ref rehearsal'
+ssh verva 'docker exec -i job-agent-staging-api python -m scripts.master_cv import -' < ~/AI-Suite/.cv_pipeline/cv_data_master.json
 ```
 
 ## Reading and the switch (agent side — available from the agent step, T019)

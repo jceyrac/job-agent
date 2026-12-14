@@ -28,7 +28,7 @@ Claude Code rehearses on **staging only**; the **PO runs the prod import himself
 
 ```bash
 # staging rehearsal (from the Mac; the file is never copied to verva)
-ssh verva 'cd /opt/job-agent && ./scripts/staging.sh run python -m scripts.master_cv import -' < ~/AI-Suite/.cv_pipeline/cv_data_master.json
+ssh verva 'docker exec -i job-agent-staging-api python -m scripts.master_cv import -' < ~/AI-Suite/.cv_pipeline/cv_data_master.json   # staging.sh run does not forward stdin
 # prod, run by the PO from the Mac after the backup below (refuses if a version already exists)
 ssh verva 'cd /opt/job-agent && docker cp scripts/backup_db.py job-tracker:/tmp/backup_db.py && docker exec job-tracker python /tmp/backup_db.py --db /app/data/jobs.db --checkpoints /app/data/cv_agent_checkpoints.sqlite --backup-dir /app/data/backups --ref pre-master-import'
 ssh verva 'cd /opt/job-agent && docker compose exec -T api python -m scripts.master_cv import -' < ~/AI-Suite/.cv_pipeline/cv_data_master.json
