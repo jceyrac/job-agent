@@ -12,7 +12,7 @@
 | `MasterCV-Role` | Role editor (approved earlier, unchanged) |
 
 Changes made on the canvas before approval:
-- Em dash validation error removed from the profile field (FR-005 updated).
+- Em dash validation error removed from the profile field on the canvas; **reversed after the cto review (B1)**: the em dash check applies on save. Build the field error as on the original `S052-Edit-Text` board (red border + plain-words message).
 - Competencies list capped at 10 on the overview and the list editor (FR-005 updated).
 - One base title kept (see Clarifications).
 
