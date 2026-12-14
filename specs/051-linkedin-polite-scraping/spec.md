@@ -4,13 +4,20 @@
 
 **Created**: 2026-12-14
 
-**Status**: Draft. PO decisions of 2026-12-14 folded in. Ready for `/speckit-clarify` (optional) and `/speckit-plan`.
+**Status**: Draft. PO decisions of 2026-12-14 folded in; assumptions A1, A2, A5 and requirement FR-012 accepted, A8 changed ("chef de produit" added for France only). Ready for `/speckit-plan`.
 
 **Scope**: the LinkedIn source only: how often it runs, what it searches, how fast it asks, what it fetches, and what it does when LinkedIn says stop. Touches the LinkedIn scraper, the scrape orchestration (both ingest paths) and the ingest plan (one additive field). No change to other sources, the ingestion scope, scoring or the tracker.
 
 **Input**: Jean Claude, 2026-12-14, after the LinkedIn incident (read-only diagnosis in the same session): "Pause LinkedIn now, then a spec: stop on the first 429 with a one-run cooldown, randomised pauses, LinkedIn once a day, a static LinkedIn-only list of 4 terms and 6 countries, descriptions only for jobs not already in the DB, known URLs injected through the ingest plan, deduplicated terms, traceback logging for the float error. Success: no 429 in a normal run, LinkedIn new jobs back to a steady daily count."
 
 **Release**: full process (this touches the API ingest plan): branch → staging on the exact SHA → CI green on that SHA → `git merge --ff-only` onto `main` → `scripts/deploy.sh` → SHA check. The evals gate runs before `/speckit-implement` (API/schema change).
+
+## Clarifications
+
+### Session 2026-12-14 (PO review of the draft)
+
+- **Accepted as written**: A1 (LinkedIn runs in the first pipeline run of the UTC day), A2 (a 429 skips the next daily LinkedIn run), A5 (cap of 150 description fetches per run), FR-012 (same behaviour on the API path and the direct path).
+- **Changed**: A8. "chef de produit" is added as a LinkedIn term for **France only** (not Switzerland, not any other country). "responsable produit" stays out. The curated LinkedIn list is therefore 4 English terms × 6 countries plus one French term × France = **25 searches** per run.
 
 ## Context
 
@@ -28,7 +35,7 @@
 
 ### User Story 1 — A normal LinkedIn run is small and slow (Priority: P1)
 
-LinkedIn runs once a day, queries only a short curated list (4 terms × 6 countries = 24 searches), pauses a random 8 to 20 seconds between searches and 2 to 5 seconds between description fetches, and never asks twice for the same thing.
+LinkedIn runs once a day, queries only a short curated list (4 terms × 6 countries, plus "chef de produit" for France only = 25 searches), pauses a random 8 to 20 seconds between searches and 2 to 5 seconds between description fetches, and never asks twice for the same thing.
 
 **Why this priority**: it removes the cause of the incident (about 4,410 requests a day) and is what lets LinkedIn work again.
 
@@ -36,9 +43,9 @@ LinkedIn runs once a day, queries only a short curated list (4 terms × 6 countr
 
 **Acceptance Scenarios**:
 
-1. **Given** the scraper is enabled, **When** it runs, **Then** it performs exactly 24 searches: the terms product manager, product owner, head of product, product lead, each in Switzerland, France, United Kingdom, Netherlands, Germany, Austria, with no pair repeated.
+1. **Given** the scraper is enabled, **When** it runs, **Then** it performs exactly 25 searches: the terms product manager, product owner, head of product, product lead, each in Switzerland, France, United Kingdom, Netherlands, Germany, Austria, plus "chef de produit" in France only, with no pair repeated.
 2. **Given** a run, **When** it moves from one search to the next, **Then** it waits a random time between 8 and 20 seconds, and between two description fetches a random time between 2 and 5 seconds (the waits are not constant).
-3. **Given** the ingestion scope lists other terms (for example "chef de produit") or other countries (for example Russia, Türkiye), **When** LinkedIn runs, **Then** none of them is queried on LinkedIn; the scope is unchanged for every other source.
+3. **Given** the ingestion scope lists other terms (for example "responsable produit") or other countries (for example Russia, Türkiye), or a curated term outside its country ("chef de produit" in Switzerland), **When** LinkedIn runs, **Then** none of them is queried on LinkedIn; the scope is unchanged for every other source.
 4. **Given** the platform's pipeline runs three times in one UTC day, **When** the second and third runs start, **Then** LinkedIn is skipped in them and the run report says why.
 
 ---
@@ -106,18 +113,18 @@ When a LinkedIn search fails with an unexpected error (such as the "float" error
 
 ### Functional Requirements
 
-- **FR-001 Static LinkedIn list.** LinkedIn queries a fixed, curated, LinkedIn-only list of exactly 4 terms (product manager, product owner, head of product, product lead) and 6 countries (Switzerland, France, United Kingdom, Netherlands, Germany, Austria). The list is defined with the LinkedIn source and is **never** derived from the ingestion scope (`title_families`, `search_locations`), from a profile, or from any fit judgement (Constitution I, CLAUDE.md scraper rule). Russia and Türkiye remain in the platform scope for the sources that use them.
-- **FR-002 No duplicate searches.** Terms are deduplicated before use (case-insensitive); a (term, country) pair is searched at most once per run.
+- **FR-001 Static LinkedIn list.** LinkedIn queries a fixed, curated, LinkedIn-only list: 4 terms (product manager, product owner, head of product, product lead) each searched in 6 countries (Switzerland, France, United Kingdom, Netherlands, Germany, Austria), plus the term "chef de produit" searched in France only (PO, 2026-12-14). That is 25 (term, country) pairs. The list is defined with the LinkedIn source and is **never** derived from the ingestion scope (`title_families`, `search_locations`), from a profile, or from any fit judgement (Constitution I, CLAUDE.md scraper rule). Russia and Türkiye remain in the platform scope for the sources that use them.
+- **FR-002 No duplicate searches.** The curated pairs are deduplicated before use (case-insensitive); a (term, country) pair is searched at most once per run.
 - **FR-003 Pauses.** Between two searches the scraper waits a random duration uniformly between 8 and 20 seconds; between two description fetches, between 2 and 5 seconds. The waits are randomised, not fixed.
 - **FR-004 Stop on the first 429.** On the first HTTP 429 (or the equivalent "blocked" refusal) on any LinkedIn request, the scraper makes no further LinkedIn request in that run, keeps the jobs already collected, and reports the stop with the search where it happened. A refused request is never retried within the run.
 - **FR-005 One-run cooldown.** After a run stopped by a 429, the next scheduled LinkedIn run is skipped; the run after that is normal. The cooldown is stored on the platform side (not in the scraper), survives restarts, and appears in the run report and the plan. It is set only by a 429, cleared after the skipped run.
 - **FR-006 Once a day.** LinkedIn runs at most once per UTC day: in the first pipeline run of the day. In the other runs of that day it is skipped with a stated reason. The last-run date is stored on the platform side, survives restarts, and is updated only when LinkedIn actually ran (or was stopped by a 429).
 - **FR-007 Descriptions only for unknown jobs.** The scraper fetches a job's description only if its URL is not in the plan's known-URL list for LinkedIn. Known jobs are still passed to the ingest as seen (the plan checks that the existing ingest rules refresh their last-seen date and never overwrite a stored description with an empty one) but cost no description request.
 - **FR-008 Known URLs through the plan.** The known-URL list is delivered through the ingest plan as one additive field, so the scraper stays a pure function with no database access (Constitution VIII). The direct path and the API path build the same value (identity, as for the other plan fields). A plan without the field is valid and means "nothing known".
-- **FR-009 Request ceiling.** A steady-state run issues at most 52 listing requests (4 terms × (3 pages for Switzerland + 2 pages for each of 5 other countries)) plus one description request per unknown job. To bound the one-off catch-up run, the number of description fetches per run is capped (assumption A5: 150); jobs beyond the cap are picked up by the next daily run.
+- **FR-009 Request ceiling.** A steady-state run issues at most 54 listing requests (4 terms × (3 pages for Switzerland + 2 pages for each of 5 other countries) = 52, plus 2 pages for "chef de produit" in France) plus one description request per unknown job. To bound the one-off catch-up run, the number of description fetches per run is capped at 150 (assumption A5, accepted); jobs beyond the cap are picked up by the next daily run.
 - **FR-010 Failure trace.** Any unexpected exception inside a LinkedIn search is logged with the term, the country and the full traceback, and the run continues with the next search. No change of behaviour is made for the "float" error itself in this spec.
 - **FR-011 Run report.** The run report states for LinkedIn: ran / skipped (and why: switch off, already ran today, cooling down) / stopped by a 429 (where); searches done; jobs found; description fetches made; known jobs skipped.
-- **FR-012 Both ingest paths.** The behaviour above applies on the API ingest path (the production default, `ingest_via_api=on`) and on the direct path, so the flag can be flipped without changing LinkedIn's behaviour.
+- **FR-012 Both ingest paths (accepted by PO, 2026-12-14).** The behaviour above applies on the API ingest path (the production default, `ingest_via_api=on`) and on the direct path, so the flag can be flipped without changing LinkedIn's behaviour.
 - **FR-013 Switch respected.** `scraper.linkedin.enabled=false` keeps LinkedIn off exactly as today; switching it back on is Jean Claude's decision after release. Nothing in this spec re-enables LinkedIn.
 - **FR-014 Tests.** Behaviour is covered by tests with a stubbed LinkedIn (no network): list and dedupe, pause bounds, stop on 429 with kept jobs and no further request, cooldown set/skip/clear, once per UTC day, unknown-only descriptions, plan parity between the two paths, absent known-URL field, failure trace. Existing scraper-purity and parity guards stay green.
 
@@ -141,7 +148,7 @@ When a LinkedIn search fails with an unexpected error (such as the "float" error
 
 - **SC-001 No refusals in a normal run.** Over the first 7 daily LinkedIn runs after Jean Claude switches it back on, the logs show no 429 (if the address is still blocked, the first run stops after its first refusal and the cooldown works as specified instead).
 - **SC-002 Steady daily intake.** In the 14 days after re-enabling, new LinkedIn jobs per day return to the November range (20 to 60 on active days) on at least 10 days, with no stretch of 3 consecutive zero days.
-- **SC-003 Request ceiling.** A steady-state LinkedIn run issues at most 52 listing requests plus the description requests for unknown jobs, about 70 requests a day against up to 4,410 today (a reduction of more than 98%), verified from the run logs; the catch-up run issues at most 52 + 150.
+- **SC-003 Request ceiling.** A steady-state LinkedIn run issues at most 54 listing requests plus the description requests for unknown jobs, about 75 requests a day against up to 4,410 today (a reduction of more than 98%), verified from the run logs; the catch-up run issues at most 54 + 150.
 - **SC-004 One run a day.** LinkedIn appears in exactly one of the day's pipeline runs.
 - **SC-005 Stop works.** In a stubbed run, after the first 429 zero further LinkedIn requests are made, and the cooldown skips exactly the next LinkedIn run.
 - **SC-006 Diagnosability.** Any search-level failure in a real run leaves a log entry with term, country and traceback.
@@ -149,11 +156,11 @@ When a LinkedIn search fails with an unexpected error (such as the "float" error
 
 ## Assumptions
 
-- **A1** "Once a day" means the first pipeline run of the UTC day (the 07:00 UTC run today). The other two runs skip LinkedIn.
-- **A2** "One-run cooldown" with a once-a-day cadence means the next daily LinkedIn run is skipped, so after a 429 LinkedIn is silent for the rest of that day and the whole next day.
+- **A1** (accepted) "Once a day" means the first pipeline run of the UTC day (the 07:00 UTC run today). The other two runs skip LinkedIn.
+- **A2** (accepted) "One-run cooldown" with a once-a-day cadence means the next daily LinkedIn run is skipped, so after a 429 LinkedIn is silent for the rest of that day and the whole next day.
 - **A3** The cooldown and last-run state live on the platform side (a config entry written through the API or the orchestrator's run event), never inside the scraper.
 - **A4** Search window, results asked per search (25 for Switzerland, 15 elsewhere) and the 10-day freshness window stay as today; only the volume and pacing change.
-- **A5** The cap on description fetches per run is 150 (about 3 to 4 minutes at the 2 to 5 second pause plus the listing time), chosen to bound the catch-up run. PO may change it at `/speckit-clarify`.
+- **A5** (accepted) The cap on description fetches per run is 150 (about 3 to 4 minutes at the 2 to 5 second pause plus the listing time), chosen to bound the catch-up run. 
 - **A6** The known-URL list contains LinkedIn jobs seen within the freshness window plus their canonical form, so a job returned by search is recognised however the URL is written.
 - **A7** `INGEST_VIA_API` stays on in production; the direct path keeps parity but is not the path being optimised.
-- **A8** Terms are matched case-insensitively. The four terms are English by PO decision, so the French terms of the platform scope ("chef de produit", "responsable produit") are no longer searched on LinkedIn; PO may revisit this after a week of data.
+- **A8** (changed by PO) Terms are matched case-insensitively. The four general terms are English; "chef de produit" is added for France only. "responsable produit" and the other French terms of the platform scope are not searched on LinkedIn. PO may revisit the list after a week of data.

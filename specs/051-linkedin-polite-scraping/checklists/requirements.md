@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain (defaults recorded as assumptions A1–A8; A5 and A8 flagged for PO)
+- [x] No [NEEDS CLARIFICATION] markers remain (defaults recorded as assumptions A1–A8; A1, A2, A5, FR-012 accepted and A8 changed by PO on 2026-12-14)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (counts, days, request totals)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Choices made by the spec author that the PO may redirect: description-fetch cap of 150 per run for the catch-up run (A5); the French terms drop out of LinkedIn with the 4-term list (A8); "once a day" = first run of the UTC day (A1); cooldown after a 429 means the next daily run is skipped (A2).
+- PO review 2026-12-14: A1, A2, A5 and FR-012 accepted; A8 changed ("chef de produit" for France only, 25 searches, ceiling 54 listing requests).
 - Open for `/speckit-plan`: where the cooldown and last-run state live exactly, how the known-URL list is bounded in size, and the unit of "known" (URL normalisation).
