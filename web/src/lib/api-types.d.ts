@@ -607,6 +607,8 @@ export interface components {
             prepared_at: unknown;
             /** Created At */
             created_at: unknown;
+            /** Master Version */
+            master_version?: number | null;
         };
         /** ApplicationEnvelope */
         ApplicationEnvelope: {

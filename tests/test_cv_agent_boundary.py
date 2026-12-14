@@ -35,6 +35,7 @@ ALLOWED_CORE_MODULES = {
     "core.paths",     # data/output/env paths (but NOT DB_PATH — see rule D)
     "core.profiles",  # SearchProfile (but NOT load_active_profile — see rule D)
     "core.geo_ch",    # deterministic contact-profile classifier (spec 038)
+    "core.master_cv", # pure master CV shape/validation/export (spec 052, no storage import)
 }
 
 # (D) Names the agent may not reference even from an allowed module, mapped by

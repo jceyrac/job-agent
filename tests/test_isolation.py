@@ -36,6 +36,8 @@ USER_SPACE_METHODS = (
     # job_applications
     "get_application", "get_all_applications", "get_applications_count",
     "save_application", "save_prepared_application",
+    # master CV versions (spec 052)
+    "get_master_cv", "list_master_cv_versions", "import_master_cv", "save_master_cv",
     # contacts
     "upsert_contact", "get_company_contacts", "get_contact", "get_all_contacts",
     "update_contact_fields", "bulk_mark_contacts_verified",

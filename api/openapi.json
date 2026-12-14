@@ -2609,6 +2609,17 @@
           },
           "created_at": {
             "title": "Created At"
+          },
+          "master_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Version"
           }
         },
         "additionalProperties": false,

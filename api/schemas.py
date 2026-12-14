@@ -589,6 +589,7 @@ class Application(ApiModel):
     prepared_by: Any
     prepared_at: Any
     created_at: Any
+    master_version: int | None = None   # master CV version the CV was built from (spec 052)
 
 
 class ApplicationUpdate(ApiModel):

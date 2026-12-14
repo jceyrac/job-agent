@@ -61,6 +61,22 @@ class MasterCVError(ValueError):
     """Structural problem in a master document. The message never holds master text."""
 
 
+class MasterCVConflict(Exception):
+    """A save named a version older than the current one (nothing was written)."""
+
+    def __init__(self, current_version: int):
+        super().__init__("master changed elsewhere")
+        self.current_version = current_version
+
+
+class MasterCVExists(Exception):
+    """The import was refused: the user already has at least one version."""
+
+
+class MasterCVMissing(Exception):
+    """A save was attempted before the master was imported."""
+
+
 # ── canonical form and hashes ──────────────────────────────────────────────
 
 def canonical_dumps(obj) -> str:

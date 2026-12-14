@@ -15,6 +15,7 @@ Usage typique dans main.py :
     db.touch_many([j["id"] for j in cached])
 """
 
+import copy
 import hashlib
 import json
 import logging
@@ -27,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
+from core import master_cv
 from core.paths import DB_PATH
 from core.tasks import (
     EVENT_RETENTION_DAYS,
@@ -346,7 +348,24 @@ CREATE TABLE IF NOT EXISTS job_applications (
     prepared_by          TEXT,
     prepared_at          TEXT,
     created_at           TEXT,
+    master_version       INTEGER,            -- master CV version the CV was built from (spec 052; NULL = before versioning)
     PRIMARY KEY (user_id, job_id)
+);
+
+-- Master CV — append-only versions, one chain per user (spec 052, user space).
+-- current = MAX(version); rows are never updated or deleted by the application.
+CREATE TABLE IF NOT EXISTS master_cv_versions (
+    user_id         TEXT NOT NULL,
+    version         INTEGER NOT NULL,
+    content         TEXT NOT NULL,           -- canonical JSON, content v2 (core.master_cv)
+    content_sha256  TEXT NOT NULL,
+    export_sha256   TEXT NOT NULL,           -- hash of the legacy-shape export
+    size_bytes      INTEGER NOT NULL,
+    author          TEXT NOT NULL,           -- app | cli | migration
+    based_on        INTEGER,
+    summary         TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    PRIMARY KEY (user_id, version)
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen  ON jobs (last_seen DESC);
@@ -1124,6 +1143,9 @@ class JobStorage:
             # ── Platform principal — users.is_service + 'platform' row (spec 045) ──
             self._migrate_platform_principal(conn)
 
+            # ── Master CV — job_applications.master_version (spec 052) ──
+            self._migrate_master_cv(conn)
+
             # ── Schema-drift guard (spec 049) — warn-and-serve, never crash ──
             if self.db_path != ":memory:":
                 self._guard_schema_drift(conn)
@@ -1158,6 +1180,17 @@ class JobStorage:
             "INSERT INTO migrations (name, applied_at) VALUES (?, ?)",
             (name, _now()),
         )
+
+    def _migrate_master_cv(self, conn) -> None:
+        """Add `job_applications.master_version` to databases created before spec 052.
+
+        Idempotent by construction (expand only): the column is added when missing;
+        the `master_cv_versions` table comes from SCHEMA (CREATE IF NOT EXISTS).
+        """
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(job_applications)").fetchall()}
+        if "master_version" not in cols:
+            conn.execute("ALTER TABLE job_applications ADD COLUMN master_version INTEGER")
+            logger.info("[Storage] Master CV: added job_applications.master_version")
 
     def _migrate_api_tokens(self, conn) -> None:
         """Record the api_tokens migration name (the table itself is idempotent in SCHEMA)."""
@@ -3524,22 +3557,114 @@ class JobStorage:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def save_application(self, job_id: str, analysis: str, cover_letter: str) -> None:
+    def save_application(self, job_id: str, analysis: str, cover_letter: str,
+                         master_version: int | None = None) -> None:
         now = _now()
         with self._conn() as conn:
             conn.execute(
-                """INSERT INTO job_applications (user_id, job_id, analysis, cover_letter, created_at)
-                   VALUES (?, ?, ?, ?, ?)
+                """INSERT INTO job_applications (user_id, job_id, analysis, cover_letter, created_at,
+                                                  master_version)
+                   VALUES (?, ?, ?, ?, ?, ?)
                    ON CONFLICT(user_id, job_id) DO UPDATE SET
                        analysis = excluded.analysis,
-                       cover_letter = excluded.cover_letter""",
-                (self.user_id, job_id, analysis, cover_letter, now),
+                       cover_letter = excluded.cover_letter,
+                       master_version = COALESCE(excluded.master_version, job_applications.master_version)""",
+                (self.user_id, job_id, analysis, cover_letter, now, master_version),
             )
             conn.execute(
                 """INSERT INTO job_tracking (user_id, job_id, status) VALUES (?, ?, 'ready')
                    ON CONFLICT(user_id, job_id) DO UPDATE SET status = 'ready'""",
                 (self.user_id, job_id),
             )
+
+    # ------------------------------------------------------------------
+    # Master CV (spec 052) — append-only versions per user; content is never logged
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _master_row(r, *, with_content: bool = True) -> dict:
+        d = {"version": r["version"], "created_at": r["created_at"], "author": r["author"],
+             "based_on": r["based_on"], "summary": r["summary"], "size_bytes": r["size_bytes"],
+             "export_sha256": r["export_sha256"], "content_sha256": r["content_sha256"]}
+        if with_content:
+            d["content"] = json.loads(r["content"])
+        return d
+
+    def get_master_cv(self, version: int | None = None) -> Optional[dict]:
+        """The current (or a pinned) master CV version, or None."""
+        with self._conn() as conn:
+            if version is None:
+                row = conn.execute(
+                    "SELECT * FROM master_cv_versions WHERE user_id = ? ORDER BY version DESC LIMIT 1",
+                    (self.user_id,),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM master_cv_versions WHERE user_id = ? AND version = ?",
+                    (self.user_id, version),
+                ).fetchone()
+            return self._master_row(row) if row else None
+
+    def list_master_cv_versions(self) -> list[dict]:
+        """Versions newest first, without content."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM master_cv_versions WHERE user_id = ? ORDER BY version DESC",
+                (self.user_id,),
+            ).fetchall()
+            return [self._master_row(r, with_content=False) for r in rows]
+
+    def _insert_master_version(self, conn, version: int, based_on: int | None,
+                               content: dict, author: str, summary: str) -> dict:
+        canon = json.dumps(content, ensure_ascii=False, sort_keys=True)
+        conn.execute(
+            """INSERT INTO master_cv_versions
+               (user_id, version, content, content_sha256, export_sha256, size_bytes,
+                author, based_on, summary, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (self.user_id, version, canon, master_cv.content_sha256(content),
+             master_cv.export_sha256(content), len(canon.encode("utf-8")),
+             author, based_on, summary, _now()),
+        )
+        row = conn.execute(
+            "SELECT * FROM master_cv_versions WHERE user_id = ? AND version = ?",
+            (self.user_id, version),
+        ).fetchone()
+        return self._master_row(row)
+
+    def import_master_cv(self, content: dict) -> dict:
+        """One-time import as version 1 (author "migration"). Refuses a second v1."""
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM master_cv_versions WHERE user_id = ? LIMIT 1",
+                            (self.user_id,)).fetchone():
+                raise master_cv.MasterCVExists()
+            return self._insert_master_version(conn, 1, None, content, "migration", "Initial version")
+
+    def save_master_cv(self, based_on: int, content: dict, author: str) -> tuple[dict, bool]:
+        """Append a version if `based_on` is current. Returns (version row, created).
+
+        Identical content is a no-op returning the current version, tested BEFORE
+        the conflict (S4). Missing ids are filled; the summary is computed here.
+        The compare-and-insert runs under BEGIN IMMEDIATE (SC-003).
+        """
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute(
+                "SELECT * FROM master_cv_versions WHERE user_id = ? ORDER BY version DESC LIMIT 1",
+                (self.user_id,),
+            ).fetchone()
+            if cur is None:
+                raise master_cv.MasterCVMissing()
+            current = self._master_row(cur)
+            if master_cv.content_sha256(content) == current["content_sha256"]:
+                return current, False
+            if based_on != current["version"]:
+                raise master_cv.MasterCVConflict(current["version"])
+            new = master_cv.assign_ids(copy.deepcopy(content))
+            summary = master_cv.summarize_diff(current["content"], new)
+            return self._insert_master_version(conn, current["version"] + 1, based_on, new,
+                                               author, summary), True
 
     def save_prepared_application(self, job_id: str, profile_id: str,
                                   cover_letter: str,

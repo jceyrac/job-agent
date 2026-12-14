@@ -375,3 +375,43 @@ def test_guard_flag_clears_when_clean(tmp_path):
     with db._conn() as conn:
         flag = conn.execute("SELECT value FROM config WHERE key='schema_drift'").fetchone()
     assert flag is None
+
+
+# ── spec 052 (A1): master_cv_versions and job_applications.master_version ────
+
+def _seed_job(path):
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO jobs (id, title, company, source, first_seen, last_seen) "
+                 "VALUES ('j1', 'Title', 'Co', 's', '2026-01-01', '2026-01-01')")
+    conn.commit()
+    conn.close()
+
+
+def _audit(path):
+    conn = sqlite3.connect(path)
+    try:
+        return diff_live_schema(conn, derive_declared(JobStorage(":memory:")._memory_conn))
+    finally:
+        conn.close()
+
+
+def test_052_fresh_db_has_no_drift(tmp_path):
+    path = str(tmp_path / "fresh052.db")
+    JobStorage(path)
+    _seed_job(path)
+    assert _audit(path) == []
+
+
+def test_052_pre_052_db_after_migration_has_no_drift(tmp_path):
+    """A DB created before spec 052 (no table, no column) migrates to the declared schema."""
+    path = str(tmp_path / "pre052.db")
+    JobStorage(path)
+    conn = sqlite3.connect(path)
+    conn.execute("DROP TABLE master_cv_versions")
+    conn.execute("ALTER TABLE job_applications DROP COLUMN master_version")
+    conn.commit()
+    conn.close()
+    _seed_job(path)
+    assert {d["kind"] for d in _audit(path)} == {"missing_table", "missing_column"}   # the pre-052 shape drifts
+    JobStorage(path)                                                                  # init runs the migration
+    assert _audit(path) == []
