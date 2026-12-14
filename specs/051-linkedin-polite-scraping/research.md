@@ -67,3 +67,32 @@ Steady run: 25 searches × ~14 s average pause ≈ 350 s, plus ~54 listing reque
 ## R10 — Staging and verification without touching LinkedIn
 
 **Decision**: staging runs with `scraper.linkedin.enabled=false`; behaviour is proven by stubbed tests and the direct-vs-API identity test. The only real-LinkedIn exercise is the PO-triggered first production run after release. Reason: verva's address is the blocked one, and staging runs from the same host.
+
+## R11 — Root-cause timeline: LinkedIn and the jobspy upgrade (2026-12-14 investigation)
+
+**Decision**: replace "stop on first refusal" by a bounded retry (plan O11) and keep jobspy pinned to 1.5.0.
+
+**Timeline (UTC, from image layers, deploy pulls and the agent log; read-only)**:
+
+- jobspy in prod images: **1.1.82** for builds of 10-12 to 10-15, **1.3.0** for 10-17 to 12-04 15:33, **1.5.0 from the 12-04 21:22 rebuild** onward (21:22, 21:24, 12-05, 12-06, 12-07, 12-13 builds). 1.5.0 was released on PyPI on 2026-11-20.
+- Mechanism: `requirements.txt` carried a loose `python-jobspy>=0.1.0` until `305048a` (12-14, pinned to 1.5.0). The 12-04 21:21/21:24 pulls (release A) changed the fastapi pin, which invalidated the pip layer, so the rebuild silently took the newest jobspy: **1.3.0 → 1.5.0 via the unpinned requirement**.
+- LinkedIn new jobs: ~1,700/day on good days around 1–16 Nov, degraded and intermittent from ~17 Nov (partial recoveries), 13–212/day late Nov to 12-04, then **0–5/day from 12-05 onward** with "blocked: use a proxy" hints (the 1.5.0 message text). DB `first_seen`: 58 on 12-03, 0 on 12-04 to 12-07, 7 on 12-08, 1 on 12-09, none after.
+- Not causes: no LinkedIn scraper file changed in the window; `_jobspy_helpers.py` changes (NaN guard, description_md) shipped with 050 on 12-13, after the collapse; `ingestion_scope` is unchanged since the first backup (12-06; earlier history unrecoverable).
+- Not the whole story: 429s and the "float" error already appeared on bad days in early and mid November under 1.3.0, so intermittent throttling predates 1.5.0. The upgrade turned an intermittent failure into a permanent one; it did not create it.
+
+**Library difference (wheels diffed, never executed outside the A/B)**: 1.1.82 builds a `requests` session with urllib3 `Retry(total=3, status_forcelist incl. 429, backoff_factor=5)` (waits 5, 10, 20 s), timeouts 10 s/5 s and extra headers. **1.3.0 → 1.5.0 has no retry and no timeouts**; wire behaviour is otherwise nearly identical (same headers, 3–7 s between pages, cookies cleared). 1.5.0 never raises on a refusal: listing refusals go to `df.attrs["errors"]`, description refusals to `df.attrs["warnings"]`. So the retry-on-429 behaviour was already gone with 1.3.0, not only 1.5.0.
+
+**A/B from verva (same address, "product manager", 15 results, hours_old=240, descriptions on, throwaway venvs, alternating versions 4–6 min apart; 3 of 4 planned searches ran)**:
+
+| Search | Rows | Descriptions | 200 / 429 | Time |
+|---|---|---|---|---|
+| 1.1.82 Switzerland | 15 | 15 | 17 / 21 | 111 s |
+| 1.5.0 Switzerland | 10 | 4 | 5 / 7 (listing error "blocked: use a proxy", 6 description warnings) | 9 s |
+| 1.1.82 France | 15 | 15 | 17 / 21 | 100 s |
+| 1.5.0 France | not run (workstation slept; the PO declined a rerun) | | | |
+
+Reading: the address is throttled, not hard-blocked; 1.1.82's retry with backoff rode through 21 refusals, 1.5.0 failed within 9 s. n=1 per cell, 1.3.0 (the version that actually ran until 12-04) was not tested; the evidence is directional, not a measured effect.
+
+**Rationale for the O11 rule**: a single refused request is often transient under throttling (the A/B shows recovery within seconds-to-tens-of-seconds), so one repeat after 20–40 s recovers most of it, while a second consecutive refusal is the real block signal and still ends the run at a cost of two refused requests.
+
+**Alternatives considered**: pin back to 1.1.82 (needs `numpy==1.26.3` and `tls-client`, older private API, rejected by the PO); keep stop-on-first (rejected: would have aborted the runs that 1.1.82 completed); rely on a proxy (out of scope, excluded by the PO).

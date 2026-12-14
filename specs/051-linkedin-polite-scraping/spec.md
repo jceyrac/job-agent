@@ -14,6 +14,10 @@
 
 ## Clarifications
 
+### Session 2026-12-14 (PO decision after the release-timeline investigation)
+
+- **Changed**: FR-004. The literal "stop on the first 429" becomes a bounded retry: one repeat after a random 20–40 s wait, stop for the run on a second consecutive refusal, then the one-day cooldown as before. jobspy stays pinned to 1.5.0. Plan O11, research R11.
+
 ### Session 2026-12-14 (PO review of the draft)
 
 - **Accepted as written**: A1 (LinkedIn runs in the first pipeline run of the UTC day), A2 (a 429 skips the next daily LinkedIn run), A5 (cap of 150 description fetches per run), FR-012 (same behaviour on the API path and the direct path).
@@ -29,7 +33,7 @@
 - In production, **51 of 80 searches per run** end with the error "expected string or bytes-like object, got 'float'", which throws away that whole search. The cause has not been reproduced (synthetic rows and the real code on partial data both ran clean).
 - **Interim measure in force:** LinkedIn is switched off on production (`scraper.linkedin.enabled=false`, PO decision). It stays off until this spec is released and Jean Claude switches it back on.
 
-**Design stance (PO).** Be a polite client: ask for far less, ask slowly and unpredictably, once a day, and stop at the first refusal. Do not try to get around the block (no proxy, no rotating address).
+**Design stance (PO).** Be a polite client: ask for far less, ask slowly and unpredictably, once a day, and stop at the second consecutive refusal (one repeat after 20–40 s). Do not try to get around the block (no proxy, no rotating address).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -63,7 +67,7 @@ On the first 429 from LinkedIn the scraper stops for the whole run (no further L
 1. **Given** the 9th search of a run gets a 429, **When** it happens, **Then** no further LinkedIn request is made in that run, the 8 earlier searches' jobs are kept and saved, and the run report states "LinkedIn stopped: 429 at search 9".
 2. **Given** a 429 stopped the previous LinkedIn run, **When** the next scheduled LinkedIn run comes, **Then** it is skipped with "LinkedIn cooling down after a 429 on <date>", and the run after that behaves normally.
 3. **Given** a cooldown is recorded, **When** the application restarts or the pipeline runs in a fresh process, **Then** the cooldown still applies.
-4. **Given** a 429 on a description fetch (not on a search), **When** it happens, **Then** the same rule applies (stop, cool down); a description fetch is not retried.
+4. **Given** a 429 on a description fetch (not on a search), **When** it happens, **Then** the same rule applies (one repeat after 20–40 s, stop and cool down on a second consecutive refusal).
 5. **Given** a run finishes without any 429, **When** it ends, **Then** no cooldown is set.
 
 ---
@@ -101,7 +105,7 @@ When a LinkedIn search fails with an unexpected error (such as the "float" error
 ### Edge Cases
 
 - **First run after the pause.** The database has no LinkedIn job since 9 December, so the first run will find many unknown jobs and fetch their descriptions: the one catch-up run is larger than a steady-state run (bounded, see FR-009).
-- **LinkedIn still blocks the address when the switch is turned back on.** The first 429 stops the run and starts the cooldown; the cost is a handful of requests, not a thousand.
+- **LinkedIn still blocks the address when the switch is turned back on.** A refusal is repeated once after 20–40 s; a second consecutive refusal stops the run and starts the cooldown; the cost is a handful of requests, not a thousand.
 - **The cooldown date falls on a day the run does not happen** (e.g. the scheduler is down): the cooldown applies to the next scheduled LinkedIn run whenever that is, then clears.
 - **A 429 on the very first request.** Zero jobs, cooldown set, the run report says so.
 - **A job is returned by two searches in the same run.** Fetched and saved once.
@@ -116,7 +120,7 @@ When a LinkedIn search fails with an unexpected error (such as the "float" error
 - **FR-001 Static LinkedIn list.** LinkedIn queries a fixed, curated, LinkedIn-only list: 4 terms (product manager, product owner, head of product, product lead) each searched in 6 countries (Switzerland, France, United Kingdom, Netherlands, Germany, Austria), plus the term "chef de produit" searched in France only (PO, 2026-12-14). That is 25 (term, country) pairs. The list is defined with the LinkedIn source and is **never** derived from the ingestion scope (`title_families`, `search_locations`), from a profile, or from any fit judgement (Constitution I, CLAUDE.md scraper rule). Russia and Türkiye remain in the platform scope for the sources that use them.
 - **FR-002 No duplicate searches.** The curated pairs are deduplicated before use (case-insensitive); a (term, country) pair is searched at most once per run.
 - **FR-003 Pauses.** Between two searches the scraper waits a random duration uniformly between 8 and 20 seconds; between two description fetches, between 2 and 5 seconds. The waits are randomised, not fixed.
-- **FR-004 Stop on the first 429.** On the first HTTP 429 (or the equivalent "blocked" refusal) on any LinkedIn request, the scraper makes no further LinkedIn request in that run, keeps the jobs already collected, and reports the stop with the search where it happened. A refused request is never retried within the run.
+- **FR-004 Bounded retry, then stop.** On an HTTP 429 (or the equivalent "blocked" refusal) on any LinkedIn request, the scraper waits a random 20–40 s and repeats that request once. If the repeat is also refused (second consecutive refusal), the scraper makes no further LinkedIn request in that run, keeps the jobs already collected, and reports the stop with the search where it happened. A success after a refusal clears the state. (Amended 2026-12-14, PO: replaces "stop on the first 429, never retried"; see plan O11.)
 - **FR-005 One-run cooldown.** After a run stopped by a 429, the next scheduled LinkedIn run is skipped; the run after that is normal. The cooldown is stored on the platform side (not in the scraper), survives restarts, and appears in the run report and the plan. It is set only by a 429, cleared after the skipped run.
 - **FR-006 Once a day.** LinkedIn runs at most once per UTC day: in the first pipeline run of the day. In the other runs of that day it is skipped with a stated reason. The last-run date is stored on the platform side, survives restarts, and is updated only when LinkedIn actually ran (or was stopped by a 429).
 - **FR-007 Descriptions only for unknown jobs.** The scraper fetches a job's description only if its URL is not in the plan's known-URL list for LinkedIn. Known jobs are still passed to the ingest as seen (the plan checks that the existing ingest rules refresh their last-seen date and never overwrite a stored description with an empty one) but cost no description request.
@@ -146,11 +150,11 @@ When a LinkedIn search fails with an unexpected error (such as the "float" error
 
 ### Measurable Outcomes
 
-- **SC-001 No refusals in a normal run.** Over the first 7 daily LinkedIn runs after Jean Claude switches it back on, the logs show no 429 (if the address is still blocked, the first run stops after its first refusal and the cooldown works as specified instead).
+- **SC-001 No refusals in a normal run.** Over the first 7 daily LinkedIn runs after Jean Claude switches it back on, the logs show no 429 (if the address is still blocked, the first run stops after a refusal and its one failed repeat and the cooldown works as specified instead).
 - **SC-002 Steady daily intake.** In the 14 days after re-enabling, new LinkedIn jobs per day return to the November range (20 to 60 on active days) on at least 10 days, with no stretch of 3 consecutive zero days.
 - **SC-003 Request ceiling.** A steady-state LinkedIn run issues at most 54 listing requests plus the description requests for unknown jobs, about 75 requests a day against up to 4,410 today (a reduction of more than 98%), verified from the run logs; the catch-up run issues at most 54 + 150.
 - **SC-004 One run a day.** LinkedIn appears in exactly one of the day's pipeline runs.
-- **SC-005 Stop works.** In a stubbed run, after the first 429 zero further LinkedIn requests are made, and the cooldown skips exactly the next LinkedIn run.
+- **SC-005 Stop works.** In a stubbed run, after a refusal and its one repeat both fail, zero further LinkedIn requests are made, a refusal followed by a successful repeat does not stop the run, and the cooldown skips exactly the next LinkedIn run.
 - **SC-006 Diagnosability.** Any search-level failure in a real run leaves a log entry with term, country and traceback.
 - **SC-007** `ruff check .` and `python -m pytest tests/` stay green; the existing guards (purity, parity, no-SQL-in-api, provider naming) pass unchanged.
 
