@@ -28,6 +28,20 @@ All jobspy facts are from **python-jobspy 1.5.0 as installed in the prod agent i
 
 **Risk and mitigation**: private function on a pinned version. Mitigations: `requirements.txt` keeps `python-jobspy==1.5.0`; a CI contract test fails if `_fetch_details` or the `description_fields` helper disappears; the adapter is the only importer.
 
+### R3 spike result (T002, 2026-12-14; no network: sockets blocked, stub sessions only)
+
+Run in a throwaway venv with `python-jobspy==1.5.0` (outside the repo; script and venv in the session scratchpad, never committed). Findings:
+
+- **Callable**: `jobspy.linkedin.LinkedIn._fetch_details(self, job_id: str) -> dict[str, object]`. One `GET {base_url}/jobs/view/{job_id}` per call; no sleep, no retry, no timeout of its own.
+- **State it needs outside `scrape()`**: `LinkedIn()` takes no arguments (`Scraper.__init__` sets `log`, `error`, `warnings`). It then needs only `self.session` (any object with `.get(url)` returning `.status_code`, `.text`, `.url`) and `self.scraper_input` (a `ScraperInput`; only `description_format` and `country_indeed` are read). Both are plain attributes, so an adapter can build the real session exactly as `scrape()` does (`create_session(RequestsRotating(proxies, clear_cookies=True), scraper_input, linkedin.constant.headers)`) or inject a stub in tests. `scrape()` itself is not required.
+- **Equivalence**: for the same page, the adapter-style call returned `description`, `emails`, `job_type`, `job_level`, `job_function`, `company_industry`, `company_logo` **identical** to the values a full `scrape(fetch_description=True)` stores (all seven compared equal). Description is Markdown by default (`description_format=MARKDOWN`), so it feeds `description_md` exactly as today.
+- **Request counts verified**: full scrape of 1 listing page with 2 cards = 3 GETs (1 listing + 1 per card); the adapter path = 1 GET per unknown id and none for the listing.
+- **Refusal signals**: on a 429 or 403 `_fetch_details` **returns `{}`** and appends `"job <id>: response status code 429 (blocked: use a proxy)"` to `self.warnings` (no exception, `self.error` stays None). A redirect to a non-job path (auth wall) also returns `{}` with a warning `"redirected to /authwall"`. Listing: a 429 sets `self.error` ("response status code 429 (blocked: use a proxy)") and returns no posts; a 200 page without cards and not the known empty page sets `"unexpected page with no jobs (blocked?)"`.
+- **Consequence for the adapter**: matching the status code from the warning *text* is brittle. The adapter should wrap the session it injects and record the last response status itself (so 403/429 vs redirect vs other is decided from the status, not a message), and treat `{}` plus a recorded 403/429 as a refusal, `{}` plus a redirect or 200-without-markup as a failed fetch (O4: drop the posting, retry tomorrow).
+- **Private surface to guard (T018)**: `LinkedIn._fetch_details` and its signature, the `session`/`scraper_input` attributes, `jobspy.util.create_session`, `RequestsRotating`, `jobspy.linkedin.constant.headers`; plus `requirements.txt` pinning `python-jobspy==1.5.0`.
+
+**Spike verdict (recommendation): GO on adapter A.** Fallback B (own parser) is not needed.
+
 ## R4 — Where schedule and cooldown live
 
 **Decision**: three keys in `config`: `scraper.linkedin.last_run_date` (UTC `YYYY-MM-DD`), `scraper.linkedin.cooldown` (`pending` or absent), `scraper.linkedin.last_outcome` (one human-readable line). Written only by `JobStorage.record_source_run`, called by the API `source_run` event handler (API path) and directly (direct path). Read through `JobStorage.get_source_schedule`, exposed in the plan as `source_schedule`.
@@ -96,3 +110,7 @@ Reading: the address is throttled, not hard-blocked; 1.1.82's retry with backoff
 **Rationale for the O11 rule**: a single refused request is often transient under throttling (the A/B shows recovery within seconds-to-tens-of-seconds), so one repeat after 20–40 s recovers most of it, while a second consecutive refusal is the real block signal and still ends the run at a cost of two refused requests.
 
 **Alternatives considered**: pin back to 1.1.82 (needs `numpy==1.26.3` and `tls-client`, older private API, rejected by the PO); keep stop-on-first (rejected: would have aborted the runs that 1.1.82 completed); rely on a proxy (out of scope, excluded by the PO).
+
+## R12 — Baseline (T001)
+
+Branch `051-linkedin-polite-scraping`, rebased on `main` at `e1f26cf` (contains the 050 `description_md` fix `b983abe` and the health-threshold change). `ruff check .` clean; `python -m pytest tests/`: 976 passed.
