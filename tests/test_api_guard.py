@@ -63,6 +63,7 @@ ALLOW_LIST = frozenset({
     "ingest_batch", "set_config", "log_run",
     # ── spec 051 scheduled sources (known URLs, once-a-day gate, run state) ──
     "get_known_urls", "get_source_schedule", "record_source_run",
+    "source_run_detail",   # pure static formatter shared with the direct path (identity)
     # ── spec 047 web triage ──
     "set_note", "get_undo_context", "set_status_with_undo", "undo_status_change",
 })

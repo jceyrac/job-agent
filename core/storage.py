@@ -4360,6 +4360,20 @@ class JobStorage:
     def _utc_today() -> str:
         return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+    @staticmethod
+    def source_run_detail(report: dict) -> str:
+        """One-line summary of a scheduled source's run report (same text on both ingest paths)."""
+        parts = (f"searches={report.get('searches', 0)} listings={report.get('listings', 0)} "
+                 f"descriptions={report.get('descriptions', 0)} known_skipped={report.get('known_skipped', 0)} "
+                 f"failed={report.get('failed', 0)}")
+        if report.get("stopped_at") is not None:
+            parts += f" stopped_at={report['stopped_at']}"
+        if report.get("cap_hit"):
+            parts += " cap_hit"
+        if report.get("detail"):
+            parts += f" | {str(report['detail'])[:200]}"
+        return parts
+
     def get_source_schedule(self, source: str, today: str | None = None) -> dict:
         """Should a scheduled source run in this pipeline run? Read-only.
 
@@ -4410,7 +4424,7 @@ class JobStorage:
         that already have a description (so a job stored without one stays
         'unknown' and is retried), newest first, at most `limit`."""
         self._check_scheduled_source(source)
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=window_days)).strftime("%Y-%m-%d %H:%M:%S")
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=window_days)).isoformat(timespec="seconds")
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT url, canonical_url FROM jobs "

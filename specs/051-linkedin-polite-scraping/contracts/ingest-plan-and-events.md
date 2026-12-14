@@ -12,8 +12,8 @@ Scope required: `ingest` (platform principal), unchanged. Models are `ApiModel` 
 }
 ```
 
-- `known_urls`: default `{}`. At most 5,000 URLs per source, canonical form, newest first.
-- `source_schedule`: default `{}`. `reason` is `null` when `run` is `true`, otherwise `already_ran_today` or `cooling_down`.
+- `known_urls`: model default `{}` (an older server omits it); the current server always lists every scheduled source (`{"linkedin": []}` when nothing is known). At most 5,000 URLs per source, canonical form, newest first.
+- `source_schedule`: model default `{}`; the current server always lists every scheduled source (`{"linkedin": {"run": true, "reason": null}}` by default). `reason` is `null` when `run` is `true`, otherwise `already_ran_today` or `cooling_down`.
 - **Compatibility**: a client that does not know the fields ignores them (it reads the plan as a dict). A new client given a plan without them treats both as empty (`known_urls` → nothing known, `source_schedule` → run). Old client plus new server and new client plus old server both work, as required by Constitution XI.
 - Parity rule: the values equal what the direct path reads with the same `JobStorage` methods (`get_known_urls`, `get_source_schedule`), asserted in the plan field-for-field test.
 

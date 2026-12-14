@@ -6,6 +6,7 @@ sleeps) so tests can assert pacing and that nothing happens after a stop.
 from __future__ import annotations
 
 import random
+from datetime import date
 
 import pandas as pd
 
@@ -27,7 +28,7 @@ def listing_df(ns, *, error: str | None = None):
     rows = [{
         "job_url": url(n), "title": f"Product Manager {n}", "company": f"Co{n}",
         "location": "Zurich, Zurich, Switzerland", "description": float("nan"),
-        "date_posted": None, "is_remote": False,
+        "date_posted": date.today(), "is_remote": False,
     } for n in ns]
     df = pd.DataFrame(rows, columns=["job_url", "title", "company", "location",
                                      "description", "date_posted", "is_remote"])

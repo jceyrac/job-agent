@@ -167,3 +167,17 @@ Each has options and a recommendation.
 ## Complexity Tracking
 
 No constitution violation to justify. One deliberate coupling to flag instead (O1): an adapter over a private function of a pinned third-party library, contained in one module with a contract test.
+
+## Constitution Check (post-implementation, T032)
+
+- **I — static curated scope.** `LINKEDIN_SEARCHES` is a literal tuple (4 terms × 6 countries + `chef de produit`/France), deduplicated; `job_filter.titles` and injected `locations` are ignored (`test_run_uses_the_static_list_and_ignores_filter_titles_and_locations`, `test_linkedin_ignores_injected_locations_and_uses_the_static_list`). Nothing is derived from a profile or `title_families`.
+- **VIII — pure scrapers, plan injection.** `linkedin.py` and `_linkedin_detail.py` import neither `core.storage` nor read config (the purity source scan stays byte-identical and green). Known URLs arrive through the plan (`known_urls`), the outcome leaves through `run_report`; state is written only by `JobStorage.record_source_run` (direct path) or `POST /v1/ingest/events` `source_run` (API path).
+- **X — shared catalogue vs user space.** Schedule and cooldown are platform `config` keys; `known_urls` reads only catalogue columns (`jobs.source/url/last_seen/description`); no user-scoped data is touched or exposed.
+- **XI — progressive, app operational.** Additive plan fields and an additive event member; a plan without them means "run, nothing known"; no schema change; LinkedIn stays switched off on release (PO re-enables); the OpenAPI snapshot diff is additive only.
+
+Deviations recorded during implementation:
+- **Undescribed postings are not submitted** (O4 applied to a stop): on a stop, known postings and postings already described are kept; unknown postings with no description are left for the next run, because the stored `description` is never updated later. This narrows spec US2 scenario 1 ("jobs kept and saved") to those two classes.
+- **A timeout stops the run at once** without the repeat (O7): an abandoned worker thread may still be requesting.
+- **Plan lists every scheduled source** (`{"linkedin": []}` / `{"linkedin": {"run": true}}`) rather than omitting an empty entry.
+- Extra touched files beyond plan.md's list: `core/scrapers/boards/_jobspy_helpers.py` (extracted `flatten_description`, behaviour unchanged), `.github/workflows/tests.yml` (installs the pinned jobspy so the O1 contract test runs in CI), `docs/linkedin-polite-scraping.md`.
+- `.claude/ingest_parity.sh` (prod-only, live monitored scrape) was not run: it does not exercise the LinkedIn path; equivalence of the two paths is covered by `tests/test_linkedin_orchestration.py` (direct vs API).

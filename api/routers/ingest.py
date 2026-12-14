@@ -118,12 +118,7 @@ def submit_events(
         db.set_config(f"scraper.{body.source}.disabled_reason", body.reason)
         log_write(request, auth, resource_id=body.source, status=200)
     elif isinstance(body, schemas.SourceRunEvent):
-        detail = (f"searches={body.searches} listings={body.listings} "
-                  f"descriptions={body.descriptions} known_skipped={body.known_skipped} "
-                  f"failed={body.failed}"
-                  + (f" stopped_at={body.stopped_at}" if body.stopped_at is not None else "")
-                  + (" cap_hit" if body.cap_hit else "")
-                  + (f" | {body.detail[:200]}" if body.detail else ""))
+        detail = JobStorage.source_run_detail(body.model_dump())
         db.record_source_run(body.source, body.outcome, detail=detail)
         log_write(request, auth, resource_id=body.source, status=200)
     else:

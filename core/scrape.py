@@ -76,7 +76,8 @@ def _scraper_kwargs(db: JobStorage, cls, scope: dict) -> dict:
     """Compute the injected plan slice for a scraper class from direct reads."""
     name = getattr(cls, "SOURCE_NAME", "")
     if name == "LinkedIn":
-        return {"locations": scope["search_locations"]}
+        # Static curated search list (spec 051): no locations; only the known URLs.
+        return {"known_urls": db.get_known_urls("linkedin")}
     if name == "Indeed":
         return {"locations": scope["search_locations"]}
     if name == "Greenhouse":
@@ -94,6 +95,31 @@ def _persist_disable(db: JobStorage, cls, reason: str) -> None:
     prefix = cls._config_prefix()
     db.set_config(f"{prefix}.enabled", "false")
     db.set_config(f"{prefix}.disabled_reason", reason)
+
+
+# ── Scheduled sources (spec 051): once-a-day gate, cooldown, run report ───────
+
+_SKIP_TEXT = {
+    "already_ran_today": "already ran today",
+    "cooling_down": "cooling down after a refusal",
+}
+
+
+def _announce_skip(name: str, reason: str | None) -> None:
+    print(f"  ⚠️ [{name}] skipped — {_SKIP_TEXT.get(reason, reason)}")
+
+
+def _source_run_event(slug: str, report: dict) -> dict:
+    """The `source_run` event body for a scraper's `run_report` (both paths)."""
+    return {
+        "type": "source_run", "source": slug,
+        "outcome": report.get("outcome", "completed"),
+        "searches": report.get("searches", 0), "listings": report.get("listings", 0),
+        "descriptions": report.get("descriptions", 0),
+        "known_skipped": report.get("known_skipped", 0), "failed": report.get("failed", 0),
+        "cap_hit": bool(report.get("cap_hit")), "stopped_at": report.get("stopped_at"),
+        "detail": report.get("detail"),
+    }
 
 
 # ── Ingest-via-API (spec 045, US4) ────────────────────────────────────────────
@@ -228,7 +254,7 @@ def _api_scraper_kwargs(cls, plan: dict) -> dict:
     """
     name = getattr(cls, "SOURCE_NAME", "")
     if name == "LinkedIn":
-        return {"locations": plan["search_locations"]}
+        return {"known_urls": (plan.get("known_urls") or {}).get("linkedin", [])}
     if name == "Indeed":
         return {"locations": plan["search_locations"]}
     if name == "Greenhouse":
@@ -574,9 +600,20 @@ def _run_broad_scrape(db: JobStorage, profile) -> None:
         if not _scraper_enabled(db, ScraperClass):
             print(f"  ⚠️ [{ScraperClass.SOURCE_NAME}] disabled — skipped")
             continue
+        slug = ScraperClass.slug()
+        if slug in JobStorage.SCHEDULED_SOURCES:
+            sched = db.get_source_schedule(slug)
+            if not sched["run"]:
+                _announce_skip(ScraperClass.SOURCE_NAME, sched["reason"])
+                if sched["reason"] == "cooling_down":
+                    db.record_source_run(slug, "skipped_cooldown")
+                continue
         scraper = ScraperClass(**_scraper_kwargs(db, ScraperClass, scope))
         print(f"Fetching from {scraper.SOURCE_NAME}...")
         raw = scraper.fetch(job_filter)
+        if slug in JobStorage.SCHEDULED_SOURCES and getattr(scraper, "run_report", None):
+            ev = _source_run_event(slug, scraper.run_report)
+            db.record_source_run(slug, ev["outcome"], detail=JobStorage.source_run_detail(ev))
         if scraper.auto_disabled_reason:
             _persist_disable(db, ScraperClass, scraper.auto_disabled_reason)
         print(f"  → {len(raw)} jobs fetched")
@@ -775,9 +812,18 @@ def _run_broad_scrape_via_api(client: _IngestClient, plan: dict) -> None:
         if not plan["enabled_sources"].get(ScraperClass.slug(), False):
             print(f"  ⚠️ [{ScraperClass.SOURCE_NAME}] disabled — skipped")
             continue
+        slug = ScraperClass.slug()
+        sched = (plan.get("source_schedule") or {}).get(slug)
+        if slug in JobStorage.SCHEDULED_SOURCES and sched and not sched.get("run", True):
+            _announce_skip(ScraperClass.SOURCE_NAME, sched.get("reason"))
+            if sched.get("reason") == "cooling_down":
+                client.submit_event(_source_run_event(slug, {"outcome": "skipped_cooldown"}))
+            continue
         scraper = ScraperClass(**_api_scraper_kwargs(ScraperClass, plan))
         print(f"Fetching from {scraper.SOURCE_NAME}...")
         raw = scraper.fetch(job_filter)
+        if slug in JobStorage.SCHEDULED_SOURCES and getattr(scraper, "run_report", None):
+            client.submit_event(_source_run_event(slug, scraper.run_report))
         if scraper.auto_disabled_reason:
             client.submit_event({
                 "type": "source_disabled",

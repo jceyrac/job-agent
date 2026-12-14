@@ -22,7 +22,7 @@ Expect: all green. Spot checks inside the tests: 25 distinct pairs; every record
 
 ## D. PO re-enable runbook (Jean Claude decides when)
 
-1. Flip the switch: `scripts/scraper_toggle.py` enable linkedin (or `set_config('scraper.linkedin.enabled','true')`).
+1. Flip the switch with the one-line `set_config('scraper.linkedin.enabled','true')` in `docs/linkedin-polite-scraping.md` (not `scripts/scraper_toggle.py all-on`, which enables every source).
 2. The next pipeline run does the catch-up (≤ 54 listing + ≤ 150 descriptions, about 20 minutes). Watch `/var/log/job-agent/agent.log`: expect `Fetching from LinkedIn...`, 25 `[LinkedIn] '<term>' [<country>]` lines, pauses, and one `source_run` outcome line.
 3. Read the state: `scraper.linkedin.last_run_date` is today, `scraper.linkedin.cooldown` absent, `scraper.linkedin.last_outcome` reads `completed …`.
 4. The two later runs the same day log `⚠️ [LinkedIn] skipped — already ran today`.
