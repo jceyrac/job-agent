@@ -1,0 +1,19 @@
+# 052 — Master CV mockups
+
+**Approved by the PO on 2026-12-14**, canvas version `1797284369-84dc`
+(Claude Design artifact `1540d1da-53f6-4594-bbf9-bc128a984376`, row "Spec 052 — Master CV").
+
+| Board | Screen |
+|---|---|
+| `S052-MasterCV` | Master CV overview: version line + History link, title & profile, competencies, roles (Always / Optional), education, languages, interests, notes for the agent (collapsed), contact profile (read-only) |
+| `S052-Edit-Text` | Edit title & profile (also used for the notes for the agent): field validation, save-conflict banner with "Reload latest version" |
+| `S052-Edit-List` | Edit a list: drag to reorder, Edit, + Add; competencies capped at 10; reused for education (Always / If relevant), languages, interests |
+| `S052-History` | Version list: date, source (App / CLI / Migration), one-line summary; restore marked "later" |
+| `MasterCV-Role` | Role editor (approved earlier, unchanged) |
+
+Changes made on the canvas before approval:
+- Em dash validation error removed from the profile field (FR-005 updated).
+- Competencies list capped at 10 on the overview and the list editor (FR-005 updated).
+- One base title kept (see Clarifications).
+
+Sample text on the boards is placeholder, not the real master content.
