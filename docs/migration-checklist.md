@@ -50,7 +50,7 @@ Before `deploy.sh`, validate the candidate commit on the staging tracker (`:8502
   docker exec job-tracker cat /app/data/backups/manifest_<STEM>.json
   ```
 
-- [ ] **Health check OK** (tracker + API respond; latest **full** run succeeded and is < 26 h)
+- [ ] **Health check OK** (tracker + API respond; latest **full** run succeeded and is < 30 h)
   ```bash
   docker exec job-tracker python -m scripts.health_check --url http://localhost:8501 --db /app/data/jobs.db
   ```

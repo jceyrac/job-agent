@@ -259,7 +259,16 @@ def test_regression_results_absent_and_score():
     assert results["lausanne"]["score"] == 9
 
 
-# ── health-check age threshold (26 h, FR-018) ───────────────────────────────
+# ── health-check age threshold (30 h: one scheduled run a day, FR-018) ──────
+
+def test_default_threshold_is_30h_for_a_once_a_day_schedule():
+    assert DEFAULT_MAX_AGE_HOURS == 30
+    now = datetime(2026, 10, 3, 12, 0, 0)
+    ok = {"full": {"ran_at": "2026-10-02 07:00:00", "status": "success"}}   # 29 h
+    late = {"full": {"ran_at": "2026-10-02 05:00:00", "status": "success"}}  # 31 h
+    assert gate_failures(ok, now, DEFAULT_MAX_AGE_HOURS) == []
+    assert gate_failures(late, now, DEFAULT_MAX_AGE_HOURS) == ["last full run age"]
+
 
 def test_run_age_fresh_passes_threshold():
     now = datetime(2026, 10, 3, 12, 0, 0)

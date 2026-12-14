@@ -113,7 +113,7 @@ def _render(db, task: dict) -> None:
         holder = db.get_pipeline_lock_holder()
         if holder == "cron":
             st.info(
-                "The scheduled pipeline (07:00, 11:00, 16:00) is running — "
+                "The daily pipeline (16:30 UTC) is running — "
                 "your task starts when it finishes."
             )
         elif (other := _running_other(db, task["id"])) is not None:

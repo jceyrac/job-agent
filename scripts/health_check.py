@@ -26,7 +26,7 @@ from core.paths import DB_PATH
 from core.tasks import WORKER_HEARTBEAT_STALE_SECONDS
 from core.storage import PURGE_STALE_DAYS
 
-DEFAULT_MAX_AGE_HOURS = 26
+DEFAULT_MAX_AGE_HOURS = 30  # one scheduled run a day (16:30 UTC) + run duration + slack
 # A "healthy" full run is a full scrape or a successful score run. "error" and
 # "partial" (scoring finished with some failures) are flagged.
 HEALTHY_STATUSES = {"success", "scraped"}
