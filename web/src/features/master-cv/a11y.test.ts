@@ -75,7 +75,9 @@ describe("accessible names", () => {
         const tag = m[0];
         const before = src.slice(Math.max(0, m.index! - 260), m.index!);
         const wrapped = before.lastIndexOf("<label") > before.lastIndexOf("</label>");
-        expect(/aria-label=/.test(tag) || wrapped, `${f}: ${tag.slice(0, 60)}`).toBe(true);
+        const id = /\bid="([^"]+)"/.exec(tag)?.[1];
+        const byFor = (id && src.includes(`htmlFor="${id}"`)) || (tag.includes("{...common}") && src.includes("htmlFor={id}"));
+        expect(/aria-label=/.test(tag) || wrapped || !!byFor, `${f}: ${tag.slice(0, 60)}`).toBe(true);
       }
     });
     it(`${f}: no click handler on a non-interactive element`, () => {

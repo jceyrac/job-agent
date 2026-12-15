@@ -86,11 +86,10 @@ export function overviewModel(v: MasterVersion) {
     intro: INTRO,
     titleProfile: { id: "title-profile", label: c.title ?? "", hint: c.profile ?? "" } as IndexRow,
     competenciesHeader: `Competencies · ${comps.length}`,
-    competencies: {
-      id: "competencies",
-      label: comps.slice(0, 3).map((e) => e.label).join(" · "),
-      hint: `${comps.length} of ${MAX_COMPETENCIES} groups`,
-    } as IndexRow,
+    competencyRows: comps.map((e, index) => ({
+      id: e.id ?? `c${index}`, index, label: e.label ?? "", hint: (e.text ?? "").replace(/\s+/g, " ").trim(),
+    })) as (IndexRow & { index: number })[],
+    canAddCompetency: comps.length < MAX_COMPETENCIES,
     experienceHeader: `Experience · ${plural((c.roles ?? []).length, "role")} + ${(c.optional_roles ?? []).length} optional`,
     roles: roles.map(({ r, chip }): IndexRow => {
       const bs = r.bullets ?? [];

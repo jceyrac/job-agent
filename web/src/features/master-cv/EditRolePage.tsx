@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useMe } from "../../lib/me-context";
+import { Field } from "./Field";
 import type { MasterContent, MasterVersion } from "./masterCvView";
 import {
   addBullet, canEdit, conflictView, editBullet, editRoleField, findRole, NEW_ROLE_ID, removeBullet,
@@ -78,65 +79,49 @@ export function EditRolePage() {
 
       {errors.some((e) => e.path === "") && <p className="master__error" role="alert">{errors.find((e) => e.path === "")!.message}</p>}
 
-      <label className="master__field">
-        Role title
-        <input value={role.title} aria-invalid={!!errs.title}
-               className={errs.title ? "field--error" : undefined}
-               onChange={(e) => update(renameRole(draft, roleId, e.target.value))} />
-        {errs.title && <span className="master__error">{errs.title}</span>}
-      </label>
+      <div className="mform">
+        <Field label="Role title" value={role.title} error={errs.title}
+               onChange={(v) => update(renameRole(draft, roleId, v))} />
 
-      <label className="master__field">
-        Used in
-        <select value={found.group}
-                onChange={(e) => update(setRoleUse(draft, roleId, e.target.value as "always" | "optional"))}>
-          <option value="always">In every CV</option>
-          <option value="optional">Only if relevant</option>
-        </select>
-      </label>
+        <div className="mfield">
+          <label className="mfield__label" htmlFor="role-use">Used in</label>
+          <select id="role-use" className="mfield__control" value={found.group}
+                  onChange={(e) => update(setRoleUse(draft, roleId, e.target.value as "always" | "optional"))}>
+            <option value="always">In every CV</option>
+            <option value="optional">Only if relevant</option>
+          </select>
+        </div>
 
-      <label className="master__field">
-        Dates
-        <input value={role.dates} placeholder="Jan 2024 – Present" aria-invalid={!!errs.dates}
-               className={errs.dates ? "field--error" : undefined}
-               onChange={(e) => update(editRoleField(draft, roleId, "dates", e.target.value))} />
-        {errs.dates && <span className="master__error">{errs.dates}</span>}
-      </label>
-
-      <label className="master__field">
-        Employer and place
-        <input value={role.sub} placeholder="Company, City" aria-invalid={!!errs.sub}
-               className={errs.sub ? "field--error" : undefined}
-               onChange={(e) => update(editRoleField(draft, roleId, "sub", e.target.value))} />
-        {errs.sub && <span className="master__error">{errs.sub}</span>}
-      </label>
+        <Field label="Dates" value={role.dates} placeholder="Jan 2024 – Present" error={errs.dates}
+               onChange={(v) => update(editRoleField(draft, roleId, "dates", v))} />
+        <Field label="Employer and place" value={role.sub} placeholder="Company, City" error={errs.sub}
+               onChange={(v) => update(editRoleField(draft, roleId, "sub", v))} />
+      </div>
 
       <h2>Bullets</h2>
-      <ul className="master__list">
+      <div className="mform">
         {role.bullets.map((b, i) => (
-          <li key={b.id ?? `new-${i}`} className="master__bullet">
-            <textarea rows={3} aria-label={`Bullet ${i + 1}`} value={b.text} aria-invalid={!!errs.bullets[i]}
-                      className={errs.bullets[i] ? "field--error" : undefined}
-                      onChange={(e) => update(b.id
-                        ? editBullet(draft, roleId, b.id, e.target.value)
-                        : { ...draft, ...replaceNew(draft, roleId, i, e.target.value) })} />
-            {errs.bullets[i] && <span className="master__error">{errs.bullets[i]}</span>}
-            <div className="master__row">
-              {b.id && (
-                <>
-                  <label>
-                    <input type="checkbox" checked={b.use === "if_relevant"}
-                           onChange={(e) => update(setBulletUse(draft, roleId, b.id!, e.target.checked ? "if_relevant" : "always"))} />
-                    {" "}If relevant
-                  </label>
-                  <button type="button" onClick={() => update(removeBullet(draft, roleId, b.id!))}>Remove</button>
-                </>
-              )}
-            </div>
-          </li>
+          <div key={b.id ?? `new-${i}`} className="mbullet">
+            <Field label={`Bullet ${i + 1}`} long value={b.text} error={errs.bullets[i]}
+                   onChange={(v) => update(b.id
+                     ? editBullet(draft, roleId, b.id, v)
+                     : { ...draft, ...replaceNew(draft, roleId, i, v) })} />
+            {b.id && (
+              <div className="mbullet__row">
+                <label className="mbullet__use">
+                  <input type="checkbox" checked={b.use === "if_relevant"}
+                         onChange={(e) => update(setBulletUse(draft, roleId, b.id!, e.target.checked ? "if_relevant" : "always"))} />
+                  {" "}If relevant
+                </label>
+                <button type="button" className="isheet__remove" onClick={() => update(removeBullet(draft, roleId, b.id!))}>
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
         ))}
-      </ul>
-      <button type="button" onClick={() => update(addBullet(draft, roleId, ""))}>+ Add bullet</button>
+        <button type="button" className="mcard__add" onClick={() => update(addBullet(draft, roleId, ""))}>+ Add bullet</button>
+      </div>
 
       <div className="master__actions">
         <button type="button" className="master__save" disabled={state === "saving" || conflict !== null} onClick={save}>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MasterContent } from "./masterCvView";
 import {
-  addEntry, canAdd, competenciesCapMessage, editEntry, editText, entryErrors, moveEntry,
-  removeEntry, setEducationUse, textError,
+  addEntry, canAdd, competenciesCapMessage, editEntry, editText, entryErrors, fieldKind, listRows,
+  moveEntry, moveFlags, removeEntry, setEducationUse, textError,
 } from "./sectionEditor";
 
 const e = (id: string, label: string) => ({ id, label, text: `${label} text` });
@@ -78,5 +78,41 @@ describe("list editor", () => {
     });
     expect(entryErrors(errs, "languages")).toEqual({ items: { 0: "Remove ' - ' between words; rephrase the line." } });
     expect(entryErrors(errs, "interests")).toEqual({ items: {} });
+  });
+});
+
+
+describe("list rows and field kinds (form-fix boards S052F-*)", () => {
+  it("one row per item: label, one-line value, no open form", () => {
+    const rows = listRows(base(), ["competencies"]);
+    expect(rows.map((r) => [r.key, r.index, r.label, r.hint])).toEqual([
+      ["competencies", 0, "A", "A text"], ["competencies", 1, "B", "B text"], ["competencies", 2, "C", "C text"],
+    ]);
+  });
+
+  it("education rows carry an Always / If relevant chip", () => {
+    const c = { ...base(), education: [e("e1", "MSc")], optional_education: [e("e2", "Course")] };
+    const rows = listRows(c, ["education", "optional_education"]);
+    expect(rows.map((r) => r.chip)).toEqual(["Always", "If relevant"]);
+  });
+
+  it("collapses whitespace and keeps the hint on one line", () => {
+    const c = { ...base(), languages: [{ id: "l1", label: "French", text: "C2\n  native" }] };
+    expect(listRows(c, ["languages"])[0].hint).toBe("C2 native");
+  });
+
+  it("first up and last down are disabled", () => {
+    expect(moveFlags(3, 0)).toEqual({ up: false, down: true });
+    expect(moveFlags(3, 1)).toEqual({ up: true, down: true });
+    expect(moveFlags(3, 2)).toEqual({ up: true, down: false });
+    expect(moveFlags(1, 0)).toEqual({ up: false, down: false });
+  });
+
+  it("short values are single-line inputs; only long text gets a textarea", () => {
+    expect(fieldKind("languages", "text")).toBe("input");
+    expect(fieldKind("interests", "text")).toBe("input");
+    expect(fieldKind("education", "text")).toBe("input");
+    expect(fieldKind("competencies", "label")).toBe("input");
+    expect(fieldKind("competencies", "text")).toBe("textarea");
   });
 });

@@ -83,8 +83,14 @@ export function MasterCvPage() {
         <Row row={m.titleProfile} to={editable ? "/more/master-cv/edit/title-profile" : undefined} />
       </Card>
 
-      <Card title={m.competenciesHeader}>
-        <Row row={m.competencies} to={editable ? "/more/master-cv/lists/competencies" : undefined} />
+      <Card
+        title={m.competenciesHeader}
+        action={editable && m.canAddCompetency
+          ? <Link className="mcard__add" to="/more/master-cv/lists/competencies?item=new">+ Add</Link> : undefined}
+      >
+        {m.competencyRows.map((r) => (
+          <Row key={r.id} row={r} to={editable ? `/more/master-cv/lists/competencies?item=${r.index}` : undefined} />
+        ))}
       </Card>
 
       <Card

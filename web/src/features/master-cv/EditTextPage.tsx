@@ -3,6 +3,7 @@ import { useMe } from "../../lib/me-context";
 import { canEdit } from "./roleEditor";
 import { editText, textError, type TextField } from "./sectionEditor";
 import { ConflictBanner, Gate, GeneralError, SaveBar } from "./EditorParts";
+import { Field } from "./Field";
 import { useMasterDraft } from "./useMasterDraft";
 
 // Text editor (board S052-Edit-Text): title and profile, or the notes for the agent.
@@ -30,21 +31,13 @@ export function EditTextPage() {
               onReload={m.reloadLatest} />
           )}
           <GeneralError message={m.errors.find((e) => e.path === "")?.message} />
-          {cfg.fields.map((f) => {
-            const err = textError(m.errors, f.key);
-            return (
-              <label key={f.key} className="master__field">
-                {f.label}
-                {f.rows === 1
-                  ? <input aria-label={f.label} value={draft[f.key]} aria-invalid={!!err} className={err ? "field--error" : undefined}
-                           onChange={(e) => m.setDraft(editText(draft, f.key, e.target.value))} />
-                  : <textarea aria-label={f.label} rows={f.rows} value={draft[f.key]} aria-invalid={!!err}
-                              className={err ? "field--error" : undefined}
-                              onChange={(e) => m.setDraft(editText(draft, f.key, e.target.value))} />}
-                {err && <span className="master__error">{err}</span>}
-              </label>
-            );
-          })}
+          <div className="mform">
+            {cfg.fields.map((f) => (
+              <Field key={f.key} label={f.label} long={f.rows > 1} value={draft[f.key] ?? ""}
+                     error={textError(m.errors, f.key)}
+                     onChange={(v) => m.setDraft(editText(draft, f.key, v))} />
+            ))}
+          </div>
           <SaveBar phase={m.phase} blocked={m.conflict !== null} onSave={m.save} />
         </div>
       )}

@@ -75,3 +75,24 @@ export function entryErrors(errors: FieldError[], key: ListKey): { section?: str
   }
   return out;
 }
+
+export interface ListRow {
+  key: ListKey; index: number; id?: string; label: string; hint: string; chip?: "Always" | "If relevant";
+}
+
+/** One summary row per item, for the list screens (never an open form). */
+export function listRows(c: MasterContent, keys: ListKey[]): ListRow[] {
+  return keys.flatMap((key) => list(c, key).map((e, index) => ({
+    key, index, id: e.id, label: e.label, hint: (e.text ?? "").replace(/\s+/g, " ").trim(),
+    chip: key === "education" ? "Always" as const : key === "optional_education" ? "If relevant" as const : undefined,
+  })));
+}
+
+export function moveFlags(count: number, index: number): { up: boolean; down: boolean } {
+  return { up: index > 0, down: index < count - 1 };
+}
+
+/** Short values are 44 px inputs; only the competency skills are long enough for a textarea. */
+export function fieldKind(key: ListKey, field: "label" | "text"): "input" | "textarea" {
+  return key === "competencies" && field === "text" ? "textarea" : "input";
+}

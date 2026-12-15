@@ -57,9 +57,12 @@ describe("overviewModel: a summary index (spec 052, board S052-MasterCV)", () =>
     expect(m.titleProfile).toMatchObject({ label: "Product Lead", hint: "Profile text." });
   });
 
-  it("summarises competencies with a count header and the cap", () => {
+  it("lists every competency group as its own row, with a count header and the cap", () => {
     expect(m.competenciesHeader).toBe("Competencies · 2");
-    expect(m.competencies).toMatchObject({ label: "Strategy · Discovery", hint: "2 of 10 groups" });
+    expect(m.competencyRows).toHaveLength(2);
+    expect(m.competencyRows[0]).toMatchObject({ label: "Strategy", index: 0 });
+    expect(m.competencyRows[1].index).toBe(1);
+    expect(m.canAddCompetency).toBe(true);
   });
 
   it("has one row per role with Title — Company, bullet counts and an Always/Optional chip", () => {

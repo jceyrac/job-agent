@@ -1,16 +1,19 @@
-import { useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useMe } from "../../lib/me-context";
 import { canEdit } from "./roleEditor";
 import {
-  addEntry, canAdd, competenciesCapMessage, editEntry, entryErrors, moveEntry, removeEntry,
+  addEntry, canAdd, competenciesCapMessage, entryErrors, listRows, moveEntry, moveFlags, removeEntry,
   setEducationUse, type ListKey,
 } from "./sectionEditor";
 import { ConflictBanner, Gate, GeneralError, SaveBar } from "./EditorParts";
+import { ItemSheet } from "./ItemSheet";
 import { useMasterDraft } from "./useMasterDraft";
 import type { MasterContent } from "./masterCvView";
 
-// List editor (board S052-Edit-List): edit, reorder with up/down buttons (works with
-// a keyboard and on a phone), add, remove. Education adds Always / If relevant.
+// List editor (boards S052F-List / -Item): one row per item, tap a row to edit that one
+// item in a sheet, compact up/down at the row end. Education adds Always / If relevant.
 const LISTS: Record<string, { heading: string; keys: ListKey[] }> = {
   competencies: { heading: "Competencies", keys: ["competencies"] },
   education: { heading: "Education", keys: ["education", "optional_education"] },
@@ -23,10 +26,31 @@ const copyableOf = (d: MasterContent, keys: ListKey[]) =>
 
 export function EditListPage() {
   const { key = "" } = useParams();
+  const [params] = useSearchParams();
   const cfg = LISTS[key];
   const { webActionsEnabled } = useMe();
   const m = useMasterDraft(() => !!cfg);
   const { draft } = m;
+  const [open, setOpen] = useState<{ key: ListKey; index: number } | null>(null);
+  const handled = useRef(false);
+
+  // ?item=<n> opens that item; ?item=new adds an entry and opens it (overview rows and + Add).
+  useEffect(() => {
+    if (!draft || !cfg || handled.current) return;
+    const want = params.get("item");
+    if (want == null) return;
+    handled.current = true;
+    const k = cfg.keys[0];
+    if (want === "new") {
+      if (canAdd(draft, k)) {
+        m.setDraft(addEntry(draft, k));
+        setOpen({ key: k, index: (draft[k] ?? []).length });
+      }
+    } else if (Number.isInteger(Number(want)) && Number(want) < (draft[k] ?? []).length) {
+      setOpen({ key: k, index: Number(want) });
+    }
+  }, [draft, cfg, params, m]);
+
   if (!cfg) return <div className="empty">Unknown section.</div>;
   return (
     <Gate phase={m.phase} editing={canEdit(webActionsEnabled)}>
@@ -41,44 +65,57 @@ export function EditListPage() {
           {cfg.keys.map((k) => {
             const errs = entryErrors(m.errors, k);
             const cap = k === "competencies" ? competenciesCapMessage(draft) : undefined;
-            const items = draft[k] ?? [];
+            const rows = listRows(draft, [k]);
             return (
-              <section key={k} className="master__section">
-                {cfg.keys.length > 1 && <h2>{k === "education" ? "Always" : "If relevant"}</h2>}
-                {(errs.section || cap) && <p className="master__error" role="alert">{errs.section ?? cap}</p>}
-                <ul className="master__list">
-                  {items.map((e, i) => (
-                    <li key={e.id ?? `new-${i}`} className="master__bullet">
-                      <input aria-label={`Label ${i + 1}`} value={e.label} placeholder="Label"
-                             aria-invalid={!!errs.items[i]} className={errs.items[i] ? "field--error" : undefined}
-                             onChange={(ev) => m.setDraft(editEntry(draft, k, i, { label: ev.target.value }))} />
-                      <textarea aria-label={`Text ${i + 1}`} rows={2} value={e.text} placeholder="Text"
-                                aria-invalid={!!errs.items[i]} className={errs.items[i] ? "field--error" : undefined}
-                                onChange={(ev) => m.setDraft(editEntry(draft, k, i, { text: ev.target.value }))} />
-                      {errs.items[i] && <span className="master__error">{errs.items[i]}</span>}
-                      <div className="master__row">
-                        <button type="button" aria-label={`Move ${i + 1} up`} disabled={i === 0}
-                                onClick={() => m.setDraft(moveEntry(draft, k, i, -1))}>↑</button>
-                        <button type="button" aria-label={`Move ${i + 1} down`} disabled={i === items.length - 1}
-                                onClick={() => m.setDraft(moveEntry(draft, k, i, 1))}>↓</button>
-                        {(k === "education" || k === "optional_education") && (
-                          <button type="button"
-                                  onClick={() => m.setDraft(setEducationUse(draft, k, i, k === "education" ? "optional" : "always"))}>
-                            {k === "education" ? "Make if relevant" : "Make always"}
-                          </button>
-                        )}
-                        <button type="button" onClick={() => m.setDraft(removeEntry(draft, k, i))}>Remove</button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <button type="button" disabled={!canAdd(draft, k)} onClick={() => m.setDraft(addEntry(draft, k))}>
-                  + Add
-                </button>
+              <section key={k} className="mcard">
+                <header className="mcard__head">
+                  <h2>{cfg.keys.length > 1 ? (k === "education" ? "In every CV" : "If relevant") : cfg.heading}</h2>
+                  <button type="button" className="mcard__add" disabled={!canAdd(draft, k)}
+                          onClick={() => { m.setDraft(addEntry(draft, k)); setOpen({ key: k, index: rows.length }); }}>
+                    + Add
+                  </button>
+                </header>
+                {(errs.section || cap) && <p className="master__error mcard__note" role="alert">{errs.section ?? cap}</p>}
+                {rows.length === 0 && <p className="mcard__empty">Nothing here yet.</p>}
+                {rows.map((r) => {
+                  const mv = moveFlags(rows.length, r.index);
+                  return (
+                    <div key={r.id ?? `new-${r.index}`} className={`mrow mrow--item${errs.items[r.index] ? " mrow--error" : ""}`}>
+                      <button type="button" className="mrow__open" onClick={() => setOpen({ key: k, index: r.index })}>
+                        <span className="mrow__text">
+                          <span className="mrow__label">{r.label || "Untitled"}</span>
+                          {r.hint && <span className="mrow__hint">{r.hint}</span>}
+                          {errs.items[r.index] && <span className="master__error">{errs.items[r.index]}</span>}
+                        </span>
+                      </button>
+                      <button type="button" className="mrow__move" aria-label={`Move ${r.label || "item"} up`} disabled={!mv.up}
+                              onClick={() => m.setDraft(moveEntry(draft, k, r.index, -1))}>
+                        <ArrowUp size={16} aria-hidden />
+                      </button>
+                      <button type="button" className="mrow__move" aria-label={`Move ${r.label || "item"} down`} disabled={!mv.down}
+                              onClick={() => m.setDraft(moveEntry(draft, k, r.index, 1))}>
+                        <ArrowDown size={16} aria-hidden />
+                      </button>
+                    </div>
+                  );
+                })}
               </section>
             );
           })}
           <SaveBar phase={m.phase} blocked={m.conflict !== null} onSave={m.save} />
+          {open && (
+            <ItemSheet draft={draft} listKey={open.key} index={open.index}
+              error={entryErrors(m.errors, open.key).items[open.index]}
+              onChange={m.setDraft}
+              onClose={() => setOpen(null)}
+              onRemove={() => { m.setDraft(removeEntry(draft, open.key, open.index)); setOpen(null); }}
+              onUse={(to) => {
+                const target: ListKey = to === "always" ? "education" : "optional_education";
+                if (target === open.key) return;
+                m.setDraft(setEducationUse(draft, open.key as "education" | "optional_education", open.index, to));
+                setOpen({ key: target, index: (draft[target] ?? []).length });
+              }} />
+          )}
         </div>
       )}
     </Gate>
