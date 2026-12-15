@@ -2119,6 +2119,105 @@
         }
       }
     },
+    "/v1/me/master-cv": {
+      "get": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Get Master Cv",
+        "operationId": "get_master_cv_v1_me_master_cv_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterCVVersion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/master-cv/versions": {
+      "get": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "List Master Cv Versions",
+        "operationId": "list_master_cv_versions_v1_me_master_cv_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterCVVersionList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/master-cv/versions/{version}": {
+      "get": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Get Master Cv Version",
+        "operationId": "get_master_cv_version_v1_me_master_cv_versions__version__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterCVVersion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/tasks": {
       "post": {
         "tags": [
@@ -5298,6 +5397,104 @@
           "orp_result"
         ],
         "title": "LifecycleSummary"
+      },
+      "MasterCVVersion": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "export_sha256": {
+            "type": "string",
+            "title": "Export Sha256"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "created_at",
+          "author",
+          "summary",
+          "export_sha256",
+          "content"
+        ],
+        "title": "MasterCVVersion",
+        "description": "A master CV version with its content (content v2, see specs/052 data-model)."
+      },
+      "MasterCVVersionItem": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "created_at",
+          "author",
+          "summary",
+          "size_bytes"
+        ],
+        "title": "MasterCVVersionItem",
+        "description": "A history row: no content."
+      },
+      "MasterCVVersionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MasterCVVersionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "MasterCVVersionList"
       },
       "MeResponse": {
         "properties": {

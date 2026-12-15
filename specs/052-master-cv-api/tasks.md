@@ -43,9 +43,9 @@
 
 **Goal**: the API serves the master; the Master CV overview shows it section by section. **Independent test**: the screen counts equal the source (6 roles + 3 optional, 7 competencies).
 
-- [ ] T013 [US1] Write the read part of `tests/test_api_master_cv.py` (RED): 404 before the import; `GET /v1/me/master-cv` shape (version, author, summary, `export_sha256`, content v2); versions list newest first without content; `GET versions/{n}` immutable; 403 without `read:me`; user isolation; the guard allow-list test and "no SQL in api" test stay green.
-- [ ] T014 [US1] Implement `api/schemas.py` models and `api/routers/master_cv.py` read routes under `/v1/me`, wire in `api/main.py`, extend the allow-list in `tests/test_api_guard.py`. Makes T013 green.
-- [ ] T015 [US1] Regenerate `api/openapi.json` (deliberately, `json.dumps(indent=2)`, `info.version="SNAPSHOT"`) and `web/src/lib/api-types.d.ts` (`cd web && npm run generate:api && npm run typecheck`) in one commit; `tests/test_api_openapi.py` and the `web` workflow's `check:api` green.
+- [X] T013 [US1] Write the read part of `tests/test_api_master_cv.py` (RED): 404 before the import; `GET /v1/me/master-cv` shape (version, author, summary, `export_sha256`, content v2); versions list newest first without content; `GET versions/{n}` immutable; 403 without `read:me`; user isolation; the guard allow-list test and "no SQL in api" test stay green.
+- [X] T014 [US1] Implement `api/schemas.py` models and `api/routers/master_cv.py` read routes under `/v1/me`, wire in `api/main.py`, extend the allow-list in `tests/test_api_guard.py`. Makes T013 green.
+- [X] T015 [US1] Regenerate `api/openapi.json` (deliberately, `json.dumps(indent=2)`, `info.version="SNAPSHOT"`) and `web/src/lib/api-types.d.ts` (`cd web && npm run generate:api && npm run typecheck`) in one commit; `tests/test_api_openapi.py` and the `web` workflow's `check:api` green.
 - [ ] T016 [US1] [P] Write web component tests (RED) for `web/src/features/master-cv/` overview matching board `S052-MasterCV`: version line, History link, title and profile, competencies count, roles Always/Optional with bullets Always/If relevant (US1 scenario 2), education, languages, interests, notes collapsed, contact profile read-only.
 - [ ] T017 [US1] Implement the overview screen and routes under `web/src/features/master-cv/` (More > Master CV), read-only, using the generated types. Makes T016 green.
 

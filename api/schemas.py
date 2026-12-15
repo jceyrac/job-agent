@@ -878,3 +878,29 @@ class TaskEventEnvelope(ApiModel):
     items: list[TaskEvent]
     after_seq: int
     task_status: Any
+
+
+# ── Master CV (spec 052) ─────────────────────────────────────────────────────
+
+class MasterCVVersion(ApiModel):
+    """A master CV version with its content (content v2, see specs/052 data-model)."""
+    version: int
+    created_at: str
+    author: str
+    summary: str
+    export_sha256: str
+    content: dict[str, Any]
+
+
+class MasterCVVersionItem(ApiModel):
+    """A history row: no content."""
+    version: int
+    created_at: str
+    author: str
+    summary: str
+    size_bytes: int
+
+
+class MasterCVVersionList(ApiModel):
+    items: list[MasterCVVersionItem]
+    total: int

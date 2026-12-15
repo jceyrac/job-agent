@@ -452,6 +452,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/master-cv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Master Cv */
+        get: operations["get_master_cv_v1_me_master_cv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/master-cv/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Master Cv Versions */
+        get: operations["list_master_cv_versions_v1_me_master_cv_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/master-cv/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Master Cv Version */
+        get: operations["get_master_cv_version_v1_me_master_cv_versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/tasks": {
         parameters: {
             query?: never;
@@ -1590,6 +1641,49 @@ export interface components {
             last_event_date: unknown;
             /** Orp Result */
             orp_result: unknown;
+        };
+        /**
+         * MasterCVVersion
+         * @description A master CV version with its content (content v2, see specs/052 data-model).
+         */
+        MasterCVVersion: {
+            /** Version */
+            version: number;
+            /** Created At */
+            created_at: string;
+            /** Author */
+            author: string;
+            /** Summary */
+            summary: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * MasterCVVersionItem
+         * @description A history row: no content.
+         */
+        MasterCVVersionItem: {
+            /** Version */
+            version: number;
+            /** Created At */
+            created_at: string;
+            /** Author */
+            author: string;
+            /** Summary */
+            summary: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** MasterCVVersionList */
+        MasterCVVersionList: {
+            /** Items */
+            items: components["schemas"]["MasterCVVersionItem"][];
+            /** Total */
+            total: number;
         };
         /** MeResponse */
         MeResponse: {
@@ -2925,6 +3019,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_master_cv_v1_me_master_cv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterCVVersion"];
+                };
+            };
+        };
+    };
+    list_master_cv_versions_v1_me_master_cv_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterCVVersionList"];
+                };
+            };
+        };
+    };
+    get_master_cv_version_v1_me_master_cv_versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterCVVersion"];
                 };
             };
             /** @description Validation Error */

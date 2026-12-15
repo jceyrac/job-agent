@@ -13,7 +13,7 @@ The identity (web app) has both; the CV agent token needs `read:me` only (it nev
 
 ## GET /v1/me/master-cv
 
-200: `{ "version": 3, "created_at": "...", "author": "app", "summary": "...", "export_sha256": "...", "content": MasterCV }` (content = v2 shape, see data-model.md). 404 `{"detail":"No master CV"}` before the migration.
+200: `{ "version": 3, "created_at": "...", "author": "app", "summary": "...", "export_sha256": "...", "content": MasterCV }` (content = v2 shape, see data-model.md). 404 `{"error":"not_found","message":"No master CV"}` before the migration (the API's standard error envelope).
 
 ## GET /v1/me/master-cv/versions
 
