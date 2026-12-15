@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 import { api, UnauthorizedError } from "./lib/api";
 import { MeContext } from "./lib/me-context";
 import { STREAMLIT_BASE } from "./lib/config";
@@ -7,6 +7,7 @@ import { BottomNav } from "./components/BottomNav";
 import { FeedPage } from "./features/feed/FeedPage";
 import { JobPage } from "./features/feed/JobPage";
 import { ApplicationsPage } from "./features/applications/ApplicationsPage";
+import { MasterCvPage } from "./features/master-cv/MasterCvPage";
 
 function Placeholder({
   title,
@@ -90,13 +91,21 @@ export function App() {
             <Route
               path="/more"
               element={
-                <Placeholder
-                  title="More"
-                  blurb={`Signed in as ${displayName}. Settings and preferences live in Streamlit today.`}
-                  streamlit={`${STREAMLIT_BASE}/settings`}
-                />
+                <>
+                  <Placeholder
+                    title="More"
+                    blurb={`Signed in as ${displayName}. Settings and preferences live in Streamlit today.`}
+                    streamlit={`${STREAMLIT_BASE}/settings`}
+                  />
+                  <p>
+                    <Link className="streamlit-link" to="/more/master-cv">
+                      Master CV →
+                    </Link>
+                  </p>
+                </>
               }
             />
+            <Route path="/more/master-cv" element={<MasterCvPage />} />
           </Routes>
         </main>
 

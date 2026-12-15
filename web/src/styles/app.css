@@ -698,3 +698,20 @@
 }
 .note-editor__actions { display: flex; align-items: center; gap: var(--space-2); }
 .note-editor__saved { color: var(--text-3); font-size: var(--fs-body-sm); }
+
+/* Master CV (spec 052) */
+.master { padding-bottom: var(--space-6); }
+.master__back { color: var(--accent-fg); font-size: var(--fs-body-sm); }
+.master__version { color: var(--text-3); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-4); }
+.master__section { margin-bottom: var(--space-5); }
+.master__section h2 { font-size: var(--fs-body); font-weight: 600; margin: 0 0 var(--space-2); }
+.master__count { color: var(--text-3); font-weight: 400; margin-left: var(--space-2); }
+.master__title { font-weight: 600; margin: 0 0 var(--space-2); }
+.master__list { list-style: none; margin: 0; padding: 0; }
+.master__list li { padding: var(--space-1) 0; color: var(--text); }
+.master__role { margin-bottom: var(--space-4); }
+.master__role-title { font-weight: 600; margin-right: var(--space-2); }
+.master__meta { color: var(--text-2); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-2); }
+.master__tag { color: var(--text-3); font-size: var(--fs-body-sm); margin-left: var(--space-2); }
+.master__tag--optional { color: var(--text-2); }
+.master__notes { color: var(--text-2); font-size: var(--fs-body-sm); white-space: pre-wrap; }

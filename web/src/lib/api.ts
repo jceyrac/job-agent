@@ -3,11 +3,13 @@
 // committed types drift from the schema.
 
 import type { components } from "./api-types";
+import type { MasterVersion } from "../features/master-cv/masterCvView";
 
 export type FeedEnvelope = components["schemas"]["FeedEnvelope"];
 export type FeedItem = components["schemas"]["FeedItem"];
 export type JobDetailResponse = components["schemas"]["JobDetailResponse"];
 export type MeResponse = components["schemas"]["MeResponse"];
+export type MasterCVVersionList = components["schemas"]["MasterCVVersionList"];
 
 const API_BASE = "/api";
 
@@ -206,8 +208,18 @@ async function send<T>(method: string, path: string, body: unknown): Promise<T> 
   return (await res.json()) as T;
 }
 
+// 404 means "nothing there yet" (the master CV before its import): null, not an error.
+async function getOrNull<T>(path: string): Promise<T | null> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: "application/json" } });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
 export const api = {
   me: () => get<MeResponse>("/v1/me"),
+  masterCv: () => getOrNull<MasterVersion>("/v1/me/master-cv"),
   feed: (limit: number, offset: number, query?: FeedQuery) =>
     get<FeedEnvelope>(feedUrl({ limit, offset, status: ["new"], ...query })),
   feedFacets: (query?: FeedQuery) =>
