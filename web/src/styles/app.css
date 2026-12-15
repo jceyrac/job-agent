@@ -779,3 +779,6 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
   .isheet { width: 440px; max-height: none; border-radius: 0; }
 }
 .feed__header .master__version { margin-bottom: 0; }
+
+.sheet__hint { margin: 0; color: var(--text-2); font-size: var(--fs-body-sm); }
+.sheet__actions .button-primary:disabled { opacity: .55; cursor: not-allowed; }
