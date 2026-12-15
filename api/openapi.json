@@ -2143,6 +2143,51 @@
             "HTTPBearer": []
           }
         ]
+      },
+      "put": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Put Master Cv",
+        "description": "Save a whole document. Order of checks (S4): identical content is a no-op,\nthen a stale `based_on` is 409, then validation is 422, then a new version.\nNothing here logs or echoes the submitted text.",
+        "operationId": "put_master_cv_v1_me_master_cv_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterCVUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterCVVersion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/v1/me/master-cv/versions": {
@@ -2780,6 +2825,17 @@
           "cover_letter": {
             "type": "string",
             "title": "Cover Letter"
+          },
+          "master_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Version"
           }
         },
         "additionalProperties": false,
@@ -5397,6 +5453,27 @@
           "orp_result"
         ],
         "title": "LifecycleSummary"
+      },
+      "MasterCVUpdate": {
+        "properties": {
+          "based_on": {
+            "type": "integer",
+            "title": "Based On"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "based_on",
+          "content"
+        ],
+        "title": "MasterCVUpdate",
+        "description": "Body of `PUT /v1/me/master-cv`: a whole document based on a version (spec 052).\n\n`content` is a loose object validated by `core.master_cv.validate`, so a field\nerror comes back with its path instead of a generic 422."
       },
       "MasterCVVersion": {
         "properties": {

@@ -3645,7 +3645,7 @@ class JobStorage:
         """Append a version if `based_on` is current. Returns (version row, created).
 
         Identical content is a no-op returning the current version, tested BEFORE
-        the conflict (S4). Missing ids are filled; the summary is computed here.
+        the conflict, then validation runs AFTER it (S4). Missing ids are filled; the summary is computed here.
         The compare-and-insert runs under BEGIN IMMEDIATE (SC-003).
         """
         with self._conn() as conn:
@@ -3661,6 +3661,9 @@ class JobStorage:
                 return current, False
             if based_on != current["version"]:
                 raise master_cv.MasterCVConflict(current["version"])
+            errors = master_cv.validate(content)          # after the conflict test (S4)
+            if errors:
+                raise master_cv.MasterCVInvalid(errors)
             new = master_cv.assign_ids(copy.deepcopy(content))
             summary = master_cv.summarize_diff(current["content"], new)
             return self._insert_master_version(conn, current["version"] + 1, based_on, new,

@@ -461,7 +461,13 @@ export interface paths {
         };
         /** Get Master Cv */
         get: operations["get_master_cv_v1_me_master_cv_get"];
-        put?: never;
+        /**
+         * Put Master Cv
+         * @description Save a whole document. Order of checks (S4): identical content is a no-op,
+         *     then a stale `based_on` is 409, then validation is 422, then a new version.
+         *     Nothing here logs or echoes the submitted text.
+         */
+        put: operations["put_master_cv_v1_me_master_cv_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -681,6 +687,8 @@ export interface components {
             analysis: string;
             /** Cover Letter */
             cover_letter: string;
+            /** Master Version */
+            master_version?: number | null;
         };
         /** BatchOutcome */
         BatchOutcome: {
@@ -1641,6 +1649,21 @@ export interface components {
             last_event_date: unknown;
             /** Orp Result */
             orp_result: unknown;
+        };
+        /**
+         * MasterCVUpdate
+         * @description Body of `PUT /v1/me/master-cv`: a whole document based on a version (spec 052).
+         *
+         *     `content` is a loose object validated by `core.master_cv.validate`, so a field
+         *     error comes back with its path instead of a generic 422.
+         */
+        MasterCVUpdate: {
+            /** Based On */
+            based_on: number;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
         };
         /**
          * MasterCVVersion
@@ -3048,6 +3071,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterCVVersion"];
+                };
+            };
+        };
+    };
+    put_master_cv_v1_me_master_cv_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterCVUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterCVVersion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

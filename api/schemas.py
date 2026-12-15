@@ -596,6 +596,7 @@ class ApplicationUpdate(ApiModel):
     """Request body for `PUT /v1/me/jobs/{id}/application` (spec 044)."""
     analysis: str
     cover_letter: str
+    master_version: int | None = None   # spec 052; omitted/None never overwrites the stored value
 
 
 class JobSections(ApiModel):
@@ -889,6 +890,16 @@ class MasterCVVersion(ApiModel):
     author: str
     summary: str
     export_sha256: str
+    content: dict[str, Any]
+
+
+class MasterCVUpdate(ApiModel):
+    """Body of `PUT /v1/me/master-cv`: a whole document based on a version (spec 052).
+
+    `content` is a loose object validated by `core.master_cv.validate`, so a field
+    error comes back with its path instead of a generic 422.
+    """
+    based_on: int
     content: dict[str, Any]
 
 

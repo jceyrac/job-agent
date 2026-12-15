@@ -413,7 +413,8 @@ def set_application(
 ) -> schemas.Application:
     if db.get_job_for_prepare(job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    db.save_application(job_id, body.analysis, body.cover_letter)
+    db.save_application(job_id, body.analysis, body.cover_letter,
+                        master_version=body.master_version)
     log_write(request, auth, resource_id=job_id, status=200)
     return to_model(schemas.Application, db.get_application(job_id))
 

@@ -96,3 +96,102 @@ def test_reads_never_log_content(imported, api_log_stream):
     imported.client.get("/v1/me/master-cv", headers=_hdr(imported))
     imported.client.get("/v1/me/master-cv/versions/1", headers=_hdr(imported))
     assert SENTINEL not in api_log_stream.getvalue() and "Role Title" not in api_log_stream.getvalue()
+
+
+# ═══ T021 — PUT /v1/me/master-cv (US2, cto S4/S5/S7) ═════════════════════════
+
+def _put(api_env, based_on, content, headers=None):
+    return api_env.client.put("/v1/me/master-cv", json={"based_on": based_on, "content": content},
+                              headers=headers or _hdr(api_env, ["read:me", "write:me"]))
+
+
+def _current(api_env):
+    return api_env.db.get_master_cv()
+
+
+def test_put_creates_a_new_version_authored_by_app(imported):
+    cur = _current(imported)
+    c = copy.deepcopy(cur["content"])
+    c["roles"][0]["bullets"][0]["text"] = "Rewrote this bullet."
+    r = _put(imported, cur["version"], c)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["version"] == cur["version"] + 1 and d["author"] == "app"
+    assert "Rewrote" not in d["summary"] and any(ch.isdigit() for ch in d["summary"])
+    assert imported.client.get("/v1/me/master-cv", headers=_hdr(imported)).json()["version"] == d["version"]
+
+
+def test_identical_content_is_a_noop_even_with_a_stale_based_on(imported):
+    cur = _current(imported)
+    r = _put(imported, 1, cur["content"])                    # stale based_on, same content
+    assert r.status_code == 200 and r.json()["version"] == cur["version"]
+    assert len(imported.db.list_master_cv_versions()) == cur["version"]
+
+
+def test_stale_based_on_with_changed_content_is_409_and_writes_nothing(imported):
+    cur = _current(imported)
+    c = copy.deepcopy(cur["content"])
+    c["title"] = "Mine"
+    r = _put(imported, 1, c)
+    assert r.status_code == 409
+    assert r.json() == {"error": "conflict", "message": "master changed elsewhere",
+                        "current_version": cur["version"]}
+    assert _current(imported)["version"] == cur["version"]
+
+
+def test_invalid_content_is_422_with_paths_and_no_echo(imported):
+    cur = _current(imported)
+    c = copy.deepcopy(cur["content"])
+    c["profile"] = f"Led {SENTINEL} — and more"          # em dash
+    c["roles"][0]["dates"] = "sometime"
+    r = _put(imported, cur["version"], c)
+    assert r.status_code == 422
+    d = r.json()
+    assert d["error"] == "validation_error" and d["message"] == "invalid master CV"
+    assert {e["path"] for e in d["errors"]} >= {"profile", "roles[0].dates"}
+    assert all(set(e) == {"path", "message"} for e in d["errors"])
+    assert SENTINEL not in r.text and "sometime" not in r.text
+    assert _current(imported)["version"] == cur["version"]
+
+
+def test_order_of_checks_conflict_before_validation(imported):
+    cur = _current(imported)
+    c = copy.deepcopy(cur["content"])
+    c["profile"] = "bad — dash"
+    assert _put(imported, 1, c).status_code == 409           # stale beats invalid
+
+
+def test_write_needs_write_me_and_no_new_scope_exists(imported):
+    cur = _current(imported)
+    assert _put(imported, cur["version"], cur["content"], headers=_hdr(imported, ["read:me"])).status_code == 403
+    assert imported.client.put("/v1/me/master-cv", json={"based_on": 1, "content": {}}).status_code == 401
+    from core.storage import API_TOKEN_SCOPES
+    assert set(API_TOKEN_SCOPES) == {"read:catalogue", "read:me", "write:me", "write:catalogue",
+                               "tasks:run", "tasks:pipeline", "ingest"}
+
+
+def test_sentinel_never_reaches_logs_or_the_summary(imported, api_log_stream, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    cur = _current(imported)
+    c = copy.deepcopy(cur["content"])
+    c["roles"][0]["bullets"][0]["text"] = f"Shipped {SENTINEL} to 3 teams."
+    ok = _put(imported, cur["version"], c)
+    assert ok.status_code == 200 and SENTINEL not in ok.json()["summary"]
+    bad = copy.deepcopy(ok.json()["content"])
+    bad["profile"] = f"{SENTINEL} — x"
+    assert _put(imported, ok.json()["version"], bad).status_code == 422
+    blob = api_log_stream.getvalue() + caplog.text
+    assert SENTINEL not in blob
+    line = [l for l in api_log_stream.getvalue().splitlines() if "route=PUT /v1/me/master-cv" in l]
+    assert len(line) == 1 and "resource_id=%d" % ok.json()["version"] in line[0] and "status=200" in line[0]
+
+
+def test_application_put_accepts_and_returns_master_version_and_omitting_never_nulls(api_env):
+    h = _hdr(api_env, ["read:me", "write:me"])
+    body = {"analysis": "a", "cover_letter": "c", "master_version": 3}
+    r = api_env.client.put("/v1/me/jobs/job-1/application", json=body, headers=h)
+    assert r.status_code == 200 and r.json()["master_version"] == 3
+    r2 = api_env.client.put("/v1/me/jobs/job-1/application", json={"analysis": "a2", "cover_letter": "c2"}, headers=h)
+    assert r2.status_code == 200 and r2.json()["master_version"] == 3
+    assert api_env.client.get("/v1/me/jobs/job-1", headers=h).json()["application"]["master_version"] == 3

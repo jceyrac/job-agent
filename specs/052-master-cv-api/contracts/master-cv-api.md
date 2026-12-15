@@ -28,8 +28,8 @@ The identity (web app) has both; the CV agent token needs `read:me` only (it nev
 Body: `{ "based_on": 3, "content": MasterCV, "summary": null }` (loose object, validated by `core.master_cv.validate`; `summary` is ignored, the server computes it).
 
 - Order of checks (S4): (1) content equal to the current version → 200 with the **current** version, no new row, **even if `based_on` is stale**; (2) otherwise a stale `based_on` → 409; (3) otherwise validation → 422; (4) otherwise 200 with the new version (same shape as GET).
-- 409: `{ "detail": "master changed elsewhere", "current_version": 4 }`, nothing written (FR-003, SC-003).
-- 422: `{ "detail": "invalid master CV", "errors": [ {"path": "roles[1].dates", "message": "..."} ] }`, nothing written; the submitted text is not echoed.
+- 409: `{ "error": "conflict", "message": "master changed elsewhere", "current_version": 4 }`, nothing written (FR-003, SC-003).
+- 422: `{ "error": "validation_error", "message": "invalid master CV", "errors": [ {"path": "roles[1].dates", "message": "..."} ] }`, nothing written; the submitted text is not echoed. (The API's standard `{error, message}` envelope; validation runs inside the storage transaction, after the conflict test.)
 - 403 without `write:me`. The web editing UI is also hidden unless `web_actions_enabled`; the API does not enforce that switch (same as the other `/v1/me` writes).
 - Log line (existing `log_write`): `write_ok ... route=PUT /v1/me/master-cv resource_id=<new version> status=200`. No content, no summary text.
 

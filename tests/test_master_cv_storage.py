@@ -170,3 +170,20 @@ def test_schema_declares_the_new_table_and_column():
     from core import storage
     assert "master_cv_versions" in storage.SCHEMA
     assert "master_version" in storage.SCHEMA.split("CREATE TABLE IF NOT EXISTS job_applications")[1].split(");")[0]
+
+
+def test_save_validates_after_the_conflict_test(tmp_path):
+    """S4: identical -> no-op, stale -> conflict, invalid -> MasterCVInvalid, nothing written."""
+    import copy as _copy
+    s = JobStorage(str(tmp_path / "v.db"))
+    base = mc.from_legacy(json.load(open(FIXTURE, encoding="utf-8")))
+    s.import_master_cv(base)
+    bad = _copy.deepcopy(s.get_master_cv()["content"])
+    bad["profile"] = "x — y"
+    with pytest.raises(mc.MasterCVInvalid) as e:
+        s.save_master_cv(1, bad, "app")
+    assert e.value.errors and "x" not in str(e.value.errors[0]["message"])
+    s.save_master_cv(1, {**_copy.deepcopy(s.get_master_cv()["content"]), "title": "T2"}, "app")
+    with pytest.raises(mc.MasterCVConflict):
+        s.save_master_cv(1, bad, "app")                     # stale beats invalid
+    assert len(s.list_master_cv_versions()) == 2

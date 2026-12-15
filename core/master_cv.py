@@ -70,6 +70,15 @@ class MasterCVConflict(Exception):
         self.current_version = current_version
 
 
+class MasterCVInvalid(Exception):
+    """A save failed validation (nothing was written). ``errors`` is ``[{path, rule, message}]``;
+    messages never contain the submitted text."""
+
+    def __init__(self, errors: list):
+        super().__init__("invalid master CV")
+        self.errors = errors
+
+
 class MasterCVExists(Exception):
     """The import was refused: the user already has at least one version."""
 
