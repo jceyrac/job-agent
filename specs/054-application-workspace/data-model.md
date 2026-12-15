@@ -50,7 +50,7 @@ Immutable once written, except the single `approved` flag (set once, never clear
 | `trigger` | TEXT NOT NULL | `first` · `revision` |
 | `notes` | TEXT | the PO's revision notes (his own text), NULL for `first` |
 | `master_version` | INTEGER | |
-| `identity_version` | INTEGER | CV identity version used for this render |
+| `identity_version` | INTEGER | CV identity version used for this render (recorded like `master_version`; evals A4) |
 | `page_count` | INTEGER NOT NULL DEFAULT 0 | number of page images (R6) |
 | `rel_dir` | TEXT NOT NULL | relative directory under the data volume, `cv_versions/<user>/<job>/v<N>` |
 | `pdf_sha256`, `docx_sha256` | TEXT NOT NULL | |
