@@ -1,0 +1,116 @@
+{
+  "title": "Synthetic Product Lead",
+  "profile": "Synthetic profile paragraph used only to exercise the layout of the render harness. It repeats a few invented sentences so that the paragraph wraps over several lines and the page count is stable. SENTINEL-054.",
+  "competencies": [
+    [
+      "Competency 1",
+      "sample skill a, sample skill b, sample skill c, sample skill d 1"
+    ],
+    [
+      "Competency 2",
+      "sample skill a, sample skill b, sample skill c, sample skill d 2"
+    ],
+    [
+      "Competency 3",
+      "sample skill a, sample skill b, sample skill c, sample skill d 3"
+    ],
+    [
+      "Competency 4",
+      "sample skill a, sample skill b, sample skill c, sample skill d 4"
+    ],
+    [
+      "Competency 5",
+      "sample skill a, sample skill b, sample skill c, sample skill d 5"
+    ]
+  ],
+  "roles": [
+    {
+      "title": "Role 1, Example Company 1",
+      "dates": "Jan 2011 – Dec 2013",
+      "sub": "Sample division 1, Exampleville",
+      "bullets": [
+        "Synthetic bullet 1.1: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 1.2: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 1.3: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 1.4: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054."
+      ]
+    },
+    {
+      "title": "Role 2, Example Company 2",
+      "dates": "Jan 2012 – Dec 2014",
+      "sub": "Sample division 2, Exampleville",
+      "bullets": [
+        "Synthetic bullet 2.1: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 2.2: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 2.3: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 2.4: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054."
+      ]
+    },
+    {
+      "title": "Role 3, Example Company 3",
+      "dates": "Jan 2013 – Dec 2015",
+      "sub": "Sample division 3, Exampleville",
+      "bullets": [
+        "Synthetic bullet 3.1: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 3.2: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 3.3: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 3.4: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054."
+      ]
+    },
+    {
+      "title": "Role 4, Example Company 4",
+      "dates": "Jan 2014 – Dec 2016",
+      "sub": "Sample division 4, Exampleville",
+      "bullets": [
+        "Synthetic bullet 4.1: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 4.2: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 4.3: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 4.4: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054."
+      ]
+    },
+    {
+      "title": "Role 5, Example Company 5",
+      "dates": "Jan 2015 – Dec 2017",
+      "sub": "Sample division 5, Exampleville",
+      "bullets": [
+        "Synthetic bullet 5.1: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 5.2: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 5.3: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054.",
+        "Synthetic bullet 5.4: delivered a sample outcome across several example teams, measured against an invented target and reported monthly to a fictional board SENTINEL-054."
+      ]
+    }
+  ],
+  "education": [
+    [
+      "Example degree",
+      "Example University, 2005"
+    ],
+    [
+      "Sample certificate",
+      "Sample Institute, 2012"
+    ]
+  ],
+  "languages": [
+    [
+      "English",
+      "native"
+    ],
+    [
+      "French",
+      "fluent"
+    ],
+    [
+      "German",
+      "basic"
+    ]
+  ],
+  "interests": [
+    [
+      "Examples",
+      "synthetic hobby one, synthetic hobby two"
+    ]
+  ],
+  "relocation": "Open to relocation (synthetic).",
+  "contact": "CH",
+  "filename": "Synthetic_CV"
+}

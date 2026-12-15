@@ -1,0 +1,21 @@
+{
+  "full_name": "Alex Example",
+  "email": "alex@example.test",
+  "links": {
+    "linkedin": "linkedin.example.test/in/alex-example",
+    "site": "alex.example.test",
+    "github": "github.example.test/alex"
+  },
+  "contacts": {
+    "swiss": {
+      "location": "Exampleville / Sampletown, Switzerland",
+      "note": "  (Example permit)",
+      "phone": "000 00 000 00 00"
+    },
+    "french": {
+      "location": "Sampleburg, France",
+      "note": "",
+      "phone": "000 0 00 00 00 00"
+    }
+  }
+}

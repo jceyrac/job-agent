@@ -1,0 +1,9 @@
+{
+  "name": "cv-render-harness",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Generic docx build harness for tailored CVs (no personal data; identity comes from the data file)",
+  "dependencies": {
+    "docx": "^9.7.1"
+  }
+}
