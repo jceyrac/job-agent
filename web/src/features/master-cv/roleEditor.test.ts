@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MasterContent } from "./masterCvView";
 import {
-  addBullet, canEdit, conflictView, editBullet, errorFor, findRole, interpretSave, removeBullet,
-  renameRole, roleErrors, saveBody, setBulletUse, setRoleUse,
+  addBullet, canEdit, conflictView, editBullet, editRoleField, errorFor, findRole, interpretSave,
+  NEW_ROLE_ID, removeBullet, renameRole, roleErrors, saveBody, setBulletUse, setRoleUse, withNewRole,
 } from "./roleEditor";
 
 const base = (): MasterContent => ({
@@ -104,5 +104,50 @@ describe("role editor state (spec 052, US2)", () => {
     expect(v.reloadConfirmMessage).toMatch(/discard/i);
     // the draft is untouched by building the view
     expect(findRole(draft, "r1")!.role.bullets[0].text).toBe("my careful rewrite");
+  });
+});
+
+describe("adding a role (spec 052, V2: + Add on Experience)", () => {
+  it("appends an empty role to 'In every CV' with no server-owned id", () => {
+    const src = base();
+    const out = withNewRole(src);
+    expect(src.roles).toHaveLength(2);                          // immutable
+    expect(out.roles).toHaveLength(3);
+    const r = findRole(out, NEW_ROLE_ID)!;
+    expect(r.group).toBe("always");
+    expect(r.role).toMatchObject({ title: "", dates: "", sub: "", bullets: [] });
+  });
+
+  it("edits dates and employer of any role", () => {
+    const m = editRoleField(editRoleField(withNewRole(base()), NEW_ROLE_ID, "dates", "Jan 2026 – Present"),
+      NEW_ROLE_ID, "sub", "New Co, Zurich");
+    expect(findRole(m, NEW_ROLE_ID)!.role).toMatchObject({ dates: "Jan 2026 – Present", sub: "New Co, Zurich" });
+    expect(findRole(editRoleField(base(), "r1", "sub", "X"), "r1")!.role.sub).toBe("X");
+  });
+
+  it("the save body drops the temporary id so the server fills ids, and keeps real ids", () => {
+    const m = addBullet(renameRole(withNewRole(base()), NEW_ROLE_ID, "Chief Product Officer"), NEW_ROLE_ID, "Led X");
+    const body = saveBody(2, m);
+    const added = body.content.roles[2];
+    expect("id" in added).toBe(false);
+    expect(added.title).toBe("Chief Product Officer");
+    expect(body.content.roles[0].id).toBe("r1");
+    expect(findRole(m, NEW_ROLE_ID)).not.toBeNull();            // the draft keeps its temp id
+  });
+
+  it("maps server errors of the new role (same validation as any role)", () => {
+    const m = withNewRole(base());
+    const errors = [
+      { path: "roles[2].title", message: "Role 3: the title is empty." },
+      { path: "roles[2].dates", message: "Role 3: the dates are empty." },
+    ];
+    expect(roleErrors(m, NEW_ROLE_ID, errors)).toEqual({
+      title: "Role 3: the title is empty.", dates: "Role 3: the dates are empty.", bullets: {},
+    });
+  });
+
+  it("a new role can be moved to 'Only if relevant'", () => {
+    const m = setRoleUse(withNewRole(base()), NEW_ROLE_ID, "optional");
+    expect(findRole(m, NEW_ROLE_ID)!.group).toBe("optional");
   });
 });

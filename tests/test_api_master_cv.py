@@ -195,3 +195,23 @@ def test_application_put_accepts_and_returns_master_version_and_omitting_never_n
     r2 = api_env.client.put("/v1/me/jobs/job-1/application", json={"analysis": "a2", "cover_letter": "c2"}, headers=h)
     assert r2.status_code == 200 and r2.json()["master_version"] == 3
     assert api_env.client.get("/v1/me/jobs/job-1", headers=h).json()["application"]["master_version"] == 3
+
+
+def test_a_new_role_without_ids_is_saved_with_server_filled_ids_and_same_validation(imported):
+    cur = _current(imported)
+    c = copy.deepcopy(cur["content"])
+    n = len(c["roles"])
+    c["roles"].append({"title": "New role", "dates": "2026 – Present", "sub": "New Co, Zurich",
+                       "bullets": [{"text": "Started well.", "use": "always"}]})
+    r = _put(imported, cur["version"], c)
+    assert r.status_code == 200
+    role = r.json()["content"]["roles"][n]
+    assert role["id"] and role["bullets"][0]["id"]
+    ids = [x["id"] for x in r.json()["content"]["roles"]]
+    assert len(set(ids)) == len(ids)
+    # the same validation applies to an empty added role
+    bad = copy.deepcopy(r.json()["content"])
+    bad["roles"].append({"title": "", "dates": "", "sub": "", "bullets": []})
+    rr = _put(imported, r.json()["version"], bad)
+    assert rr.status_code == 422
+    assert {e["path"] for e in rr.json()["errors"]} >= {f"roles[{n + 1}].title", f"roles[{n + 1}].dates", f"roles[{n + 1}].sub"}

@@ -60,8 +60,33 @@ export function setRoleUse(c: MasterContent, roleId: string, group: RoleGroup): 
     : { ...c, optional_roles: without(c.optional_roles), roles: [...(c.roles ?? []), found.role] };
 }
 
+/** Temporary client-side id of a role being added; never sent (the server fills ids). */
+export const NEW_ROLE_ID = "__new_role__";
+
+/** Append an empty role to "In every CV" (V2: + Add on Experience). */
+export function withNewRole(c: MasterContent): MasterContent {
+  const role: MasterRole = { id: NEW_ROLE_ID, title: "", dates: "", sub: "", bullets: [] };
+  return { ...c, roles: [...(c.roles ?? []), role] };
+}
+
+export function editRoleField(
+  c: MasterContent, roleId: string, field: "title" | "dates" | "sub", value: string,
+): MasterContent {
+  return mapRole(c, roleId, (r) => ({ ...r, [field]: value }));
+}
+
+const withoutTempId = (rs: MasterRole[] | undefined) =>
+  (rs ?? []).map((r) => {
+    if (r.id !== NEW_ROLE_ID) return r;
+    const { id: _drop, ...rest } = r;   // eslint-disable-line @typescript-eslint/no-unused-vars
+    return rest as MasterRole;
+  });
+
 export function saveBody(basedOn: number, content: MasterContent) {
-  return { based_on: basedOn, content };
+  return {
+    based_on: basedOn,
+    content: { ...content, roles: withoutTempId(content.roles), optional_roles: withoutTempId(content.optional_roles) },
+  };
 }
 
 export function errorFor(errors: FieldError[], path: string): string | undefined {

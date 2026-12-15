@@ -4,14 +4,16 @@ import { api } from "../../lib/api";
 import { useMe } from "../../lib/me-context";
 import type { MasterContent, MasterVersion } from "./masterCvView";
 import {
-  addBullet, canEdit, conflictView, editBullet, findRole, removeBullet, renameRole,
-  roleErrors, setBulletUse, setRoleUse, type FieldError,
+  addBullet, canEdit, conflictView, editBullet, editRoleField, findRole, NEW_ROLE_ID, removeBullet,
+  renameRole, roleErrors, withNewRole, setBulletUse, setRoleUse, type FieldError,
 } from "./roleEditor";
 
 // Role editor (spec 052, US2). One role at a time; the save is a whole-document PUT
 // based on the version this page loaded, so a stale edit is refused (409), never lost.
 export function EditRolePage() {
-  const { roleId = "" } = useParams();
+  const { roleId: param = "" } = useParams();
+  const adding = param === "new";
+  const roleId = adding ? NEW_ROLE_ID : param;
   const nav = useNavigate();
   const { webActionsEnabled } = useMe();
   const [loaded, setLoaded] = useState<MasterVersion | null>(null);
@@ -23,8 +25,9 @@ export function EditRolePage() {
   function load() {
     setState("loading");
     api.masterCv().then((v) => {
-      if (!v || !findRole(v.content, roleId)) { setState("missing"); return; }
-      setLoaded(v); setDraft(v.content); setErrors([]); setConflict(null); setState("ready");
+      const content = adding && v ? withNewRole(v.content) : v?.content;
+      if (!v || !content || !findRole(content, roleId)) { setState("missing"); return; }
+      setLoaded(v); setDraft(content); setErrors([]); setConflict(null); setState("ready");
     }).catch(() => setState("error"));
   }
   useEffect(load, [roleId]);
@@ -57,7 +60,7 @@ export function EditRolePage() {
   return (
     <div className="master">
       <Link className="master__back" to="/more/master-cv">← Master CV</Link>
-      <h1 className="feed__title">Edit role</h1>
+      <h1 className="feed__title">{adding ? "Add role" : "Edit role"}</h1>
 
       {conflict !== null && (() => {
         const v = conflictView(draft, roleId, conflict);
@@ -92,8 +95,21 @@ export function EditRolePage() {
         </select>
       </label>
 
-      <p className="master__meta">{role.dates} · {role.sub}</p>
-      {errs.dates && <p className="master__error">{errs.dates}</p>}
+      <label className="master__field">
+        Dates
+        <input value={role.dates} placeholder="Jan 2024 – Present" aria-invalid={!!errs.dates}
+               className={errs.dates ? "field--error" : undefined}
+               onChange={(e) => update(editRoleField(draft, roleId, "dates", e.target.value))} />
+        {errs.dates && <span className="master__error">{errs.dates}</span>}
+      </label>
+
+      <label className="master__field">
+        Employer and place
+        <input value={role.sub} placeholder="Company, City" aria-invalid={!!errs.sub}
+               className={errs.sub ? "field--error" : undefined}
+               onChange={(e) => update(editRoleField(draft, roleId, "sub", e.target.value))} />
+        {errs.sub && <span className="master__error">{errs.sub}</span>}
+      </label>
 
       <h2>Bullets</h2>
       <ul className="master__list">

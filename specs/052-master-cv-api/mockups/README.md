@@ -17,3 +17,8 @@ Changes made on the canvas before approval:
 - One base title kept (see Clarifications).
 
 Sample text on the boards is placeholder, not the real master content.
+
+Deviations accepted during implementation (evals T032, 2026-12-15):
+- Lists are reordered with up/down buttons, not drag (keyboard and phone friendly; PO decision on the evals note).
+- `+ Add` on Experience opens the role editor on an empty role ("Add role"), in "In every CV" by default; the server fills ids and applies the same validation (V2, option A).
+- The role editor also edits dates and employer, which the board shows as part of the role header.

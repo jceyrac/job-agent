@@ -89,7 +89,7 @@ export function MasterCvPage() {
 
       <Card
         title={m.experienceHeader}
-        action={editable ? <span className="mcard__add" aria-disabled="true" title="Coming soon">+ Add</span> : undefined}
+        action={editable ? <Link className="mcard__add" to="/more/master-cv/roles/new">+ Add</Link> : undefined}
       >
         {m.roles.map((r) => (
           <Row key={r.id} row={r} to={editable && r.roleId ? `/more/master-cv/roles/${r.roleId}` : undefined} />
