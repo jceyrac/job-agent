@@ -48,7 +48,9 @@ export function ApplicationsPage() {
 
   return (
     <div>
-      <h1 className="feed__title">Applications</h1>
+      <header className="feed__header">
+        <h1 className="feed__title">Applications</h1>
+      </header>
       <div className="feed__chips" role="tablist" aria-label="Stage">
         {BUCKETS.map((b) => (
           <button

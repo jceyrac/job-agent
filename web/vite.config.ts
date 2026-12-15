@@ -7,7 +7,7 @@ import react from "@vitejs/plugin-react";
 // at runtime (FR-011).
 export default defineConfig({
   plugins: [react()],
-  // The a11y audit reads the stylesheets as text (spec 052, T030), so keep their content in tests.
+  // The a11y audit reads the stylesheets as text (spec 052 T030, page-header spacing tests), so keep their content in tests.
   test: { css: true },
   build: {
     outDir: "dist",

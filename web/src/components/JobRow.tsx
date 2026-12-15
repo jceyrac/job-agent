@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
 import { FeedJob } from "../lib/api";
-import { label } from "../lib/labels";
+import { rowMeta } from "../lib/jobMeta";
 import { ageOf } from "../lib/format";
 import { ScoreBadge } from "./ScoreBadge";
 
@@ -22,9 +22,7 @@ export function JobRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const startX = useRef<number | null>(null);
 
-  const meta = [job.company, job.location, label(job.work_mode)]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = rowMeta(job);
 
   function onPointerDown(e: React.PointerEvent) {
     startX.current = e.clientX;
