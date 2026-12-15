@@ -54,35 +54,27 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
-echo "=== Nullable-column migration (spec 050, K4) ==="
-# Add missing nullable columns (ALTER TABLE ADD COLUMN, never a rebuild) before
-# the drift audit, so a new nullable column in SCHEMA doesn't flag the live DB.
-docker compose run --rm --no-deps tracker python -c "
-import sqlite3
-c = sqlite3.connect('/app/data/jobs.db')
-cols = {r[1] for r in c.execute('PRAGMA table_info(jobs)').fetchall()}
-if 'description_md' not in cols:
-    c.execute('ALTER TABLE jobs ADD COLUMN description_md TEXT')
-    c.commit()
-    print('added jobs.description_md')
-else:
-    print('jobs.description_md already present')
-c.close()
-"
+echo "=== Stopping writers (worker + agent) before the migration ==="
+# Order (lesson of the 052 deploy): backup (above) -> stop writers -> migrate -> drift audit -> switch.
+docker compose stop worker agent || true
 
-echo "=== Schema-drift audit + migration (spec 049, release order V1) ==="
-# Pre-check: audit first (via Compose, so the real `<project>_job_data` volume is
-# mounted — a bare `docker run -v job_data:…` would create an empty volume, M1).
+echo "=== Migrating: the new image's storage init (additive, idempotent) ==="
+# Applies SCHEMA + the additive migrations (new tables, nullable columns) to the live DB,
+# via Compose so the real `<project>_job_data` volume is mounted (M1). Runs BEFORE the audit,
+# so a new table or column is created here instead of being flagged as drift.
+docker compose run --rm --no-deps tracker \
+    python -m scripts.storage_init --db /app/data/jobs.db
+
+echo "=== Schema-drift audit (spec 049, release order V1) ==="
 if docker compose run --rm --no-deps tracker \
     python -m scripts.schema_drift_audit --db /app/data/jobs.db; then
-    echo "no drift — nothing to do (migration and writer stop skipped)"
+    echo "no drift — nothing more to migrate"
 else
-    echo "drift found — stopping writers (worker + agent) and migrating (C5)"
-    docker compose stop worker agent || true
+    echo "drift remains after the storage init — rebuilding (C5); writers are already stopped"
     # One-shot rebuild from the new image against the live DB; idempotent.
     docker compose run --rm --no-deps tracker \
         python -m scripts.migrate_schema_drift --db /app/data/jobs.db --backup-dir /app/data/backups
-    # Gate: abort the deploy only if drift remains after the migration.
+    # Gate: abort the deploy only if drift remains after the rebuild.
     docker compose run --rm --no-deps tracker \
         python -m scripts.schema_drift_audit --db /app/data/jobs.db
 fi

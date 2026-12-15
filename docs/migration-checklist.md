@@ -18,8 +18,9 @@ Claude Code's own commands).
 3. **ff-only merge** — promote that SHA itself, not the branch tip:
    `git checkout main && git pull --ff-only && git merge --ff-only <full-sha> && git push origin main`.
    Refuse anything that is not fast-forward.
-4. **Deploy** — on verva: `./scripts/deploy.sh` (git pull + pre-rebuild backup + rebuild +
-   restart); verify `tailscale serve status` still lists `tcp 8501` and `https 8443 /api`
+4. **Deploy** — on verva: `./scripts/deploy.sh` (git pull + backup + rebuild + stop
+   writers + the image's storage init + drift audit + switch; additive schema changes are applied by the
+   init, never by hand on prod — if a step fails, stop and ask); verify `tailscale serve status` still lists `tcp 8501` and `https 8443 /api`
    (the config is persistent — no re-run needed). **Port 443 belongs to nginx (Nextcloud) —
    `tailscale serve` must never use it; `scripts/staging.sh` refuses a serve port already
    bound by another process (`ss -ltn`).**
