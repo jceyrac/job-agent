@@ -31,5 +31,10 @@ The board is not an accordion page: it is an **index**. Each section is a card w
 - Version line content ("Version 1 · 15 Dec · Migration · Initial version") is right.
 - The data is correct: counts match the source (6 roles + 3 optional, 7 of 10 competencies).
 
-## Next
+## Re-check on `eedc249`, 2026-12-15: **PASS** (PO: "It's working now")
+- Overview rebuilt as the summary index (X1–X3). Placeholder rows for T026–T027 and the disabled History link are expected.
+- SC-004 (bullet fix under 1 minute) was not timed explicitly; re-time it at T033 on staging.
+- PO idea, **out of scope for 052**: a preview of what the CV renders from the master. Candidate follow-up: an HTML preview of the master as a generic CV (no LLM, from `to_legacy`), or, later, the rendered CV per application in R2.
+
+## Next (original)
 Rebuild the overview per X1–X3, update its component test (T016) to assert summary rows (no bullet text on the overview), redeploy staging, then repeat T025 at phone width in light and dark, including the role editor and the timed bullet fix (SC-004).
