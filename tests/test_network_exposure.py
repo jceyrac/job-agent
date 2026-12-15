@@ -121,3 +121,10 @@ def test_staging_publish_regex_rejects_literal_ports():
     assert _STAGING_PUBLISH.fullmatch("127.0.0.1:${PORT}:8501") is not None
     assert _STAGING_PUBLISH.fullmatch("0.0.0.0:${PORT}:8501") is None
     assert _STAGING_PUBLISH.fullmatch("127.0.0.1:8502:8501") is None
+
+
+def test_staging_seeds_from_the_newest_timestamped_backup():
+    """Regression: `sort | tail -1` picked `jobs_pre_drift_*.db` (7 Dec) over the newest backup."""
+    src = _STAGING.read_text()
+    assert "jobs_[0-9]*.db" in src and "ls -1t" in src
+    assert "jobs_*.db 2>/dev/null | sort | tail -1" not in src

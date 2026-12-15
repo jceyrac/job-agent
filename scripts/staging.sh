@@ -105,9 +105,11 @@ up() {
   # 2. Build the staging image.
   docker build --build-arg GIT_SHA="$sha" -t "$IMAGE" "$WORKTREE"
 
-  # 3. Locate the latest backup in the live volume (read-only).
+  # 3. Locate the latest backup in the live volume (read-only): the newest by time among the
+  #    timestamped `jobs_<date>_<time>.db` files. (A name sort picked the manual
+  #    `jobs_pre_drift_*.db` of 7 Dec, so staging was seeded from a stale DB.)
   local jobs_backup checkpoints_backup
-  jobs_backup="$(docker exec job-tracker sh -c "ls -1 /app/data/backups/jobs_*.db 2>/dev/null | sort | tail -1" || true)"
+  jobs_backup="$(docker exec job-tracker sh -c "ls -1t /app/data/backups/jobs_[0-9]*.db 2>/dev/null | head -1" || true)"
   [ -n "$jobs_backup" ] || die "no backup found in the live volume — create one (scripts/backup_db.py) before staging."
   checkpoints_backup="$(docker exec job-tracker sh -c "ls -1 /app/data/backups/cv_agent_checkpoints_*.sqlite 2>/dev/null | sort | tail -1" || true)"
 
