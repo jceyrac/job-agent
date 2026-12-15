@@ -699,22 +699,27 @@
 .note-editor__actions { display: flex; align-items: center; gap: var(--space-2); }
 .note-editor__saved { color: var(--text-3); font-size: var(--fs-body-sm); }
 
-/* Master CV (spec 052) */
-.master { padding-bottom: var(--space-6); }
+/* Master CV (spec 052): summary index, Quiet Cockpit tokens (light and dark) */
+.master { max-width: 640px; padding-bottom: var(--space-6); }
 .master__back { color: var(--accent-fg); font-size: var(--fs-body-sm); }
-.master__version { color: var(--text-3); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-4); }
-.master__section { margin-bottom: var(--space-5); }
-.master__section h2 { font-size: var(--fs-body); font-weight: 600; margin: 0 0 var(--space-2); }
-.master__count { color: var(--text-3); font-weight: 400; margin-left: var(--space-2); }
-.master__title { font-weight: 600; margin: 0 0 var(--space-2); }
-.master__list { list-style: none; margin: 0; padding: 0; }
-.master__list li { padding: var(--space-1) 0; color: var(--text); }
-.master__role { margin-bottom: var(--space-4); }
-.master__role-title { font-weight: 600; margin-right: var(--space-2); }
-.master__meta { color: var(--text-2); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-2); }
-.master__tag { color: var(--text-3); font-size: var(--fs-body-sm); margin-left: var(--space-2); }
-.master__tag--optional { color: var(--text-2); }
-.master__notes { color: var(--text-2); font-size: var(--fs-body-sm); white-space: pre-wrap; }
+.master__version { color: var(--text-3); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-2); }
+.master__history { color: var(--text-3); text-decoration: underline; text-underline-offset: 3px; }
+.master__intro { color: var(--text-2); font-size: var(--fs-body-sm); margin: 0 0 var(--space-4); }
+.master__contact { color: var(--text-3); font-size: var(--fs-body-sm); margin: var(--space-4) 0 0; }
+.mcard { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin-bottom: var(--space-4); overflow: hidden; }
+.mcard__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4) var(--space-1); }
+.mcard__head h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.mcard__add { color: var(--accent-fg); font-size: var(--fs-body-sm); font-weight: 500; opacity: .6; }
+.mrow { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-4); box-sizing: border-box; color: var(--text); text-decoration: none; border-top: 1px solid var(--border); }
+.mcard__head + .mrow { border-top: none; }
+a.mrow:active { background: var(--surface-2); }
+.mrow__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mrow__label, .mrow__hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow__label { font-weight: 500; }
+.mrow__hint { color: var(--text-3); font-size: var(--fs-body-sm); }
+.mrow__chip { flex-shrink: 0; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+.mrow__chip--always { background: var(--accent-soft); color: var(--accent-text); }
+.mrow__chev { color: var(--text-3); font-size: 20px; }
 .master__edit { margin-left: var(--space-3); color: var(--accent-fg); font-size: var(--fs-body-sm); }
 .master__field { display: block; margin-bottom: var(--space-3); }
 .master__field input, .master__field select, .master__bullet textarea, .master__conflict textarea {
@@ -727,3 +732,6 @@
 .master__row { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-1); }
 .master__conflict { border: 1px solid var(--status-rejected-fg, #b3261e); border-radius: 8px; padding: var(--space-3); margin-bottom: var(--space-4); }
 .master__actions { display: flex; gap: var(--space-4); align-items: center; margin-top: var(--space-4); }
+.master__list { list-style: none; margin: 0; padding: 0; }
+.master__meta { color: var(--text-2); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-2); }
+.master h2 { font-size: var(--fs-body); font-weight: 600; margin: var(--space-4) 0 var(--space-2); }

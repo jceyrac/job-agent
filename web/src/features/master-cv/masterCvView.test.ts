@@ -28,51 +28,63 @@ const content: MasterContent = {
   interests: [{ id: "i1", label: "Hiking", text: "Alps" }],
 };
 
-describe("overviewModel (spec 052, US1)", () => {
-  const m = overviewModel(
-    { version: 3, created_at: "2026-12-04T09:00:00Z", author: "app", summary: "Edited 1 bullet", export_sha256: "x", content },
-  );
+const ver = (over: Partial<MasterContent> = {}, extra = {}) => ({
+  version: 3, created_at: "2026-12-04T09:00:00Z", author: "app", summary: "Edited 1 bullet",
+  export_sha256: "x", content: { ...content, ...over }, ...extra,
+});
+
+describe("overviewModel: a summary index (spec 052, board S052-MasterCV)", () => {
+  const m = overviewModel(ver());
 
   it("builds the version line with a readable source", () => {
     expect(m.versionLine).toBe("Version 3 · 4 Dec · App · Edited 1 bullet");
-    expect(overviewModel({ version: 1, created_at: "2026-12-01T00:00:00Z", author: "migration", summary: "Initial version", export_sha256: "x", content }).versionLine)
-      .toContain("Migration");
-    expect(overviewModel({ version: 2, created_at: "2026-12-01T00:00:00Z", author: "cli", summary: "s", export_sha256: "x", content }).versionLine)
-      .toContain("CLI");
+    expect(overviewModel(ver({}, { author: "migration" })).versionLine).toContain("Migration");
+    expect(overviewModel(ver({}, { author: "cli" })).versionLine).toContain("CLI");
   });
 
-  it("shows the competencies count against the cap of 10", () => {
-    expect(m.competenciesCount).toBe("2 of 10");
+  it("carries the intro line", () => {
+    expect(m.intro).toMatch(/word for word/);
   });
 
-  it("groups roles Always / Optional and marks each bullet Always / If relevant", () => {
-    expect(m.roles.map((r) => [r.title, r.group])).toEqual([
-      ["Head of Product", "always"],
-      ["Advisor", "optional"],
+  it("never contains bullet text or per-bullet tags (they live in the role editor)", () => {
+    const blob = JSON.stringify(m);
+    expect(blob).not.toContain("Always one");
+    expect(blob).not.toContain("Maybe one");
+    expect(blob).not.toContain("If relevant\"");   // no per-bullet tag; only the count hint
+  });
+
+  it("summarises title and profile on one row", () => {
+    expect(m.titleProfile).toMatchObject({ label: "Product Lead", hint: "Profile text." });
+  });
+
+  it("summarises competencies with a count header and the cap", () => {
+    expect(m.competenciesHeader).toBe("Competencies · 2");
+    expect(m.competencies).toMatchObject({ label: "Strategy · Discovery", hint: "2 of 10 groups" });
+  });
+
+  it("has one row per role with Title — Company, bullet counts and an Always/Optional chip", () => {
+    expect(m.experienceHeader).toBe("Experience · 1 role + 1 optional");
+    expect(m.roles.map((r) => [r.label, r.hint, r.chip, r.roleId])).toEqual([
+      ["Head of Product — Acme", "1 bullet + 1 if relevant", "Always", "r1"],
+      ["Advisor — Beta", "0 bullets", "Optional", "r2"],
     ]);
-    expect(m.roles[0].bullets.map((b) => [b.text, b.useLabel])).toEqual([
-      ["Always one", "Always"],
-      ["Maybe one", "If relevant"],
+  });
+
+  it("has a More card with Education, Languages and Interests counts", () => {
+    expect(m.more.map((r) => [r.label, r.hint])).toEqual([
+      ["Education", "1 + 1 optional"], ["Languages", "1"], ["Interests", "1"],
     ]);
   });
 
-  it("splits education into Always / If relevant", () => {
-    expect(m.education.map((e) => [e.label, e.useLabel])).toEqual([
-      ["MSc", "Always"],
-      ["Course", "If relevant"],
-    ]);
-  });
-
-  it("keeps the notes collapsed and the contact profile read-only", () => {
-    expect(m.notesCollapsed).toBe(true);
+  it("previews the notes on one line and explains the contact profile without a row", () => {
+    expect(m.notes).toMatchObject({ label: "Notes for the agent", hint: "Notes for the agent." });
+    expect(m.contactNote).toMatch(/automatically/);
     expect(m.contactProfile).toEqual({ value: "CH", label: "Swiss contact details", readOnly: true });
-    expect(overviewModel({ version: 1, created_at: "2026-12-01T00:00:00Z", author: "app", summary: "s", export_sha256: "x", content: { ...content, contact_profile: "FR" } }).contactProfile.label)
-      .toBe("French contact details");
   });
 
   it("tolerates a sparse document", () => {
-    const sparse = overviewModel({ version: 1, created_at: "2026-12-01T00:00:00Z", author: "app", summary: "s", export_sha256: "x", content: {} as MasterContent });
-    expect(sparse.roles).toEqual([]);
-    expect(sparse.competenciesCount).toBe("0 of 10");
+    const s = overviewModel(ver({} , { content: {} as MasterContent }));
+    expect(s.roles).toEqual([]);
+    expect(s.competenciesHeader).toBe("Competencies · 0");
   });
 });

@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useMe } from "../../lib/me-context";
-import { overviewModel, type MasterVersion } from "./masterCvView";
+import { overviewModel, type IndexRow, type MasterVersion } from "./masterCvView";
 import { canEdit } from "./roleEditor";
 
 type State =
@@ -11,10 +11,42 @@ type State =
   | { kind: "error" }
   | { kind: "ready"; version: MasterVersion };
 
-// Master CV overview, read-only (spec 052, US1). Editing arrives with US2.
+function Chevron() {
+  return <span className="mrow__chev" aria-hidden>›</span>;
+}
+
+// One summary row: label, one-line hint, optional chip, chevron when it opens something.
+function Row({ row, to }: { row: IndexRow; to?: string }) {
+  const body = (
+    <>
+      <span className="mrow__text">
+        <span className="mrow__label">{row.label}</span>
+        {row.hint && <span className="mrow__hint">{row.hint}</span>}
+      </span>
+      {row.chip && <span className={`mrow__chip mrow__chip--${row.chip.toLowerCase()}`}>{row.chip}</span>}
+      {to && <Chevron />}
+    </>
+  );
+  return to ? <Link className="mrow" to={to}>{body}</Link> : <div className="mrow">{body}</div>;
+}
+
+function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mcard">
+      <header className="mcard__head">
+        <h2>{title}</h2>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+// Master CV overview (spec 052, board S052-MasterCV): a summary index. Bullets and
+// full texts appear only in the editors. Rows whose editor is not built yet (title,
+// lists, notes) show no chevron until T026/T027.
 export function MasterCvPage() {
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [notesOpen, setNotesOpen] = useState(false);
   const { webActionsEnabled } = useMe();
 
   useEffect(() => {
@@ -36,91 +68,44 @@ export function MasterCvPage() {
   }
 
   const m = overviewModel(state.version);
+  const editable = canEdit(webActionsEnabled);
   return (
     <div className="master">
       <Link className="master__back" to="/more">← More</Link>
       <h1 className="feed__title">Master CV</h1>
-      <p className="master__version">{m.versionLine}</p>
+      <p className="master__version">
+        {m.versionLine}
+        {" · "}
+        <span className="master__history" aria-disabled="true" title="Coming soon">History</span>
+      </p>
+      <p className="master__intro">{m.intro}</p>
 
-      <section className="master__section">
-        <h2>Title and profile</h2>
-        <p className="master__title">{m.title}</p>
-        <p>{m.profile}</p>
-      </section>
+      <Card title="Title & profile">
+        <Row row={m.titleProfile} />
+      </Card>
 
-      <section className="master__section">
-        <h2>Competencies <span className="master__count">{m.competenciesCount}</span></h2>
-        <ul className="master__list">
-          {m.competencies.map((c) => (
-            <li key={c.id}><strong>{c.label}</strong> {c.text}</li>
-          ))}
-        </ul>
-      </section>
+      <Card title={m.competenciesHeader}>
+        <Row row={m.competencies} />
+      </Card>
 
-      <section className="master__section">
-        <h2>Experience</h2>
+      <Card
+        title={m.experienceHeader}
+        action={editable ? <span className="mcard__add" aria-disabled="true" title="Coming soon">+ Add</span> : undefined}
+      >
         {m.roles.map((r) => (
-          <article key={r.id} className="master__role">
-            <header>
-              <span className="master__role-title">{r.title}</span>
-              <span className={`master__tag master__tag--${r.group}`}>
-                {r.group === "always" ? "Always" : "Optional"}
-              </span>
-              {canEdit(webActionsEnabled) && (
-                <Link className="master__edit" to={`/more/master-cv/roles/${r.id}`}>Edit</Link>
-              )}
-            </header>
-            <p className="master__meta">{r.dates} · {r.sub}</p>
-            <ul className="master__list">
-              {r.bullets.map((b) => (
-                <li key={b.id}>
-                  {b.text} <span className="master__tag">{b.useLabel}</span>
-                </li>
-              ))}
-            </ul>
-          </article>
+          <Row key={r.id} row={r} to={editable && r.roleId ? `/more/master-cv/roles/${r.roleId}` : undefined} />
         ))}
-      </section>
+      </Card>
 
-      <section className="master__section">
-        <h2>Education</h2>
-        <ul className="master__list">
-          {m.education.map((e) => (
-            <li key={e.id}><strong>{e.label}</strong> {e.text} <span className="master__tag">{e.useLabel}</span></li>
-          ))}
-        </ul>
-      </section>
+      <Card title="More">
+        {m.more.map((r) => <Row key={r.id} row={r} />)}
+      </Card>
 
-      <section className="master__section">
-        <h2>Languages</h2>
-        <ul className="master__list">
-          {m.languages.map((l) => (<li key={l.id}><strong>{l.label}</strong> {l.text}</li>))}
-        </ul>
-      </section>
+      <Card title="Notes for the agent">
+        <Row row={m.notes} />
+      </Card>
 
-      <section className="master__section">
-        <h2>Interests</h2>
-        <ul className="master__list">
-          {m.interests.map((i) => (<li key={i.id}><strong>{i.label}</strong> {i.text}</li>))}
-        </ul>
-      </section>
-
-      <section className="master__section">
-        <button
-          type="button"
-          className="job-section__toggle"
-          aria-expanded={notesOpen}
-          onClick={() => setNotesOpen((o) => !o)}
-        >
-          Notes for the agent
-        </button>
-        {notesOpen && <p className="master__notes">{m.notes}</p>}
-      </section>
-
-      <section className="master__section">
-        <h2>Contact details</h2>
-        <p className="master__meta">{m.contactProfile.label} (read-only)</p>
-      </section>
+      <p className="master__contact">{m.contactNote}</p>
     </div>
   );
 }
