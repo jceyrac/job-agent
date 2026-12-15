@@ -8,6 +8,7 @@ import { FeedPage } from "./features/feed/FeedPage";
 import { JobPage } from "./features/feed/JobPage";
 import { ApplicationsPage } from "./features/applications/ApplicationsPage";
 import { MasterCvPage } from "./features/master-cv/MasterCvPage";
+import { EditRolePage } from "./features/master-cv/EditRolePage";
 
 function Placeholder({
   title,
@@ -106,6 +107,7 @@ export function App() {
               }
             />
             <Route path="/more/master-cv" element={<MasterCvPage />} />
+            <Route path="/more/master-cv/roles/:roleId" element={<EditRolePage />} />
           </Routes>
         </main>
 

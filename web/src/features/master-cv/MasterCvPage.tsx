@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { useMe } from "../../lib/me-context";
 import { overviewModel, type MasterVersion } from "./masterCvView";
+import { canEdit } from "./roleEditor";
 
 type State =
   | { kind: "loading" }
@@ -13,6 +15,7 @@ type State =
 export function MasterCvPage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [notesOpen, setNotesOpen] = useState(false);
+  const { webActionsEnabled } = useMe();
 
   useEffect(() => {
     api
@@ -63,6 +66,9 @@ export function MasterCvPage() {
               <span className={`master__tag master__tag--${r.group}`}>
                 {r.group === "always" ? "Always" : "Optional"}
               </span>
+              {canEdit(webActionsEnabled) && (
+                <Link className="master__edit" to={`/more/master-cv/roles/${r.id}`}>Edit</Link>
+              )}
             </header>
             <p className="master__meta">{r.dates} · {r.sub}</p>
             <ul className="master__list">

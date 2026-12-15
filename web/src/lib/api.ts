@@ -3,7 +3,8 @@
 // committed types drift from the schema.
 
 import type { components } from "./api-types";
-import type { MasterVersion } from "../features/master-cv/masterCvView";
+import type { MasterContent, MasterVersion } from "../features/master-cv/masterCvView";
+import { interpretSave, saveBody, type SaveOutcome } from "../features/master-cv/roleEditor";
 
 export type FeedEnvelope = components["schemas"]["FeedEnvelope"];
 export type FeedItem = components["schemas"]["FeedItem"];
@@ -220,6 +221,18 @@ async function getOrNull<T>(path: string): Promise<T | null> {
 export const api = {
   me: () => get<MeResponse>("/v1/me"),
   masterCv: () => getOrNull<MasterVersion>("/v1/me/master-cv"),
+  // Whole-document save based on a version. 409/422 are outcomes, not exceptions (spec 052).
+  saveMasterCv: async (basedOn: number, content: MasterContent): Promise<SaveOutcome> => {
+    const res = await fetch(`${API_BASE}/v1/me/master-cv`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(saveBody(basedOn, content)),
+    });
+    if (res.status === 401) throw new UnauthorizedError();
+    let body: unknown = null;
+    try { body = await res.json(); } catch { body = null; }
+    return interpretSave(res.status, body);
+  },
   feed: (limit: number, offset: number, query?: FeedQuery) =>
     get<FeedEnvelope>(feedUrl({ limit, offset, status: ["new"], ...query })),
   feedFacets: (query?: FeedQuery) =>

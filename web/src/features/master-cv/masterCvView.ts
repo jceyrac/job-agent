@@ -3,7 +3,11 @@
 // The master text is personal data: nothing here logs it.
 import { shortDate } from "../../lib/format";
 
-export interface MasterBullet { id: string; text: string; use: "always" | "if_relevant" }
+export interface MasterBullet {
+  id?: string; // a new bullet has no id: the server fills it
+  text: string;
+  use: "always" | "if_relevant";
+}
 export interface MasterRole {
   id: string; title: string; dates: string; sub: string; bullets: MasterBullet[];
 }
@@ -54,7 +58,7 @@ export function overviewModel(v: MasterVersion) {
     ...(c.optional_roles ?? []).map((r) => ({ ...r, group: "optional" as const })),
   ].map((r) => ({
     id: r.id, title: r.title, dates: r.dates, sub: r.sub, group: r.group,
-    bullets: (r.bullets ?? []).map((b) => ({ id: b.id, text: b.text, useLabel: useLabel(b.use) })),
+    bullets: (r.bullets ?? []).map((b, i) => ({ id: b.id ?? `new-${i}`, text: b.text, useLabel: useLabel(b.use) })),
   }));
   const education = [
     ...(c.education ?? []).map((e) => ({ ...e, useLabel: "Always" as const })),

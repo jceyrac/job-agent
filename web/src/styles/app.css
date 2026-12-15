@@ -715,3 +715,15 @@
 .master__tag { color: var(--text-3); font-size: var(--fs-body-sm); margin-left: var(--space-2); }
 .master__tag--optional { color: var(--text-2); }
 .master__notes { color: var(--text-2); font-size: var(--fs-body-sm); white-space: pre-wrap; }
+.master__edit { margin-left: var(--space-3); color: var(--accent-fg); font-size: var(--fs-body-sm); }
+.master__field { display: block; margin-bottom: var(--space-3); }
+.master__field input, .master__field select, .master__bullet textarea, .master__conflict textarea {
+  display: block; width: 100%; box-sizing: border-box; font: inherit; padding: var(--space-2);
+  border: 1px solid var(--border, #ccc); border-radius: 6px; background: var(--surface, transparent); color: var(--text);
+}
+.field--error { border-color: var(--status-rejected-fg, #b3261e) !important; }
+.master__error { color: var(--status-rejected-fg, #b3261e); font-size: var(--fs-body-sm); }
+.master__bullet { margin-bottom: var(--space-3); }
+.master__row { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-1); }
+.master__conflict { border: 1px solid var(--status-rejected-fg, #b3261e); border-radius: 8px; padding: var(--space-3); margin-bottom: var(--space-4); }
+.master__actions { display: flex; gap: var(--space-4); align-items: center; margin-top: var(--space-4); }
