@@ -50,6 +50,8 @@ Immutable once written, except the single `approved` flag (set once, never clear
 | `trigger` | TEXT NOT NULL | `first` · `revision` |
 | `notes` | TEXT | the PO's revision notes (his own text), NULL for `first` |
 | `master_version` | INTEGER | |
+| `identity_version` | INTEGER | CV identity version used for this render |
+| `page_count` | INTEGER NOT NULL DEFAULT 0 | number of page images (R6) |
 | `rel_dir` | TEXT NOT NULL | relative directory under the data volume, `cv_versions/<user>/<job>/v<N>` |
 | `pdf_sha256`, `docx_sha256` | TEXT NOT NULL | |
 | `pdf_size`, `docx_size` | INTEGER NOT NULL | bytes |
@@ -61,7 +63,7 @@ Immutable once written, except the single `approved` flag (set once, never clear
 
 PK `(user_id, job_id, version)`. Index `UNIQUE (user_id, job_id) WHERE approved = 1` (FR-005: exactly one approved).
 
-`summary` JSON (built by the runner from `review.json`; user-space document data, never logged):
+`summary` JSON (built by the runner from `review.json`, which carries no identity, contact block or photo; user-space document data, never logged):
 `{"master_version": n, "roles": [{"title", "kept": bool, "bullets_kept": n, "bullets_total": n}], "competencies": [{"label","kept"}], "education": [{"title","kept"}], "optional_added": [...], "written": {"title", "profile"}, "contact_profile": "swiss|french", "not_claimed": [...], "fit": {"recap","angle","gaps"}, "revision_diff": [{"path","before","after"}]}`. Field names are stable so the web test can use a synthetic fixture.
 
 ## job_applications (existing)
@@ -78,8 +80,27 @@ Types `cv_prepare` and `cv_resume` join `TASK_TYPES`; params `{"run_id": "..."}`
 |---|---|---|
 | `cv_outputs/<Company - Title>/…` | agent render | working dir, overwritten per pass (as today) |
 | `cv_versions/<user>/<job>/v<N>/` | runner | immutable copy of `.pdf`, `.docx`, `review.json`; hashes in the row |
+| `cv_versions/<user>/<job>/v<N>/pages/p-<n>.png` | runner (`pdftoppm`, 2×) | page images, rebuildable from the PDF, excluded from backup |
+| `cv_outputs/<Company - Title>/photo.png` | renderer | the photo written from the DB for one render; same protection as the CV files |
 | `cv_agent_checkpoints.sqlite` | agent | LangGraph checkpointer (already covered by `backup_db.py --checkpoints`) |
 
 ## Config
 
 `cv_prepare_enabled` (config key, default off), surfaced in `GET /v1/me`.
+
+## cv_identity (new, user space; PO decision 2026-12-16)
+
+The CV owner's contact details and photo. One current row per user, versioned by replacement of the row plus a history table is **not** kept (the rendered files are the record); `version` only identifies what a render used.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | TEXT PK | owner |
+| `version` | INTEGER NOT NULL | starts at 1, +1 on every import |
+| `content` | TEXT NOT NULL | canonical JSON: `{"full_name", "email", "links": {"linkedin", "site", "github"}, "contacts": {"swiss": {"location", "note", "phone"}, "french": {"location", "note", "phone"}}}` |
+| `photo` | BLOB | PNG bytes, max 1 MB, NULL allowed (the renderer then fails loudly if the master declares a photo) |
+| `photo_sha256` | TEXT | |
+| `content_sha256` | TEXT NOT NULL | |
+| `author` | TEXT NOT NULL | `migration` (the import script) |
+| `created_at`, `updated_at` | TEXT NOT NULL | |
+
+Written only by `scripts/cv_identity.py` (module run in the api container, stdin, backup-gated like the master import, prints ids, sizes, hashes, PASS/FAIL, never the values). Read by `GET /v1/me/cv-identity[/photo]` (`read:me`). Validation: required keys, both profiles present, phone and email shape, photo is a PNG within the size cap. Values never appear in logs, errors or test output. No web editor in 054.

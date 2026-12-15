@@ -12,7 +12,7 @@ Body `{"directions": "optional text, max 2000"}`. Starts a run, enqueues `cv_pre
 
 - `202` new run `{run: Run}`.
 - `200` an active run exists: `{run: Run, already_running: true}` (no second run; spec US1.2).
-- `409 prepare_disabled` when `cv_prepare_enabled` is off; `409 no_master` when no master CV version exists (plain words); `404` unknown job; `422` directions too long.
+- `409 prepare_disabled` when `cv_prepare_enabled` is off; `409 no_master` when no master CV version exists, `409 no_identity` when no CV identity exists (plain words); `404` unknown job; `422` directions too long.
 - Pre-flight: a blank title or company creates the run directly in `needs_you` with `gate_fields` set, no task and no LLM call.
 - A job in `new` is moved to `queued` through the existing transition (R1 behaviour).
 
@@ -22,11 +22,19 @@ Body `{"directions": "optional text, max 2000"}`. Starts a run, enqueues `cv_pre
 
 ## GET /jobs/{job_id}/versions/{n}
 
-`200 Version` with the full `summary` ("What changed"), lint and critique flags. `404` if not the owner's.
+`200 Version` with the full `summary` ("What changed"), lint and critique flags, `page_count`. `404` if not the owner's.
 
 ## GET /jobs/{job_id}/versions/{n}/file/{kind}
 
 `kind` in `pdf | docx`. Streams the stored file; `Content-Disposition` uses the `application_folder_name` convention; `Cache-Control: private, no-store`. The `ETag` is the stored sha256 (SC-002). `404` when the version or file is missing. No path component comes from the request.
+
+## GET /jobs/{job_id}/versions/{n}/pages/{p}
+
+`p` from 1 to `page_count`. `200 image/png`, the cached page image of that version (rendered by the runner, never in the handler). `Cache-Control: private, max-age=31536000, immutable` is **not** used: `private, no-store`, like the files. `404` for a missing version or page or another owner's.
+
+## GET /cv-identity and GET /cv-identity/photo
+
+For the agent (and later a web editor). `GET /cv-identity` → `200 {version, content, content_sha256, photo_sha256}`; `GET /cv-identity/photo` → `200 image/png`. Scope `read:me`. `404 {error:"no_identity"}` before the import. Values are never logged; errors never echo them. No write route in 054 (the script writes).
 
 ## POST /jobs/{job_id}/preparation/decision
 
@@ -53,8 +61,8 @@ For a `failed` run: re-enqueues the segment (`cv_resume` with no decision; the g
 ```
 Run {id, job_id, status, step, directions?, gate: {kind, seq, fields[]} | null,
      error?, master_version?, created_at, updated_at}
-Version {version, trigger, notes?, master_version, created_at, approved,
-         lint_failed[], critique_unresolved, pdf_size, docx_size, pdf_sha256}
+Version {version, trigger, notes?, master_version, identity_version, created_at, approved,
+         lint_failed[], critique_unresolved, pdf_size, docx_size, pdf_sha256, page_count}
 VersionDetail = Version + {summary}   # see data-model.md
 ```
 

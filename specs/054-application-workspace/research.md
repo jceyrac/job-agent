@@ -25,11 +25,11 @@ All facts below were read from the code on `main` (f27d602) or measured read-onl
 
 A new compose service `cv-runner`: same repo, an image target that adds Node (`docx` installed at build), LibreOffice Writer (no GUI, no recommends) and Carlito. It runs a worker variant restricted to the new task types, so it never queues behind a 60-minute scrape and never takes the pipeline lock.
 
-- **Security.** No new exposure: no port, no network listener. LLM egress to the declared provider only, as the worker today. The runner's *subprocess* gets a scrubbed environment (allow-list: LLM settings, `CV_*`, the agent token, `JOB_AGENT_API_URL`) instead of the whole `.env`. LibreOffice converts a `.docx` that our own harness just generated from JSON, never an uploaded file. Personal data stays out of git by mounting the harness directory from the host (R2). Residual risk: LibreOffice and Node run next to the DB volume (the worker already does too). Hardening deferred: a separate volume plus an API claim protocol (multi-user concern, not now).
+- **Security.** No new exposure: no port, no network listener. LLM egress to the declared provider only, as the worker today. The runner's *subprocess* gets a scrubbed environment (allow-list: LLM settings, `CV_*`, the agent token, `JOB_AGENT_API_URL`) instead of the whole `.env`. LibreOffice converts a `.docx` that our own harness just generated from JSON, never an uploaded file. Personal data is in the database, not on disk or in git (R2, PO 2026-12-16); the harness in the image is generic. Residual risk: LibreOffice and Node run next to the DB volume (the worker already does too). Hardening deferred: a separate volume plus an API claim protocol (multi-user concern, not now).
 - **Cost.** Image grows (estimate +0.5 to 0.8 GB, **to be measured in the first spike**); one more container; DeepSeek cost per run is the same as the Mac's. Build time rises on every deploy (layers cache; the Node/LO layer changes rarely).
-- **Failure modes.** LibreOffice hang or profile lock: per-run `-env:UserInstallation`, hard timeout, kill, "Rendering failed, Retry". Out of memory: not a concern at 13 GB free, one run at a time. Service down or image broken: tasks stay queued; the app shows "The CV service is not running" from a heartbeat, like the worker. The API, tracker and scoring are unaffected (separate container). Photo or harness missing: the run **fails at start** with a plain message (new fail-loud check, R2), never a photo-less CV. Master missing: fails at start (spec edge case).
+- **Failure modes.** LibreOffice hang or profile lock: per-run `-env:UserInstallation`, hard timeout, kill, "Rendering failed, Retry". Out of memory: not a concern at 13 GB free, one run at a time. Service down or image broken: tasks stay queued; the app shows "The CV service is not running" from a heartbeat, like the worker. The API, tracker and scoring are unaffected (separate container). CV identity (contact details or photo) missing: the run **fails at start** with a plain message (new fail-loud check, R2), never a photo-less CV. Master missing: fails at start (spec edge case).
 - **Availability.** 24/7, which is the point: Prepare from the phone while the Mac sleeps.
-- **CLI parity (FR-003).** The checkpointer then lives on verva. The Mac CLI cannot see it. A run started in the app is answered from the CLI with `ssh verva 'docker compose exec cv-runner python -m core.cv_agent.cli --resume <thread> …'`. FR-003 must say that (open point OP9).
+- **CLI parity (FR-003).** The checkpointer then lives on verva. The Mac CLI cannot see it. A run started in the app is answered from the CLI with `ssh verva 'docker compose exec cv-runner python -m core.cv_agent.cli --resume <thread> …'`. FR-003 is amended accordingly (PO, 2026-12-16, OP9 decided A).
 
 ### Option B: the Mac picks up queued tasks
 
@@ -43,16 +43,23 @@ A launchd poller on the Mac claims `cv_*` tasks through the API, runs the existi
 
 ### Recommendation
 
-**Option A.** Fewer new moving parts (no claim/upload protocol), always available, and every dependency it needs already exists on verva (LLM key, Nextcloud credentials, volume, API). Its real costs are the image size, the provisioning of the harness and photo (R2) and the CLI-parity wording. Keep the driver API-only (as the agent already is), so Option B stays possible later as a fallback without redesign.
+**Option A.** Fewer new moving parts (no claim/upload protocol), always available, and every dependency it needs already exists on verva (LLM key, Nextcloud credentials, volume, API). Its real costs are the image size, the one-time CV identity import (R2) and the CLI-parity wording. Keep the driver API-only (as the agent already is), so Option B stays possible later as a fallback without redesign.
 
 First task of the implementation is a **spike** that decides GO/NO-GO for A: build the image target, render a synthetic CV (fixture, no personal data) in the container, compare fonts (Carlito) and page count with the Mac output, record the image size and build time.
 
-## R2. The harness, the photo and the public repo
+## R2. Personal data in the database; a generic, committed harness (PO decision 2026-12-16, replaces the host mount)
 
-- Decision: the harness stays **out of git**. It is provisioned by the PO into a host directory (`/opt/cv-pipeline`, bind-mounted read-write at `CV_PIPELINE_DIR` because api-mode `_export` writes `cv_data_master.json` there and `render_cv.js` reads it for the interests fallback). The image installs only `docx` (no personal data) and sets `NODE_PATH`.
-- Photo: the master's `photo` is the Mac absolute path. New `CV_PHOTO_PATH` (env) overrides it in the runner; the renderer **fails loudly** if a photo is declared and the file is missing (today it silently drops it). Same for a missing `render_cv.js`.
-- Alternatives rejected: committing the harness (public repo, personal data); splitting the harness into a generic public part plus a private contact file (cleaner long term, but a refactor of working code with no user-visible gain now; revisit for multi-user); storing the photo in the DB (overkill).
-- CI uses a **stub harness fixture** (a tiny `render_cv.js` that writes placeholder files) so tests never need the real one.
+The repo is public and the PO keeps it public. The earlier plan kept the harness and photo out of git on a host mount. The PO decided instead: **personal data goes to the database; the harness becomes generic and is committed.** No personal data lives on disk outside the database and the data volume.
+
+- **New user-space record `cv_identity`** (data-model.md): full name, email, links (LinkedIn, site, GitHub), the **Swiss and French contact blocks** (location, note, phone) and the **photo** (PNG blob with sha256). Versioned (`version`, bumped on each import), one current row per user. Not folded into the master CV: the master is append-only with a byte-exact legacy export and a canonical hash (spec 052), and a 230 KB photo would be copied into every version.
+- **Served by the API like the master** (spec 052): `GET /v1/me/cv-identity` (JSON) and `GET /v1/me/cv-identity/photo` (PNG), scope `read:me`. The agent token already has it. Written by a script run inside the api container, `python -m scripts.cv_identity import -` (stdin), run **by the PO** from the Mac with a pack built locally (`pack` subcommand: identity JSON plus the photo file, base64, no printing). Agents never write prod. No web editor in 054 (out of scope).
+- **The harness is generic and committed** under `render/` (`render_cv.js`, `package.json`): the hard-coded name, email, links and contact blocks are replaced by `D.identity` and `D.contact_block` from the data file; it fails with a plain message when they are missing. It no longer reads `cv_data_master.json` (the renderer already falls back to the master for `interests`; the harness keeps the "interests must not be empty" check on the data it is given).
+- **Renderer** (`core/cv_agent/renderer.py`, agent boundary kept: API only): fetches the identity (one GET per run, pinned version recorded), writes the photo to the per-application work dir, sets `data["identity"]`, `data["contact_block"]` (chosen by `proposed_profile`) and `data["photo"]` (that file), still sets `contact` `CH|FR` (the lint's `contact_consistency` reads it), and **fails loudly** if the identity or the photo is missing. The master's own `photo` field (a Mac path) is ignored. `lint.py` is untouched; extra data keys are ignored by the checks (a test proves it).
+- **Output files** carry the contact details (they are the CV; the data json is published today too) and live on the data volume. `review.json` and the version summary strip `identity`, `contact_block` and `photo` (the bundle already strips `photo`).
+- **Harness location vs master export**: new `HARNESS_DIR` (default `<repo>/render`, read-only in the container) is separate from `CV_PIPELINE_DIR` (where api mode exports the legacy master file and its sidecar). In the runner `CV_PIPELINE_DIR` points to a writable directory on the data volume, so the container root filesystem can be read-only (C1). On the Mac, the CLI switches to the committed harness (`HARNESS_DIR`); **a parity check on the PO's Mac** renders the same data with the old and the new harness and compares the `document.xml` hashes (PASS/FAIL only) before the old harness is retired.
+- **Guard test** (kept, per the PO): scans tracked code and fixtures for personal strings. It cannot contain the strings themselves (the repo is public), so it uses patterns (phone numbers, email addresses outside an allow-list, a `.cv_pipeline` path, an absolute home path in `render/`, `core/cv_agent/`, `tests/fixtures/`), plus an optional **gitignored local file** of literal strings that the PO keeps on his Mac and CI skips when absent. Existing public mentions (for example a scraper User-Agent) are explicitly allow-listed, not hidden.
+- Alternatives rejected: identity inside the master CV (versioning cost, parity risk, binary in canonical JSON); photo as a file on the volume (the PO asked for the database); host mount (replaced).
+- CI uses a stub fixture for the generic harness output where the real `docx` library is not needed, and one real render of a **synthetic** identity in the spike and in a CI job if cheap.
 
 ## R3. Task model: segments, not one long task
 
@@ -102,8 +109,8 @@ Two new user-space tables (data-model.md): `application_runs` and `application_v
 
 - The renderer overwrites the same filenames on every pass, so each version is **copied** to an immutable directory `cv_versions/<user>/<job>/v<N>/` with sha256 and size recorded. Nextcloud publish stays as today (spec 029); the byte-identity check (SC-002) compares the version's sha256 with the published file.
 - The API streams the files from the data volume (the api container already mounts it). The path is built from DB ids, never from request text; ownership is checked; `Cache-Control: private, no-store`; the name follows `application_folder_name` (spec US4).
-- PDF viewing on a phone: an `<iframe>` or `<object>` PDF is unreliable on iOS Safari (typically page 1 only). Recommendation (OP4): **pdf.js bundled** (`pdfjs-dist`, lazy-loaded chunk, same-origin worker, no third-party runtime resource), pages rendered to canvas in a scroll. This is a new dependency and needs the spec's justification (CLAUDE.md). Fallback if the PO refuses the dependency: server-side page images (`pdftoppm`), at the cost that "what is shown" is not the PDF bytes.
-- Backup: versions are the record of what was sent. `backup_db.py` already copies the checkpointer; the deploy backup must also include `cv_outputs/` and `cv_versions/` (task in tasks.md).
+- PDF viewing on a phone (PO decision 2026-12-16, OP4 = B): **page images rendered on the server**. The runner runs `pdftoppm` (poppler-utils in the `cv` image) right after a version is stored: one PNG per page at 2×, written under `cv_versions/<user>/<job>/v<N>/pages/` with `page_count` on the version. Cached by construction (immutable per version); never rendered inside an HTTP handler. The API serves `…/versions/{n}/pages/{p}` as `image/png`; the web shows them in a scroll. No new web dependency and nothing parses a PDF in the browser. It is still the PDF, page by page; **Download returns the exact PDF** (sha256 equal to the stored and published file). Text is not selectable in the preview (accepted).
+- Backup and retention (C5): versions are the record of what was sent. `backup_db.py` already copies the checkpointer; the deploy backup must also include `cv_outputs/` and `cv_versions/` (task with a test). The checkpointer holds CV and job-ad text: same protection as the DB, never in logs. Retention: versions and page images are kept indefinitely (a few applications a month); the page cache is rebuildable from the PDF and excluded from the backup.
 
 ## R7. Leak surfaces to close (SC-004)
 
@@ -120,3 +127,29 @@ Two new user-space tables (data-model.md): `application_runs` and `application_v
 
 - Server flag `cv_prepare_enabled` (config key, surfaced in `GET /v1/me` like `web_actions_enabled`): off, the Prepare button is hidden and `POST …/prepare` answers 409. Stopping the `cv-runner` container leaves tasks queued and harmless.
 - The CLI path is untouched and remains the fallback.
+
+## R10. Hardening the `cv-runner` container (cto C1, C2)
+
+- Compose keys tested by a file test: non-root `user`, `read_only: true`, `tmpfs` for `/tmp` and the LibreOffice profile (`-env:UserInstallation` points into it), `cap_drop: [ALL]`, `security_opt: no-new-privileges`, `mem_limit`, no published ports, no `network_mode: host`. Writable paths: the data volume only.
+- Subprocess environment allow-list (explicit, in code): the LLM settings, `CV_*`, `JOB_AGENT_API_URL`, `JOB_AGENT_API_TOKEN`, plus the minimum the interpreter needs (`PATH`, `HOME`, `LANG`, `NODE_PATH`). A test runs the driver with a fake `.env` and environment holding a sentinel secret and asserts the subprocess cannot see it. The runner process itself may read `.env` (it already does as a worker).
+- The agent token for the runner is the existing scoped one (`read:me`, `write:me`, `tasks:run`, `ingest` as today for the agent); no new scope.
+
+## R11. Spike pass criteria (cto C3, written before running it)
+
+Run on a **synthetic** identity, photo and CV fixture (no personal data), once in the `cv` container and once on the Mac with the same generic harness:
+
+1. **Page count** equal to the Mac render of the same fixture.
+2. **Carlito embedded** in the PDF, no fallback font (checked from the PDF font table).
+3. **Photo present** in the docx and visible in page 1 of the PDF.
+4. **Visual diff of page 1** between container and Mac under an agreed threshold: at most 1.0 % of pixels differ at 150 dpi (to be confirmed or changed by the PO before the run).
+5. **Image size** of the `cv` target within OP12 (at most about 1 GB over the current image) and the build time recorded.
+
+A miss on any is **NO-GO** and Option B is re-planned. The result is reported with numbers only and the task list stops there for the PO.
+
+## R12. Runner prerequisite guard (cto C7)
+
+The runner forces `CV_MASTER_SOURCE=api`. If no master version exists it fails at start with "Import or fix your master CV" (the prod master is already planned as version 1, so this is a guard, not a blocker). The same guard applies to a missing CV identity ("Import your CV identity").
+
+## R13. Deploy order (cto C6)
+
+New tables are declared in `SCHEMA` plus idempotent `_migrate_*`, so the drift audit passes after the new image's storage init (deploy order of `f27d602`: backup, rebuild, stop writers, storage init, drift audit, switch). Staging is built from the newest prod backup with LinkedIn off before any probe. `deploy.sh` must also build and start `cv-runner` and stop it with the writers.

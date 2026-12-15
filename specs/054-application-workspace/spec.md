@@ -74,7 +74,7 @@ Each generation is a version (date, what triggered it: first run or revision not
 ### Functional Requirements
 - **FR-001**: Prepare starts the CV agent for the job as a background task owned by the user; one active preparation per job.
 - **FR-002**: The application shows the run's current step and history (started, analysis ready, decision, revision, rendered, approved, failed), updated without a page reload. A run waiting at a gate shows a "Needs you" badge on its row in Applications › To prepare.
-- **FR-003**: In the app, the analysis gate (CLI gate 1) is answered automatically with the PO's directions from the Prepare sheet, unless a required detail is missing or the contact-profile rule is flagged; then the app asks only for those fields. The approval gate (CLI gate 2) is answered in the app (approve, or revise with notes). The CLI keeps both gates and can still answer a run started in the app.
+- **FR-003**: In the app, the analysis gate (CLI gate 1) is answered automatically with the PO's directions from the Prepare sheet, unless a required detail is missing or the contact-profile rule is flagged; then the app asks only for those fields. The approval gate (CLI gate 2) is answered in the app (approve, or revise with notes). The CLI keeps both gates. A run started in the app is answered from the CLI through `docker compose exec cv-runner python -m core.cv_agent.cli --resume <thread> …` (its checkpoint lives on verva); runs started on the Mac stay on the Mac (PO, 2026-12-16).
 - **FR-004**: The rendered CV PDF is viewable in the app; DOCX and PDF are downloadable. No cover letter in this spec.
 - **FR-005**: Every generation is stored as an immutable version with its files, trigger and master CV version (FR-006 of spec 052); exactly one version can be approved.
 - **FR-006**: Approval moves the job to `ready` through the existing transition graph; abort or failure leaves it in `queued`.
@@ -82,8 +82,10 @@ Each generation is a version (date, what triggered it: first run or revision not
 - **FR-008**: Publishing to the Nextcloud "Job applications" folder continues as today (spec 029), so the PO keeps his files there.
 - **FR-009**: Screens follow the design system and need approved mockups before implementation; actions sit behind `web_actions_enabled`.
 - **FR-010**: Deterministic structure, LLM prose only (Constitution IV): the agent's decisions are shown, the PO decides at each gate; nothing is sent to an employer by the app.
+- **FR-011**: The contact details (name, email, links, the Swiss and French contact blocks) and the photo used on the CV are **user-space data in the database**, served to the agent by the API like the master CV (spec 052). The render harness is generic and committed: it holds no personal strings and reads them at render time. No personal data lives on disk outside the database and the data volume. A test keeps personal strings out of the repository.
 
 ### Key Entities
+- **CV identity** (new, user space): contact details, the Swiss and French contact blocks, and the photo; versioned, one per user; imported once by a script run by the PO.
 - **Application** (exists): one per user and job; gains its current preparation state and the approved version.
 - **Preparation run**: one agent run (task + checkpoint thread) for an application; step, gate payload, errors.
 - **Document version**: files (PDF, DOCX, cover letter), trigger, master version, created at, approved flag.
@@ -102,6 +104,7 @@ Each generation is a version (date, what triggered it: first run or revision not
 - Chat with the CV agent (UC4, R3).
 - **Cover letter flow (next spec)**: an independent flow, started from the application page or from the prompt after CV approval. A **master cover letter** (template, editable like the master CV) plus the approved CV and the job ad feed a **cover letter agent, which does not exist yet**; then the same review loop as the CV (PDF, revise with notes, approve, download).
 - Sending applications to employers from the app.
+- Editing the CV identity in the web app (054 ships an import script; an editor is a later spec).
 - Master CV import for new users (Trello, Multi-user).
 
 ## Clarifications
@@ -117,5 +120,10 @@ Each generation is a version (date, what triggered it: first run or revision not
 - Q: Upload a hand-edited DOCX as a version? → A: Not now; hand edits stay outside the app, as today.
 - Q: Notification when a run waits for a decision? → A: Applications list only: a "Needs you" badge in Applications › To prepare. No email.
 
-## Open for the plan (cto)
-- Where the agent and the renderer run when started from the app: in a container on verva (Node + LibreOffice in the image), or on the Mac picking up tasks from the queue. The spec only requires that Prepare works without a terminal.
+### Session 2026-12-16 (PO, after the cto review of the plan)
+- Q: The repo is public: where does personal data live? → A: In the database. Contact profiles (Swiss/French) and the photo become user-space data served by the API; the render harness becomes generic and is committed; no `/opt/cv-pipeline` host mount. The repo stays public; a guard test against personal strings stays.
+- Q: PDF preview? → A: Page images rendered on the server (`pdftoppm`, PNG per page, cached per version); no pdf.js. Download keeps the exact PDF.
+- Q: FR-003 and the CLI? → A: A run started in the app is answered from the CLI via `docker compose exec cv-runner`.
+
+## Decided in the plan review
+- Where the agent and the renderer run: in a container on verva (`cv-runner`), decided by a first spike (go/no-go) before any product code.
