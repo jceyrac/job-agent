@@ -79,7 +79,7 @@ def test_import_report_counts_rules_the_legacy_master_would_fail(env, legacy_byt
     fresh_backup(env[1])
     code, out, err = run(["import", "-"] + base(env), json.dumps(legacy).encode(), capsys)
     assert code == 0                                    # report only, never blocking (S3)
-    assert "em_dash=1" in out and "dates=1" in out and "spaced_dash=0" in out
+    assert "em_dash=1" in out and "dates=1" in out and "spaced_dash" not in out
     assert SENTINEL not in out + err
 
 

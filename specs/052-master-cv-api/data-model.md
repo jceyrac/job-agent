@@ -63,7 +63,7 @@ Role
 | `competencies` | 1 to 10 entries; label and text non-empty | "At most 10 competencies (you have 11)." |
 | `interests` | at least 1 | mirrors lint `interests_present` |
 | text fields | no banned phrase (`lint_config.BANNED_PHRASES`) | "This wording is banned: ..." (names the phrase from the config, not the user's text) |
-| profile, competencies, bullets | no spaced hyphen or en dash between words (lint `spaced_dash`) | "Remove ' - ' between words." |
+| profile, competencies, bullets | not checked on save (PO 2026-12-15); the lint's `spaced_dash` ignores exact master strings and still checks the LLM-written title and profile | none |
 | **em dash** (U+2014) | **refused** in every field the lint checks (title, profile, competencies, role title/dates/sub/bullets, education); en dash in dates is fine; `lint.py` is unchanged (research R1) | "Remove the long dash from this line." |
 | ids | unique within the document; server fills missing ids | - |
 

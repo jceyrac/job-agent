@@ -59,16 +59,14 @@ def test_en_dash_in_dates_is_fine_and_notes_are_not_checked(content):
     assert mc.validate(content) == []
 
 
-def test_spaced_dash_refused_in_profile_competencies_bullets_only(content):
+def test_spaced_dash_is_not_checked_on_save(content):
+    """PO 2026-12-15 (OP5 revised): a recommendation, not a rule. Nothing is refused or reported."""
     content["profile"] = "one - two"
     content["competencies"][0]["text"] = "a – b"
     content["roles"][0]["bullets"][0]["text"] = "x - y"
     content["optional_roles"][0]["bullets"][1]["text"] = "x - y"
-    content["roles"][0]["sub"] = "Employer - City"          # allowed (like the lint)
-    content["education"][0]["text"] = "School - 2010"       # allowed
-    errs = [e for e in mc.validate(content) if e["rule"] == "spaced_dash"]
-    assert {e["path"] for e in errs} == {"profile", "competencies[0].text", "roles[0].bullets[0]",
-                                         "optional_roles[0].bullets[1]"}
+    content["roles"][0]["sub"] = "Employer - City"
+    assert mc.validate(content) == []
 
 
 @pytest.mark.parametrize("dates,ok", [
@@ -125,7 +123,7 @@ def test_import_report_is_zero_for_a_clean_master_and_counts_per_rule(content):
     assert mc.rule_counts(mc.validate(content)) == {}
     content["profile"] = "a - b — c"
     content["roles"][0]["dates"] = "bad"
-    assert mc.rule_counts(mc.validate(content)) == {"dates": 1, "em_dash": 1, "spaced_dash": 1}
+    assert mc.rule_counts(mc.validate(content)) == {"dates": 1, "em_dash": 1}
 
 
 # ── cross-check against the lint (the two rule sets must not drift) ─────────
@@ -144,7 +142,27 @@ def _rendered(content):
 def test_a_valid_master_renders_a_cv_the_lint_accepts(content):
     data = _rendered(content)
     assert lint._check_em_dash(data)["status"] == "pass"
-    assert lint._check_spaced_dash(data)["status"] == "pass"
+    assert lint._check_spaced_dash(data, mc.to_legacy(content))["status"] == "pass"
+
+
+def test_master_text_with_a_spaced_dash_never_trips_the_lint(content):
+    """The lint ignores exact master strings (otherwise an unrepairable retry loop)."""
+    content["roles"][0]["bullets"][0]["text"] = "Led 0 to 1 - from MVP"
+    content["competencies"][0]["text"] = "Strategy – roadmap"
+    legacy = mc.to_legacy(content)
+    data = _rendered(content)
+    assert lint._check_spaced_dash(data, legacy)["status"] == "pass"
+    assert lint._check_spaced_dash(data)["status"] == "fail"          # without the master: still a failure
+
+
+def test_llm_written_title_and_profile_are_still_checked(content):
+    legacy = mc.to_legacy(content)
+    data = _rendered(content)
+    data["profile"] = "Product leader - fintech"                       # not a master string
+    assert lint._check_spaced_dash(data, legacy)["status"] == "fail"
+    data = _rendered(content)
+    data["title"] = "Head of Product - Web3"
+    assert lint._check_spaced_dash(data, legacy)["status"] == "fail"
 
 
 @pytest.mark.parametrize("mutate,check,rule", [
@@ -152,9 +170,6 @@ def test_a_valid_master_renders_a_cv_the_lint_accepts(content):
     (lambda c: c["competencies"][0].update(text="a — b"), lint._check_em_dash, "em_dash"),
     (lambda c: c["education"][0].update(text="a — b"), lint._check_em_dash, "em_dash"),
     (lambda c: c.update(profile="a — b"), lint._check_em_dash, "em_dash"),
-    (lambda c: c["roles"][0]["bullets"][0].update(text="a - b"), lint._check_spaced_dash, "spaced_dash"),
-    (lambda c: c["competencies"][0].update(label="a – b"), lint._check_spaced_dash, "spaced_dash"),
-    (lambda c: c.update(profile="a - b"), lint._check_spaced_dash, "spaced_dash"),
 ])
 def test_what_the_lint_rejects_the_save_refuses(content, mutate, check, rule):
     mutate(content)

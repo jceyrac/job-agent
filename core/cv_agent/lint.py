@@ -239,10 +239,16 @@ def _iter_prose_text(data: dict):
 _SPACED_DASH_RE = re.compile(r"\s[-–]\s")  # " - " or " – " (hyphen/en-dash with spaces)
 
 
-def _check_spaced_dash(data: dict) -> dict:
-    """No ` – ` / ` - ` between words in profile, competencies, bullets; allowed
-    in dates, role title, sub and education (spec 036b, US4)."""
-    offenders = [t.strip()[:60] for t in _iter_claim_text(data) if _SPACED_DASH_RE.search(t)]
+def _check_spaced_dash(data: dict, master: dict | None = None) -> dict:
+    """No ` – ` / ` - ` between words in the title, profile, competencies, bullets;
+    allowed in dates, role title, sub and education (spec 036b, US4). Exact master
+    strings are ignored (spec 052, FR-005: master text is not validated for spaced
+    dashes, so a failure on it could never be repaired by a retry)."""
+    known = _master_strings(master) if master else set()
+    claims = list(_iter_claim_text(data))
+    if data.get("title"):
+        claims.append(str(data["title"]))
+    offenders = [t.strip()[:60] for t in claims if t not in known and _SPACED_DASH_RE.search(t)]
     return _result("spaced_dash", not offenders, "; ".join(offenders))
 
 
@@ -396,7 +402,7 @@ def run_lint(rendered_data: dict, pdf_path: str, master: dict, allowlist: dict |
         _check_in_progress_courses(rendered_data),
         _check_banned_phrases(rendered_data, thread_ban_list),
         _check_interests_present(rendered_data),
-        _check_spaced_dash(rendered_data),
+        _check_spaced_dash(rendered_data, master),
         _check_unsupported_terms(rendered_data, master_facts_text, keywords, gaps),
         _check_notes_applied(note_items),
         _check_verbatim_from_master(rendered_data, master),

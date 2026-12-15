@@ -54,8 +54,6 @@ BANNED_PHRASES = ("fully willing to relocate",)
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
 _DATE = rf"(?:{_MONTH} )?\d{{4}}"          # month optional on either side (PO, T012 decision)
 _DATES_RE = re.compile(rf"^{_DATE} – (?:{_DATE}|Present)$")
-# Same pattern as core.cv_agent.lint._SPACED_DASH_RE (hyphen or en dash with spaces).
-_SPACED_DASH_RE = re.compile(r"\s[-–]\s")
 
 
 class MasterCVError(ValueError):
@@ -254,13 +252,13 @@ def _err(path: str, rule: str, message: str) -> dict:
 
 
 def _texts(content: dict):
-    """Yield (path, text, kinds) for every text field. kinds: {'em','spaced'} to apply.
+    """Yield (path, text, kinds) for every text field. kinds: {'em'} to apply.
 
     Em dash covers every text that can reach a CV (a superset of what
-    ``lint._iter_text`` checks); spaced dash covers profile, competencies and
-    bullets, exactly like ``lint._iter_claim_text``.
+    ``lint._iter_text`` checks). A spaced hyphen or en dash is not checked here
+    (PO 2026-12-15); the lint skips exact master strings instead.
     """
-    em, both = {"em"}, {"em", "spaced"}
+    em = both = {"em"}
     yield "title", content.get("title"), em
     yield "profile", content.get("profile"), both
     for i, c in enumerate(content.get("competencies") or []):
@@ -325,8 +323,6 @@ def validate(content: dict) -> list[dict]:
             continue
         if "em" in kinds and EM_DASH in text:
             errors.append(_err(path, "em_dash", "Remove the long dash from this line."))
-        if "spaced" in kinds and _SPACED_DASH_RE.search(text):
-            errors.append(_err(path, "spaced_dash", "Remove ' - ' between words; rephrase the line."))
         low = text.lower()
         if any(p in low for p in BANNED_PHRASES):
             errors.append(_err(path, "banned_phrase", "This wording is on the banned list."))
@@ -341,7 +337,7 @@ def rule_counts(errors: list[dict]) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
-IMPORT_RULES = ("banned_phrase", "competencies_max", "dates", "em_dash", "required", "spaced_dash", "structure")
+IMPORT_RULES = ("banned_phrase", "competencies_max", "dates", "em_dash", "required", "structure")
 
 
 # ── summary line (FR-011) ──────────────────────────────────────────────────

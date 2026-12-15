@@ -30,6 +30,9 @@ def test_master_cv_module_is_pure():
 
 
 def test_lint_and_select_are_unchanged_by_spec_052():
-    """PO decision B1: save-time validation, not a lint change. A deliberate later spec updates these."""
-    assert _git_blob_sha1("core/cv_agent/lint.py") == "c44788237e4c8255416ff23cbf3550da3e258aba"
+    """PO decision B1: save-time validation, not a lint change. A deliberate later spec updates these.
+
+    lint.py was re-pinned on purpose on 2026-12-15 (spec 052 FR-005 revised, OP5): `_check_spaced_dash`
+    ignores exact master strings and also checks the LLM-written title. select.py is unchanged."""
+    assert _git_blob_sha1("core/cv_agent/lint.py") == "e98a13e6ac243093d0f67291cc478bf26ac02643"
     assert _git_blob_sha1("core/cv_agent/select.py") == "9423664a0fc0766d038eaaef593e233a68b74c97"
