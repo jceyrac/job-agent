@@ -86,7 +86,7 @@
 
 ## Phase 8: Polish and release
 
-- [ ] T031 `ruff check .`, `python -m pytest tests/`, `web` checks green; `git diff main -- core/cv_agent/lint.py core/cv_agent/select.py` is empty; update `docs/master-cv.md` and `docs/roadmap-api.md` status line; push the branch from a green checkout and wait for **CI green on the exact SHA** (`tests` and `web` workflows).
+- [X] T031 `ruff check .`, `python -m pytest tests/`, `web` checks green; `git diff main -- core/cv_agent/lint.py core/cv_agent/select.py` is empty; update `docs/master-cv.md` and `docs/roadmap-api.md` status line; push the branch from a green checkout and wait for **CI green on the exact SHA** (`tests` and `web` workflows).
 - [ ] T032 **STOP: post-implementation evals gate** (evals agent: acceptance criteria, definition of done, security of logs and 422 bodies). Fix findings; re-run T031.
 - [ ] T033 Staging on the exact SHA (`scripts/staging.sh up <full-sha>`), built from the latest prod backup, `scraper.linkedin.enabled=false` set before any probe: run quickstart 1-6 (import rehearsal, agent parity both modes, a save conflict from a second tab, app edit propagating to the next CV, drift stop). Tear down. Report.
 - [ ] T034 **STOP: merge approval** (PO). Show SHA, CI, staging report, and the phase to release (the whole spec, or read side first).

@@ -91,6 +91,8 @@ Découpler le backend du tracker Streamlit derrière une API, pour :
 
 **Total : ~50–79 jours de travail**, chat CV et passage des agents par l'API inclus (réestimé le 2026-10-09 ; l'ancien total de 42–65 n'incluait ni l'étape 9 ni l'étape 6b). Mesure à date : étapes 0 à 7 faites — 0–1c en ~6 jours de calendrier ; 3 clos le 2026-10-13, 4 (040) le 2026-10-15, 5 (041) et 6-partie-1 (042) le 2026-10-17 ; 6-partie-2 (043) le 2026-10-21 ; 6b (044) le 2026-10-27 ; 7 (045) en prod le 2026-10-29 (`INGEST_VIA_API=on`, phase C terminée). Chaque étape laisse un système en production ; arrêt possible après n'importe laquelle.
 
+**Spec 052 — CV maître versionné par l'API** (`/v1/me/master-cv`, éditeur dans `web/`, lecture par le cv_agent via `CV_MASTER_SOURCE`) : implémentée sur la branche `052-master-cv-api`, release en attente (evals post-implémentation, staging, go du PO). Voir `specs/052-master-cv-api/` et `docs/master-cv.md`.
+
 ## Points ouverts
 
 - Stack du front `web/` (React/Vite pressenti) — à confirmer avant l'étape 8.
