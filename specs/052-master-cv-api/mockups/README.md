@@ -22,3 +22,6 @@ Deviations accepted during implementation (evals T032, 2026-12-15):
 - Lists are reordered with up/down buttons, not drag (keyboard and phone friendly; PO decision on the evals note).
 - `+ Add` on Experience opens the role editor on an empty role ("Add role"), in "In every CV" by default; the server fills ids and applies the same validation (V2, option A).
 - The role editor also edits dates and employer, which the board shows as part of the role header.
+
+## Form-fix boards approved by the PO on 2026-12-15 (canvas version `1797358734-9cde`)
+`S052F-List`, `S052F-Item`, `S052F-Competency`, `S052F-Education`, the rules sticky, and the updated `S052-MasterCV` (every competency group listed as its own row). The spaced-dash field error was removed from `S052F-Education` (PO: recommendation, not a rule). The em dash check stays.

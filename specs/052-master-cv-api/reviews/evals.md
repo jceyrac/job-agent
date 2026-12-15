@@ -47,3 +47,5 @@ What holds:
 ### V2 — adding a role is disabled (PO decision)
 - `+ Add` on Experience is a disabled placeholder. The PO just started a new job, so the first real edit is likely a new role.
 - Options: A (recommended) enable it before release: it opens the role editor on an empty role, server fills ids, same validation. B ship without it; a new role waits for a follow-up.
+
+- **PO decision (2026-12-15): A**, enable + Add for roles before release.

@@ -38,3 +38,19 @@ The board is not an accordion page: it is an **index**. Each section is a card w
 
 ## Next (original)
 Rebuild the overview per X1–X3, update its component test (T016) to assert summary rows (no bullet text on the overview), redeploy staging, then repeat T025 at phone width in light and dark, including the role editor and the timed bullet fix (SC-004).
+
+## T033 phone check, 2026-12-15: **FAIL — the list editors are open forms, not lists**
+PO (screenshot of Languages): spacing and field sizes look wrong; check every Master CV form.
+
+The built list editor shows every item as an open form (unstyled grey label box, a multi-line textarea for "B1", big ↑ ↓ Remove buttons under each item). The approved `S052-Edit-List` board showed rows with Edit but no item-edit state, which left the gap. New boards fill it (canvas row "Spec 052 — form fixes", for PO approval): `S052F-List`, `S052F-Item`, `S052F-Competency`, `S052F-Education`, plus a rules sticky.
+
+X4 — rules for every Master CV editor (list, item, text, role, bullet):
+- Lists show one row per item (label + one-line value, chip where relevant), never open forms. Tap a row → bottom sheet on phone (440 px side panel on desktop) editing that one item.
+- Short values: 44 px single-line input. Long text only: textarea, 3 rows, grows with content. Never a fixed-height textarea for one word.
+- Labels above fields, 13 px / 500 / text-2, 6 px to the field; 16 px between fields and between sections; 16 px screen margin; title-md screen title with 16 px below.
+- Inputs: `bg` token inside the `surface` sheet (dark #0B1120 on #0F172A), 1 px `border-strong`, radius 8, accent focus ring; no browser-default styling anywhere (the grey label boxes).
+- Reorder: compact ↑ ↓ icons at the row end (44 px hit area each), first ↑ and last ↓ disabled.
+- Remove: danger text button bottom-left of the item sheet; never one big button per item.
+- Sheet footer: Remove left, Done right (Done closes the sheet; the page's sticky bottom bar keeps Cancel / Save, full width on phone).
+- Same rules for the text editor (title, profile, notes) and the role editor's bullet edit.
+- Competencies (PO, 2026-12-15): the overview lists every competency group as its own row (label + one-line skills preview, max 10, + Add on the header); tapping a row opens that group in the item sheet (`S052F-Competency`). This replaces the single summary row on `S052-MasterCV`.
