@@ -72,9 +72,9 @@ def test_scanner_ignores_injected_plan_and_report_disable():
     assert _BANNED_RE.search(src) is None
 
 
-# ── LinkedIn: locations come from the injected plan (no load_active_profile) ────
+# ── LinkedIn: a static curated list; injected locations/titles are ignored (spec 051) ──
 
-def test_linkedin_uses_injected_locations(monkeypatch):
+def test_linkedin_ignores_injected_locations_and_uses_the_static_list(monkeypatch):
     from core.models import JobFilter
     from core.scrapers.boards import linkedin as mod
 
@@ -82,17 +82,17 @@ def test_linkedin_uses_injected_locations(monkeypatch):
 
     def fake_scrape(timeout_seconds, **kwargs):
         calls.append(kwargs)
-        return None  # timeout → skip
+        return None  # timeout -> the run stops after the first search
 
     monkeypatch.setattr(mod, "scrape_with_timeout", fake_scrape)
-    monkeypatch.setattr(mod.time, "sleep", lambda *a, **k: None)
 
-    scraper = mod.LinkedInScraper(locations=["Switzerland", "France"])
-    jobs = scraper.fetch(JobFilter(titles=["product manager"]))
+    scraper = mod.LinkedInScraper(locations=["Russia", "Türkiye"], sleep=lambda d: None)
+    jobs = scraper.fetch(JobFilter(titles=["not a linkedin term"]))
 
     assert jobs == []
-    assert {c["location"] for c in calls} == {"Switzerland", "France"}
-    assert {c["search_term"] for c in calls} == {"product manager"}
+    assert (calls[0]["search_term"], calls[0]["location"]) == mod.LINKEDIN_SEARCHES[0]
+    assert all(c["location"] not in ("Russia", "Türkiye") for c in calls)
+    assert all(c["search_term"] != "not a linkedin term" for c in calls)
 
 
 # ── Indeed: locations come from the injected plan (no load_active_profile) ─────

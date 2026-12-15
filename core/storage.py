@@ -2326,6 +2326,7 @@ class JobStorage:
                ON CONFLICT(id) DO UPDATE SET
                    last_seen  = excluded.last_seen,
                    base_location = excluded.base_location,
+                   description = COALESCE(NULLIF(jobs.description, ''), excluded.description),
                    description_md = COALESCE(NULLIF(jobs.description_md, ''), excluded.description_md),
                    norm_title = COALESCE(jobs.norm_title, excluded.norm_title),
                    norm_company = COALESCE(jobs.norm_company, excluded.norm_company),
@@ -4471,6 +4472,102 @@ class JobStorage:
         except (TypeError, ValueError):
             return 30
         return days if days > 0 else 30
+
+    # ------------------------------------------------------------------
+    # Scheduled sources (spec 051): once-a-day gate, cooldown, known URLs
+    # ------------------------------------------------------------------
+
+    SCHEDULED_SOURCES = ("linkedin",)
+    SOURCE_RUN_OUTCOMES = ("completed", "stopped_429", "skipped_cooldown")
+
+    @classmethod
+    def _check_scheduled_source(cls, source: str) -> None:
+        if source not in cls.SCHEDULED_SOURCES:
+            raise ValueError(f"not a scheduled source: {source!r}")
+
+    @staticmethod
+    def _utc_today() -> str:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    @staticmethod
+    def source_run_detail(report: dict) -> str:
+        """One-line summary of a scheduled source's run report (same text on both ingest paths)."""
+        parts = (f"searches={report.get('searches', 0)} listings={report.get('listings', 0)} "
+                 f"descriptions={report.get('descriptions', 0)} known_skipped={report.get('known_skipped', 0)} "
+                 f"failed={report.get('failed', 0)}")
+        if report.get("stopped_at") is not None:
+            parts += f" stopped_at={report['stopped_at']}"
+        if report.get("cap_hit"):
+            parts += " cap_hit"
+        if report.get("detail"):
+            parts += f" | {str(report['detail'])[:200]}"
+        return parts
+
+    def get_source_schedule(self, source: str, today: str | None = None) -> dict:
+        """Should a scheduled source run in this pipeline run? Read-only.
+
+        `{"run": bool, "reason": None | "already_ran_today" | "cooling_down"}`.
+        `already_ran_today` wins over `cooling_down` (a skipped-cooldown run
+        stamps today, so the day's later runs skip quietly). An unparsable
+        `last_run_date` is treated as absent.
+        """
+        self._check_scheduled_source(source)
+        today = today or self._utc_today()
+        last = self.get_config(f"scraper.{source}.last_run_date")
+        try:
+            last = date.fromisoformat(last).isoformat() if last else None
+        except ValueError:
+            logger.warning("[Storage] ignoring unparsable scraper.%s.last_run_date=%r", source, last)
+            last = None
+        if last == today:
+            return {"run": False, "reason": "already_ran_today"}
+        if self.get_config(f"scraper.{source}.cooldown") == "pending":
+            return {"run": False, "reason": "cooling_down"}
+        return {"run": True, "reason": None}
+
+    def record_source_run(self, source: str, outcome: str, today: str | None = None,
+                          detail: str | None = None) -> None:
+        """Persist a scheduled source's run outcome (the only writer of these keys).
+
+        completed -> last_run_date=today; stopped_429 -> also cooldown=pending;
+        skipped_cooldown -> last_run_date=today and the cooldown is cleared.
+        """
+        self._check_scheduled_source(source)
+        if outcome not in self.SOURCE_RUN_OUTCOMES:
+            raise ValueError(f"unknown source run outcome: {outcome!r}")
+        today = today or self._utc_today()
+        prefix = f"scraper.{source}"
+        summary = f"{outcome} {today}" + (f" {detail}" if detail else "")
+        upsert = ("INSERT INTO config (key, value) VALUES (?, ?) "
+                  "ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        with self._conn() as conn:
+            conn.execute(upsert, (f"{prefix}.last_run_date", today))
+            conn.execute(upsert, (f"{prefix}.last_outcome", summary))
+            if outcome == "stopped_429":
+                conn.execute(upsert, (f"{prefix}.cooldown", "pending"))
+            elif outcome == "skipped_cooldown":
+                conn.execute("DELETE FROM config WHERE key = ?", (f"{prefix}.cooldown",))
+
+    def get_known_urls(self, source: str, window_days: int = 14, limit: int = 5000) -> list[str]:
+        """Canonical URLs of a scheduled source's jobs seen in the last `window_days`
+        that already have a description (so a job stored without one stays
+        'unknown' and is retried), newest first, at most `limit`."""
+        self._check_scheduled_source(source)
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=window_days)).isoformat(timespec="seconds")
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT url, canonical_url FROM jobs "
+                "WHERE lower(source) = ? AND last_seen >= ? "
+                "AND description IS NOT NULL AND trim(description) <> '' "
+                "ORDER BY last_seen DESC LIMIT ?",
+                (source, cutoff, int(limit)),
+            ).fetchall()
+        urls: list[str] = []
+        for r in rows:
+            u = r["canonical_url"] or normalize_url(r["url"] or "", source)
+            if u:
+                urls.append(u)
+        return urls
 
     # ------------------------------------------------------------------
     # Contacts + interactions

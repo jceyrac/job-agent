@@ -2655,6 +2655,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/RunEvent"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SourceRunEvent"
                   }
                 ],
                 "title": "Body",
@@ -2662,7 +2665,8 @@
                   "propertyName": "type",
                   "mapping": {
                     "source_disabled": "#/components/schemas/SourceDisabledEvent",
-                    "run": "#/components/schemas/RunEvent"
+                    "run": "#/components/schemas/RunEvent",
+                    "source_run": "#/components/schemas/SourceRunEvent"
                   }
                 }
               }
@@ -4574,6 +4578,25 @@
           },
           "board_slugs": {
             "$ref": "#/components/schemas/BoardSlugs"
+          },
+          "known_urls": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Known Urls",
+            "default": {}
+          },
+          "source_schedule": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceSchedule"
+            },
+            "type": "object",
+            "title": "Source Schedule",
+            "default": {}
           }
         },
         "additionalProperties": false,
@@ -5847,6 +5870,116 @@
           "reason"
         ],
         "title": "SourceDisabledEvent"
+      },
+      "SourceRunEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "source_run",
+            "title": "Type"
+          },
+          "source": {
+            "type": "string",
+            "const": "linkedin",
+            "title": "Source"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "stopped_429",
+              "skipped_cooldown"
+            ],
+            "title": "Outcome"
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches",
+            "default": 0
+          },
+          "listings": {
+            "type": "integer",
+            "title": "Listings",
+            "default": 0
+          },
+          "descriptions": {
+            "type": "integer",
+            "title": "Descriptions",
+            "default": 0
+          },
+          "known_skipped": {
+            "type": "integer",
+            "title": "Known Skipped",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "cap_hit": {
+            "type": "boolean",
+            "title": "Cap Hit",
+            "default": false
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "source",
+          "outcome"
+        ],
+        "title": "SourceRunEvent",
+        "description": "Outcome of a scheduled source's run (spec 051); persisted platform-side."
+      },
+      "SourceSchedule": {
+        "properties": {
+          "run": {
+            "type": "boolean",
+            "title": "Run"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run"
+        ],
+        "title": "SourceSchedule",
+        "description": "Should a scheduled source run in this pipeline run (spec 051)."
       },
       "Stats": {
         "properties": {

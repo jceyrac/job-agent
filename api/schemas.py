@@ -325,6 +325,12 @@ class BoardSlugs(ApiModel):
     greenhouse_watching: list[str]
 
 
+class SourceSchedule(ApiModel):
+    """Should a scheduled source run in this pipeline run (spec 051)."""
+    run: bool
+    reason: str | None = None   # None | "already_ran_today" | "cooling_down"
+
+
 class IngestPlan(ApiModel):
     title_families: list[str]
     exclude: list[str]
@@ -336,6 +342,9 @@ class IngestPlan(ApiModel):
     monitoring_gates: dict[str, bool]
     monitored_targets: list[MonitoredTarget]
     board_slugs: BoardSlugs
+    # Additive (spec 051): a plan without these fields means "run, nothing known".
+    known_urls: dict[str, list[str]] = {}
+    source_schedule: dict[str, SourceSchedule] = {}
 
 
 # ── ingest batch + events (spec 045, US3) — the API is the single writer ─────
@@ -382,8 +391,23 @@ class RunEvent(ApiModel):
     run_type: str    # "scrape" | "scrape_monitored"
 
 
+class SourceRunEvent(ApiModel):
+    """Outcome of a scheduled source's run (spec 051); persisted platform-side."""
+    type: Literal["source_run"]
+    source: Literal["linkedin"]
+    outcome: Literal["completed", "stopped_429", "skipped_cooldown"]
+    searches: int = 0
+    listings: int = 0
+    descriptions: int = 0
+    known_skipped: int = 0
+    failed: int = 0
+    cap_hit: bool = False
+    stopped_at: int | None = None
+    detail: str | None = None
+
+
 IngestEvent = Annotated[
-    Union[SourceDisabledEvent, RunEvent], Field(discriminator="type")
+    Union[SourceDisabledEvent, RunEvent, SourceRunEvent], Field(discriminator="type")
 ]
 
 
