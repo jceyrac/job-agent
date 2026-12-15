@@ -173,12 +173,22 @@ class AgentClient:
             "PUT", f"/v1/me/jobs/{job_id}/status", json={"status": status, "notes": notes},
         )
 
-    def set_application(self, job_id: str, analysis: str, cover_letter: str) -> dict:
-        """`PUT /v1/me/jobs/{id}/application` — record the application row."""
-        return self._request(
-            "PUT", f"/v1/me/jobs/{job_id}/application",
-            json={"analysis": analysis, "cover_letter": cover_letter},
-        )
+    def set_application(self, job_id: str, analysis: str, cover_letter: str,
+                        master_version: int | None = None) -> dict:
+        """`PUT /v1/me/jobs/{id}/application` — record the application row.
+
+        ``master_version`` (spec 052) is sent only when the run pinned one, so a
+        file-mode run never touches the stored value.
+        """
+        body = {"analysis": analysis, "cover_letter": cover_letter}
+        if master_version is not None:
+            body["master_version"] = master_version
+        return self._request("PUT", f"/v1/me/jobs/{job_id}/application", json=body)
+
+    def get_master_cv(self, version: int | None = None) -> dict:
+        """`GET /v1/me/master-cv[/versions/{n}]` — the current or a pinned master (read:me)."""
+        path = "/v1/me/master-cv" if version is None else f"/v1/me/master-cv/versions/{int(version)}"
+        return self._request("GET", path)
 
 
 # ── module-level singleton + proxy functions ────────────────────────────────
@@ -231,5 +241,10 @@ def set_status(job_id: str, status: str, notes: str | None = None) -> dict:
     return get_client().set_status(job_id, status, notes)
 
 
-def set_application(job_id: str, analysis: str, cover_letter: str) -> dict:
-    return get_client().set_application(job_id, analysis, cover_letter)
+def set_application(job_id: str, analysis: str, cover_letter: str,
+                    master_version: int | None = None) -> dict:
+    return get_client().set_application(job_id, analysis, cover_letter, master_version)
+
+
+def get_master_cv(version: int | None = None) -> dict:
+    return get_client().get_master_cv(version)

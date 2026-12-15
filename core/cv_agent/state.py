@@ -33,6 +33,8 @@ class CVAgentState(TypedDict, total=False):
     contact_override: str   # --contact swiss|french (explicit override; wins over everything)
     country_override: str   # --country <ISO2|name> (explicit country; wins over db/detector)
 
+    master_version: int     # master CV version pinned for this run (api mode; None in file mode, spec 052)
+
     # ── resolve_reference / refresh_context ────────────────────────────────
     entry_kind: str         # "id" | "url" | "paste" (recorded for audit)
     job: dict               # JobPosting.to_json()-shaped dict

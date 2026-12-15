@@ -47,7 +47,7 @@ from core.cv_agent.prompts import (
     TAILOR_CV_PROMPT,
 )
 from core.cv_agent.nextcloud_publish import publish_application
-from core.cv_agent.renderer import default_output_root, load_master, render_documents
+from core.cv_agent.renderer import default_output_root, load_master, pin_master, render_documents
 from core.cv_agent.lint import retryable_failures, run_lint
 from core.cv_agent.notes import (
     cv_blob,
@@ -304,7 +304,16 @@ def resolve_reference(state: dict) -> dict:
     out["proposed_profile"] = profile
     out["contact_profile_source"] = source
     out["contact_profile_flag"] = flag
+    out.update(_pin_master(state))
     return out
+
+
+def _pin_master(state: dict) -> dict:
+    """Pin the master CV for the whole run (spec 052): one fetch, version kept in state.
+
+    ``None`` in ``file`` mode. A resumed run re-uses the version already in state.
+    """
+    return {"master_version": pin_master(state.get("master_version"))}
 
 
 # ── node 2: refresh_context (optional, deterministic) ──────────────────────
@@ -476,7 +485,7 @@ def tailor_cv(state: dict) -> dict:
     _progress("Selecting CV content + writing title/profile (LLM)…")
     job = state.get("job") or {}
     context = _job_context_str(job, state.get("description_text", ""))
-    master = load_master()
+    master = load_master(state.get("master_version"))
     requirements = state.get("requirements") or {}
     fit_analysis = state.get("fit_analysis") or {}
     note_items = state.get("note_items") or []
@@ -581,7 +590,7 @@ def self_critique(state: dict) -> dict:
     model's ``needs_revision`` flag — factual integrity is the hard constraint.
     """
     _progress("Self-critique pass…")
-    master = load_master()
+    master = load_master(state.get("master_version"))
     user = (
         f"Requirements: {json.dumps(state.get('requirements') or {}, ensure_ascii=False)}\n"
         f"Tailored CV: {json.dumps(state.get('cv_content') or {}, ensure_ascii=False)}\n"
@@ -643,6 +652,7 @@ def render(state: dict) -> dict:
             state.get("job") or {},
             output_root,
             title_override=state.get("title_override") or "",
+            master_version=state.get("master_version"),
         )
     }
 
@@ -704,7 +714,7 @@ def lint(state: dict) -> dict:
     new_bans = [p for p in applied if p not in existing_bans]
 
     results, all_pass = run_lint(
-        rendered_data, pdf_path, load_master(), _load_lint_allowlist(),
+        rendered_data, pdf_path, load_master(state.get("master_version")), _load_lint_allowlist(),
         keywords=(state.get("requirements") or {}).get("ats_keywords"),
         gaps=(state.get("fit_analysis") or {}).get("gaps"),
         note_items=updated_notes,
@@ -800,7 +810,8 @@ def file_and_record(state: dict) -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }, ensure_ascii=False)
 
-    api.set_application(job_id, analysis, state.get("cover_letter") or "")
+    api.set_application(job_id, analysis, state.get("cover_letter") or "",
+                        master_version=state.get("master_version"))
     pdf_name = os.path.basename(output_paths.get("pdf") or "")
     api.set_status(job_id, "ready", notes=f"cv_agent: {pdf_name}")
     return {}

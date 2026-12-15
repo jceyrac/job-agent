@@ -17,12 +17,16 @@ deterministic, prose is LLM). The header *subtitle* is prose: it prefers the
 human override, then the LLM-adapted title, then the master default.
 """
 
+import copy
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 
+from core import master_cv
+from core.cv_agent import api_client as api
 from core.paths import DATA_DIR, CV_PIPELINE_DIR
 
 # The render harness lives in …/AI-Suite/.cv_pipeline — a *sibling* of this
@@ -53,10 +57,153 @@ _CONTENT_FIELDS = (
 )
 
 
-def load_master() -> dict:
-    """Load the neutral master CV data (the factual source of truth)."""
-    with open(MASTER_CV_PATH, encoding="utf-8") as f:
-        return json.load(f)
+class MasterCVUnavailable(Exception):
+    """The master CV cannot be used; the message is plain words and never carries master text."""
+
+
+def master_source() -> str:
+    """`CV_MASTER_SOURCE`: ``file`` (default, today's behaviour) or ``api`` (spec 052)."""
+    v = (os.environ.get("CV_MASTER_SOURCE") or "file").strip().lower()
+    if v not in ("file", "api"):
+        raise MasterCVUnavailable(f"CV_MASTER_SOURCE must be 'file' or 'api' (got {v!r})")
+    return v
+
+
+def master_sidecar_path() -> str:
+    """Hash sidecar next to the exported file: ``{"version": n, "sha256": ...}``."""
+    return MASTER_CV_PATH + ".version"
+
+
+# The run's pinned snapshot (api mode): fetched once, reused by every node.
+_PIN: dict = {"version": None, "legacy": None}
+_WARNED: dict = {"newer": False}
+
+
+def reset_master_pin() -> None:
+    """Forget the pinned snapshot (new process / tests)."""
+    _PIN["version"] = None
+    _PIN["legacy"] = None
+    _WARNED["newer"] = False
+
+
+def _file_sha256() -> str | None:
+    try:
+        with open(MASTER_CV_PATH, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def _read_sidecar() -> dict | None:
+    try:
+        with open(master_sidecar_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) and "sha256" in d else None
+    except (OSError, ValueError):
+        return None
+
+
+def _atomic_write(path: str, text: str) -> None:
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def _check_usable(legacy) -> dict:
+    """Structural check only: an empty or malformed master stops the run (edge case)."""
+    if (not isinstance(legacy, dict) or not legacy.get("roles")
+            or not isinstance(legacy.get("roles"), list) or not legacy.get("profile")):
+        raise MasterCVUnavailable("the master CV is empty or malformed (needs a profile and at least one role)")
+    return legacy
+
+
+def _read_file_master() -> dict:
+    try:
+        with open(MASTER_CV_PATH, encoding="utf-8") as f:
+            return _check_usable(json.load(f))
+    except FileNotFoundError:
+        raise MasterCVUnavailable(f"the master CV file is missing ({MASTER_CV_PATH})") from None
+    except ValueError:
+        raise MasterCVUnavailable("the master CV file is not valid JSON") from None
+
+
+def _fetch_master(version: int | None) -> tuple[int, dict, str]:
+    """(version, legacy dict, export sha256) from the API."""
+    try:
+        row = api.get_master_cv(version)
+    except api.ApiError as e:
+        if e.kind == "not_found":
+            raise MasterCVUnavailable(
+                "No master CV on the server yet (version "
+                f"{version}). Import it first." if version else "No master CV on the server yet. Import it first."
+            ) from None
+        raise MasterCVUnavailable(f"could not read the master CV from the API: {e}") from None
+    legacy = _check_usable(master_cv.to_legacy(row["content"]))
+    return int(row["version"]), legacy, row.get("export_sha256") or master_cv.export_sha256(row["content"])
+
+
+def _export(version: int, legacy: dict, export_hash: str) -> None:
+    """Refresh the exported file, guarding hand edits (cto S2). Writes nothing on a stop."""
+    on_disk = _file_sha256()
+    side = _read_sidecar()
+    if on_disk is not None:
+        if side is None:
+            if on_disk != export_hash:
+                raise MasterCVUnavailable(
+                    "the file changed since the migration: the exported master CV file differs from "
+                    "the app version and there is no record of it. Move it aside or re-export it, then retry.")
+        elif on_disk != side["sha256"]:
+            raise MasterCVUnavailable(
+                "the exported master CV file was edited by hand since the last export. "
+                "Edit the master in the app instead; move the file aside to let the agent refresh it.")
+    text = master_cv.canonical_dumps(legacy)
+    if on_disk != hashlib.sha256(text.encode("utf-8")).hexdigest():
+        _atomic_write(MASTER_CV_PATH, text)
+    _atomic_write(master_sidecar_path(), json.dumps(
+        {"version": version, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}))
+
+
+def pin_master(version: int | None = None) -> int | None:
+    """Pin the master for one run; returns the version (``None`` in file mode).
+
+    api mode: fetch ``version`` (a resume) or the current one, once; refresh the
+    exported file. file mode: nothing is pinned; if the app holds a newer version
+    than the file's sidecar, print one warning and continue (the API being down is
+    silent: file mode is the offline rollback).
+    """
+    if master_source() == "file":
+        side = _read_sidecar()
+        if side is not None and not _WARNED["newer"]:
+            try:
+                current = int(api.get_master_cv()["version"])
+            except Exception:
+                return None
+            if current > int(side.get("version") or 0):
+                _WARNED["newer"] = True
+                print(f"cv_agent: warning: a newer master CV exists in the app (v{current}, this file is "
+                      f"v{side.get('version')}); using the file because CV_MASTER_SOURCE=file.",
+                      file=sys.stderr, flush=True)
+        return None
+    if version is not None and _PIN["version"] == version:
+        return version
+    v, legacy, export_hash = _fetch_master(version)
+    _export(v, legacy, export_hash)
+    _PIN["version"], _PIN["legacy"] = v, legacy
+    return v
+
+
+def load_master(version: int | None = None) -> dict:
+    """The neutral master CV data (the factual source of truth), legacy shape.
+
+    ``file``: read the file as before. ``api``: the run's pinned snapshot
+    (``version`` pins an exact one, e.g. on ``--resume``; fetched at most once).
+    """
+    if master_source() == "file":
+        return _read_file_master()
+    if _PIN["legacy"] is None or (version is not None and _PIN["version"] != version):
+        pin_master(version)
+    return copy.deepcopy(_PIN["legacy"])
 
 
 def _filename_from_slug(slug: str) -> str:
@@ -121,7 +268,7 @@ def _refuse_clobber(outdir: str, job_id: str) -> None:
 
 
 def render_documents(cv_content: dict, proposed_profile: str, slug: str, job: dict, output_root: str,
-                     title_override: str = "") -> dict:
+                     title_override: str = "", master_version: int | None = None) -> dict:
     """Render the tailored CV to .json/.docx/.pdf into the job's subfolder of
     ``output_root``. Returns the output paths dict (``local_dir`` included).
 
@@ -139,7 +286,7 @@ def render_documents(cv_content: dict, proposed_profile: str, slug: str, job: di
             f"contact profile must be 'swiss' or 'french', got {proposed_profile!r} "
             "(deterministic profile not computed — check resolve_reference)"
         )
-    master = load_master()
+    master = load_master(master_version)
 
     # Derived, deterministic fields — never LLM-controlled.
     contact = "CH" if proposed_profile == "swiss" else "FR"
