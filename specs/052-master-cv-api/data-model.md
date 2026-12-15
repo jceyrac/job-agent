@@ -44,7 +44,7 @@ MasterCV
 Role
   id: str
   title: str
-  dates: str                      # "Mon YYYY – Mon YYYY" or "Mon YYYY – Present"
+  dates: str                      # "[Mon ]YYYY – [Mon ]YYYY" or "[Mon ]YYYY – Present"
   sub: str                        # employer and location
   bullets: [ {id, text, use: "always" | "if_relevant"} ]
 ```
@@ -59,7 +59,7 @@ Role
 |---|---|---|
 | `title`, `profile` | required, non-empty | "The profile is empty." |
 | `roles` | at least 1; each `title`, `dates`, `sub` required | "Role 2: the dates are empty." |
-| `dates` | `Mon YYYY – Mon YYYY` or `Mon YYYY – Present` (en dash) | "Role 2: dates should look like 'Jan 2021 – Sep 2021' or 'Jan 2024 – Present'." |
+| `dates` | `[Mon ]YYYY – [Mon ]YYYY` or `[Mon ]YYYY – Present` (month optional, en dash) | "Role 2: dates should look like 'Jan 2021 – Sep 2021', '2021 – 2022' or 'Jan 2024 – Present' (month optional)." |
 | `competencies` | 1 to 10 entries; label and text non-empty | "At most 10 competencies (you have 11)." |
 | `interests` | at least 1 | mirrors lint `interests_present` |
 | text fields | no banned phrase (`lint_config.BANNED_PHRASES`) | "This wording is banned: ..." (names the phrase from the config, not the user's text) |

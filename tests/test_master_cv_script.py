@@ -83,6 +83,15 @@ def test_import_report_counts_rules_the_legacy_master_would_fail(env, legacy_byt
     assert SENTINEL not in out + err
 
 
+def test_year_only_range_is_not_reported_as_a_dates_failure(env, legacy_bytes, capsys):
+    legacy = json.loads(legacy_bytes)
+    legacy["roles"][0]["dates"] = "2024 – Present"
+    legacy["roles"][1]["dates"] = "2022 – 2022"
+    fresh_backup(env[1])
+    code, out, err = run(["import", "-"] + base(env), json.dumps(legacy).encode(), capsys)
+    assert code == 0 and "dates=0" in out
+
+
 def test_second_import_is_refused(env, legacy_bytes, capsys):
     fresh_backup(env[1])
     assert run(["import", "-"] + base(env), legacy_bytes, capsys)[0] == 0

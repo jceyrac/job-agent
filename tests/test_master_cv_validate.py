@@ -73,8 +73,10 @@ def test_spaced_dash_refused_in_profile_competencies_bullets_only(content):
 
 @pytest.mark.parametrize("dates,ok", [
     ("Jan 2021 – Sep 2021", True), ("Jan 2024 – Present", True),
-    ("Jan 2021 - Sep 2021", False), ("2021 – 2022", False), ("Jan 2024 – present", False),
-    ("January 2021 – Sep 2021", False), ("Jan 2021", False),
+    ("2021 – Present", True), ("2021 – 2022", True), ("Jan 2021 – 2022", True), ("2021 – Sep 2022", True),
+    ("Jan 2021 - Sep 2021", False), ("Jan 2024 – present", False),
+    ("January 2021 – Sep 2021", False), ("Jan 2021", False), ("2021", False), ("21 – 22", False),
+    ("2021 – ", False), ("Jan 2021 – Present now", False),
 ])
 def test_dates_rule(content, dates, ok):
     content["roles"][0]["dates"] = dates

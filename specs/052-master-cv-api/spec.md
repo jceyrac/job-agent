@@ -68,7 +68,7 @@ I see the list of saved versions (date, author, what changed in one line). Resto
 - **FR-002**: Every save creates a new, immutable version (content, timestamp, author: "app", "cli" or "migration"). Earlier versions are kept.
 - **FR-003**: A save names the version it was based on; if a newer version exists, the save is refused (no silent overwrite).
 - **FR-004**: Roles, bullets, optional roles and education entries have stable identifiers, so renaming a role keeps its optional bullets attached. The current "optional bullets keyed by role title" link is replaced by these identifiers in the migration, with no content loss.
-- **FR-005**: Saves are validated deterministically with the same rules the CV lint applies to master content (em dash, spaced dash between words in profile, competencies and bullets, required fields, list sizes) plus a date rule: `Mon YYYY – Mon YYYY` or `Mon YYYY – Present`. The competencies list holds at most 10 entries. The CV lint is unchanged. Errors are returned in plain words, per field.
+- **FR-005**: Saves are validated deterministically with the same rules the CV lint applies to master content (em dash, spaced dash between words in profile, competencies and bullets, required fields, list sizes) plus a date rule: `[Mon ]YYYY – [Mon ]YYYY` or `[Mon ]YYYY – Present` (the month is optional on either side, en dash). The competencies list holds at most 10 entries. The CV lint is unchanged. Errors are returned in plain words, per field.
 - **FR-006**: Each prepared CV records the master version it was built from; existing CVs are never changed by a later edit.
 - **FR-007**: Read requires `read:me`, write requires `write:me`; both only on the tailnet; master content is never written to logs (only ids, sizes, version numbers).
 - **FR-008**: A one-time migration imports the current master file as version 1, with a byte-level parity check (the migrated master, exported back to the file format, equals the original apart from the new identifiers).
@@ -110,6 +110,7 @@ I see the list of saved versions (date, author, what changed in one line). Resto
 - Q: Validate em dashes when saving the master? → A: First answered "no" on the canvas; revised after the cto review (B1): **yes, refuse on save**, because the CV rule removes em dashes from all CV text and the agent copies master lines verbatim. The lint stays unchanged (plan R1's lint exemption is dropped).
 - Q: Refuse a spaced hyphen or en dash between words on save (OP5)? → A: Yes.
 - Q: Open-ended dates (OP6)? → A: Allow `Mon YYYY – Present`.
+- Q: Year-only dates (T012 rehearsal; the real master has one `YYYY – Present`)? → A: The month is optional on either side: `YYYY – Present`, `Mon YYYY – Present`, `YYYY – YYYY`, `Mon YYYY – Mon YYYY`, mixed. PO decision 2026-12-15.
 - Q: Limit the competencies list? → A: Yes, at most 10 in the master (each CV uses 4 to 6). The current master has 7.
 - Q: Several base titles? → A: No, one base title; the agent tailors it per job. Title variants, if wanted, go in the notes for the agent.
 - Mockups approved 2026-12-14: see `mockups/README.md`.

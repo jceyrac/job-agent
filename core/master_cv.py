@@ -52,7 +52,8 @@ EM_DASH = "—"  # U+2014; the en dash (U+2013) in date ranges is fine
 BANNED_PHRASES = ("fully willing to relocate",)
 
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
-_DATES_RE = re.compile(rf"^{_MONTH} \d{{4}} – (?:{_MONTH} \d{{4}}|Present)$")
+_DATE = rf"(?:{_MONTH} )?\d{{4}}"          # month optional on either side (PO, T012 decision)
+_DATES_RE = re.compile(rf"^{_DATE} – (?:{_DATE}|Present)$")
 # Same pattern as core.cv_agent.lint._SPACED_DASH_RE (hyphen or en dash with spaces).
 _SPACED_DASH_RE = re.compile(r"\s[-–]\s")
 
@@ -291,7 +292,7 @@ def validate(content: dict) -> list[dict]:
             dates = str(r.get("dates") or "").strip()
             if dates and not _DATES_RE.match(dates):
                 errors.append(_err(f"{key}[{i}].dates", "dates",
-                                   f"{label} {i + 1}: dates should look like 'Jan 2021 – Sep 2021' or 'Jan 2024 – Present'."))
+                                   f"{label} {i + 1}: dates should look like 'Jan 2021 – Sep 2021', '2021 – 2022' or 'Jan 2024 – Present' (month optional)."))
             for j, b in enumerate(r.get("bullets") or []):
                 if not str(b.get("text") or "").strip():
                     errors.append(_err(f"{key}[{i}].bullets[{j}]", "required", f"{label} {i + 1}: a bullet is empty."))
