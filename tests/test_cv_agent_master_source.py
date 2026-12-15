@@ -170,6 +170,26 @@ def test_no_sidecar_and_equal_hash_writes_the_sidecar_and_continues(server, mast
     assert _sha(master_file) == before
 
 
+def test_a_reformatted_but_identical_file_is_not_a_hand_edit(server, master_file, monkeypatch):
+    """Found on staging (T020): the real file is not byte-identical to the canonical export."""
+    master_file.write_text(json.dumps(_legacy(), ensure_ascii=True, indent=4), encoding="utf-8")   # no trailing newline
+    monkeypatch.setenv("CV_MASTER_SOURCE", "api")
+    assert renderer.pin_master() == 1
+    assert master_file.read_text(encoding="utf-8") == mc.canonical_dumps(_legacy())               # exported canonically
+    side = json.loads(open(renderer.master_sidecar_path()).read())
+    assert side == {"version": 1, "sha256": _sha(master_file)}
+    # a reformat after the export is still not an edit; a content change is
+    master_file.write_text(json.dumps(_legacy(), indent=1), encoding="utf-8")
+    renderer.reset_master_pin()
+    assert renderer.pin_master() == 1
+    legacy = _legacy()
+    legacy["title"] = "Hand edited"
+    master_file.write_text(json.dumps(legacy, indent=1), encoding="utf-8")
+    renderer.reset_master_pin()
+    with pytest.raises(renderer.MasterCVUnavailable, match="edited by hand"):
+        renderer.pin_master()
+
+
 def test_no_sidecar_and_different_hash_stops(server, master_file, monkeypatch):
     legacy = _legacy()
     legacy["title"] = "Hand edited"

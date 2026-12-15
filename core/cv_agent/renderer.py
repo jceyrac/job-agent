@@ -94,6 +94,21 @@ def _file_sha256() -> str | None:
         return None
 
 
+def _file_canonical_sha256() -> str | None:
+    """sha256 of the file's *content* in canonical form, so a pure reformat (indent,
+    trailing newline) is not mistaken for an edit. ``None`` when absent; the raw-bytes
+    hash when it is not valid JSON (so it can never match)."""
+    try:
+        with open(MASTER_CV_PATH, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    try:
+        return hashlib.sha256(master_cv.canonical_dumps(json.loads(raw.decode("utf-8"))).encode("utf-8")).hexdigest()
+    except ValueError:
+        return hashlib.sha256(raw).hexdigest()
+
+
 def _read_sidecar() -> dict | None:
     try:
         with open(master_sidecar_path(), encoding="utf-8") as f:
@@ -145,7 +160,7 @@ def _fetch_master(version: int | None) -> tuple[int, dict, str]:
 
 def _export(version: int, legacy: dict, export_hash: str) -> None:
     """Refresh the exported file, guarding hand edits (cto S2). Writes nothing on a stop."""
-    on_disk = _file_sha256()
+    on_disk = _file_canonical_sha256()
     side = _read_sidecar()
     if on_disk is not None:
         if side is None:
@@ -158,7 +173,7 @@ def _export(version: int, legacy: dict, export_hash: str) -> None:
                 "the exported master CV file was edited by hand since the last export. "
                 "Edit the master in the app instead; move the file aside to let the agent refresh it.")
     text = master_cv.canonical_dumps(legacy)
-    if on_disk != hashlib.sha256(text.encode("utf-8")).hexdigest():
+    if _file_sha256() != hashlib.sha256(text.encode("utf-8")).hexdigest():
         _atomic_write(MASTER_CV_PATH, text)
     _atomic_write(master_sidecar_path(), json.dumps(
         {"version": version, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}))
