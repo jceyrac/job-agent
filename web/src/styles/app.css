@@ -735,3 +735,13 @@ a.mrow:active { background: var(--surface-2); }
 .master__list { list-style: none; margin: 0; padding: 0; }
 .master__meta { color: var(--text-2); font-size: var(--fs-body-sm); margin: 2px 0 var(--space-2); }
 .master h2 { font-size: var(--fs-body); font-weight: 600; margin: var(--space-4) 0 var(--space-2); }
+.mrow__hint--wrap { white-space: normal; }
+.mrow--history button { flex-shrink: 0; }
+/* Master CV editors: touch targets of at least 44 px (WCAG 2.2 AA 2.5.8) */
+.master button, .master input, .master select, .master a.master__back { min-height: var(--hit); }
+.master button { padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.master button:disabled { color: var(--text-3); }
+.master .master__save { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
+.master .master__save:disabled { background: var(--surface-2); color: var(--text-2); border-color: var(--border); }
+.master a.master__back { display: inline-flex; align-items: center; }
+.master input[type="checkbox"] { min-height: 0; width: 20px; height: 20px; }

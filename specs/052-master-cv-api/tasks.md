@@ -73,16 +73,16 @@
 
 **Goal**: title and profile, competencies (max 10), education, languages, interests and the notes for the agent, same rules.
 
-- [ ] T026 [US3] [P] Write web tests (RED) for the text editor (title and profile, and the notes for the agent, collapsed by default; board `S052-Edit-Text`) and the list editor (drag to reorder, edit, add; competencies capped at 10 with the message; education Always/If relevant; languages; interests; board `S052-Edit-List`), including the validation messages for em dash, spaced dash, dates and the conflict banner (S6).
-- [ ] T027 [US3] Implement the text and list editors in `web/src/features/master-cv/`; stable ids are filled by the server, never by the client. Makes T026 green. (API needs no change: `PUT` is whole-document.)
+- [X] T026 [US3] [P] Write web tests (RED) for the text editor (title and profile, and the notes for the agent, collapsed by default; board `S052-Edit-Text`) and the list editor (drag to reorder, edit, add; competencies capped at 10 with the message; education Always/If relevant; languages; interests; board `S052-Edit-List`), including the validation messages for em dash, spaced dash, dates and the conflict banner (S6).
+- [X] T027 [US3] Implement the text and list editors in `web/src/features/master-cv/`; stable ids are filled by the server, never by the client. Makes T026 green. (API needs no change: `PUT` is whole-document.)
 
 ## Phase 7: User Story 5 - Version history (P2)
 
 **Goal**: list of versions with date, source and one-line summary; restore marked "later".
 
-- [ ] T028 [US5] [P] Write the web test (RED) for the history screen (board `S052-History`): date, source (App / CLI / Migration), summary line, newest first, restore shown as "later" and disabled. The API list route is already covered by T013.
-- [ ] T029 [US5] Implement the history screen. Makes T028 green.
-- [ ] T030 [US5] Accessibility audit of all new screens (light/dark, mobile/desktop): zero failing audits (SC-005); `cd web && npm run lint && npm run typecheck && npm test` green.
+- [X] T028 [US5] [P] Write the web test (RED) for the history screen (board `S052-History`): date, source (App / CLI / Migration), summary line, newest first, restore shown as "later" and disabled. The API list route is already covered by T013.
+- [X] T029 [US5] Implement the history screen. Makes T028 green.
+- [X] T030 [US5] Accessibility audit of all new screens (light/dark, mobile/desktop): zero failing audits (SC-005); `cd web && npm run lint && npm run typecheck && npm test` green.
 
 ## Phase 8: Polish and release
 

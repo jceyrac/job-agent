@@ -9,6 +9,9 @@ import { JobPage } from "./features/feed/JobPage";
 import { ApplicationsPage } from "./features/applications/ApplicationsPage";
 import { MasterCvPage } from "./features/master-cv/MasterCvPage";
 import { EditRolePage } from "./features/master-cv/EditRolePage";
+import { EditTextPage } from "./features/master-cv/EditTextPage";
+import { EditListPage } from "./features/master-cv/EditListPage";
+import { HistoryPage } from "./features/master-cv/HistoryPage";
 
 function Placeholder({
   title,
@@ -108,6 +111,9 @@ export function App() {
             />
             <Route path="/more/master-cv" element={<MasterCvPage />} />
             <Route path="/more/master-cv/roles/:roleId" element={<EditRolePage />} />
+            <Route path="/more/master-cv/edit/:section" element={<EditTextPage />} />
+            <Route path="/more/master-cv/lists/:key" element={<EditListPage />} />
+            <Route path="/more/master-cv/history" element={<HistoryPage />} />
           </Routes>
         </main>
 

@@ -221,6 +221,7 @@ async function getOrNull<T>(path: string): Promise<T | null> {
 export const api = {
   me: () => get<MeResponse>("/v1/me"),
   masterCv: () => getOrNull<MasterVersion>("/v1/me/master-cv"),
+  masterCvVersions: () => get<MasterCVVersionList>("/v1/me/master-cv/versions"),
   // Whole-document save based on a version. 409/422 are outcomes, not exceptions (spec 052).
   saveMasterCv: async (basedOn: number, content: MasterContent): Promise<SaveOutcome> => {
     const res = await fetch(`${API_BASE}/v1/me/master-cv`, {

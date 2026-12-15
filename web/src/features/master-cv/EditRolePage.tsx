@@ -99,7 +99,7 @@ export function EditRolePage() {
       <ul className="master__list">
         {role.bullets.map((b, i) => (
           <li key={b.id ?? `new-${i}`} className="master__bullet">
-            <textarea rows={3} value={b.text} aria-invalid={!!errs.bullets[i]}
+            <textarea rows={3} aria-label={`Bullet ${i + 1}`} value={b.text} aria-invalid={!!errs.bullets[i]}
                       className={errs.bullets[i] ? "field--error" : undefined}
                       onChange={(e) => update(b.id
                         ? editBullet(draft, roleId, b.id, e.target.value)

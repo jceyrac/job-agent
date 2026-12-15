@@ -43,8 +43,7 @@ function Card({ title, action, children }: { title: string; action?: ReactNode; 
 }
 
 // Master CV overview (spec 052, board S052-MasterCV): a summary index. Bullets and
-// full texts appear only in the editors. Rows whose editor is not built yet (title,
-// lists, notes) show no chevron until T026/T027.
+// full texts appear only in the editors. Rows open their editor only when editing is on.
 export function MasterCvPage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const { webActionsEnabled } = useMe();
@@ -76,16 +75,16 @@ export function MasterCvPage() {
       <p className="master__version">
         {m.versionLine}
         {" · "}
-        <span className="master__history" aria-disabled="true" title="Coming soon">History</span>
+        <Link className="master__history" to="/more/master-cv/history">History</Link>
       </p>
       <p className="master__intro">{m.intro}</p>
 
       <Card title="Title & profile">
-        <Row row={m.titleProfile} />
+        <Row row={m.titleProfile} to={editable ? "/more/master-cv/edit/title-profile" : undefined} />
       </Card>
 
       <Card title={m.competenciesHeader}>
-        <Row row={m.competencies} />
+        <Row row={m.competencies} to={editable ? "/more/master-cv/lists/competencies" : undefined} />
       </Card>
 
       <Card
@@ -98,11 +97,11 @@ export function MasterCvPage() {
       </Card>
 
       <Card title="More">
-        {m.more.map((r) => <Row key={r.id} row={r} />)}
+        {m.more.map((r) => <Row key={r.id} row={r} to={editable ? `/more/master-cv/lists/${r.id}` : undefined} />)}
       </Card>
 
       <Card title="Notes for the agent">
-        <Row row={m.notes} />
+        <Row row={m.notes} to={editable ? "/more/master-cv/edit/notes" : undefined} />
       </Card>
 
       <p className="master__contact">{m.contactNote}</p>

@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -6,6 +7,8 @@ import react from "@vitejs/plugin-react";
 // at runtime (FR-011).
 export default defineConfig({
   plugins: [react()],
+  // The a11y audit reads the stylesheets as text (spec 052, T030), so keep their content in tests.
+  test: { css: true },
   build: {
     outDir: "dist",
     sourcemap: false,
