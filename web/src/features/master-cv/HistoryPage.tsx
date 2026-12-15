@@ -16,7 +16,7 @@ export function HistoryPage() {
   return (
     <div className="master">
       <Link className="master__back" to="/more/master-cv">← Master CV</Link>
-      <h1 className="feed__title">History</h1>
+      <header className="feed__header"><h1 className="feed__title">History</h1></header>
       <section className="mcard">
         {rows.map((r) => (
           <div key={r.version} className="mrow mrow--history">

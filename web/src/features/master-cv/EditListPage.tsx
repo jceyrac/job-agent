@@ -56,7 +56,7 @@ export function EditListPage() {
     <Gate phase={m.phase} editing={canEdit(webActionsEnabled)}>
       {draft && (
         <div className="master">
-          <h1 className="feed__title">{cfg.heading}</h1>
+          <header className="feed__header"><h1 className="feed__title">{cfg.heading}</h1></header>
           {m.conflict !== null && (
             <ConflictBanner version={m.conflict} copyable={copyableOf(draft, cfg.keys)}
               onReload={m.reloadLatest} />

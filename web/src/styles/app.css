@@ -778,3 +778,4 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
   .isheet-backdrop { justify-content: flex-end; align-items: stretch; }
   .isheet { width: 440px; max-height: none; border-radius: 0; }
 }
+.feed__header .master__version { margin-bottom: 0; }

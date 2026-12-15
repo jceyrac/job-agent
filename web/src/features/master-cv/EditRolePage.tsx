@@ -61,7 +61,7 @@ export function EditRolePage() {
   return (
     <div className="master">
       <Link className="master__back" to="/more/master-cv">← Master CV</Link>
-      <h1 className="feed__title">{adding ? "Add role" : "Edit role"}</h1>
+      <header className="feed__header"><h1 className="feed__title">{adding ? "Add role" : "Edit role"}</h1></header>
 
       {conflict !== null && (() => {
         const v = conflictView(draft, roleId, conflict);

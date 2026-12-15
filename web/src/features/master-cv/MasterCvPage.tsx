@@ -60,7 +60,7 @@ export function MasterCvPage() {
   if (state.kind === "empty") {
     return (
       <div className="master">
-        <h1 className="feed__title">Master CV</h1>
+        <header className="feed__header"><h1 className="feed__title">Master CV</h1></header>
         <p className="empty">No master CV yet. It is imported once by Jean Claude.</p>
       </div>
     );
@@ -71,12 +71,14 @@ export function MasterCvPage() {
   return (
     <div className="master">
       <Link className="master__back" to="/more">← More</Link>
+      <header className="feed__header">
       <h1 className="feed__title">Master CV</h1>
       <p className="master__version">
         {m.versionLine}
         {" · "}
         <Link className="master__history" to="/more/master-cv/history">History</Link>
       </p>
+      </header>
       <p className="master__intro">{m.intro}</p>
 
       <Card title="Title & profile">
