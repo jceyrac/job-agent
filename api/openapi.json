@@ -2314,6 +2314,120 @@
         ]
       }
     },
+    "/v1/me/jobs/{job_id}/prepare": {
+      "post": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Prepare",
+        "operationId": "prepare_v1_me_jobs__job_id__prepare_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/preparation": {
+      "get": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Preparation",
+        "operationId": "preparation_v1_me_jobs__job_id__preparation_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preparation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/tasks": {
       "post": {
         "tags": [
@@ -2854,7 +2968,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Application"
+              "$ref": "#/components/schemas/ApplicationRow"
             },
             "type": "array",
             "title": "Items"
@@ -2881,6 +2995,96 @@
           "offset"
         ],
         "title": "ApplicationEnvelope"
+      },
+      "ApplicationRow": {
+        "properties": {
+          "user_id": {
+            "title": "User Id"
+          },
+          "job_id": {
+            "title": "Job Id"
+          },
+          "profile_id": {
+            "title": "Profile Id"
+          },
+          "analysis": {
+            "title": "Analysis"
+          },
+          "cover_letter": {
+            "title": "Cover Letter"
+          },
+          "cv_bullets_selected": {
+            "title": "Cv Bullets Selected"
+          },
+          "company_research": {
+            "title": "Company Research"
+          },
+          "screening_answers": {
+            "title": "Screening Answers"
+          },
+          "language": {
+            "title": "Language"
+          },
+          "prepared_by": {
+            "title": "Prepared By"
+          },
+          "prepared_at": {
+            "title": "Prepared At"
+          },
+          "created_at": {
+            "title": "Created At"
+          },
+          "master_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Version"
+          },
+          "approved_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Version"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreparationBadge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "user_id",
+          "job_id",
+          "profile_id",
+          "analysis",
+          "cover_letter",
+          "cv_bullets_selected",
+          "company_research",
+          "screening_answers",
+          "language",
+          "prepared_by",
+          "prepared_at",
+          "created_at"
+        ],
+        "title": "ApplicationRow",
+        "description": "A row of the Applications list: the application plus its newest preparation run (spec 054)."
       },
       "ApplicationUpdate": {
         "properties": {
@@ -2912,6 +3116,101 @@
         ],
         "title": "ApplicationUpdate",
         "description": "Request body for `PUT /v1/me/jobs/{id}/application` (spec 044)."
+      },
+      "ApplicationVersion": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "master_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Version"
+          },
+          "identity_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "lint_failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lint Failed",
+            "default": []
+          },
+          "critique_unresolved": {
+            "type": "boolean",
+            "title": "Critique Unresolved"
+          },
+          "pdf_size": {
+            "type": "integer",
+            "title": "Pdf Size"
+          },
+          "docx_size": {
+            "type": "integer",
+            "title": "Docx Size"
+          },
+          "pdf_sha256": {
+            "type": "string",
+            "title": "Pdf Sha256"
+          },
+          "page_count": {
+            "type": "integer",
+            "title": "Page Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "trigger",
+          "created_at",
+          "approved",
+          "critique_unresolved",
+          "pdf_size",
+          "docx_size",
+          "pdf_sha256",
+          "page_count"
+        ],
+        "title": "ApplicationVersion"
       },
       "BatchOutcome": {
         "properties": {
@@ -3028,7 +3327,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "BatchPosting",
-        "description": "One posting in a batch \u2014 the `JobPosting` field set the orchestrator\ncollected, minus the computed/dedup fields (id/canonical/norm). Unlike the\nsingle `JobCreate`, a posting with no URL and an empty title/company is NOT\nrejected here: `ingest_batch` reports it per-posting and keeps going."
+        "description": "One posting in a batch — the `JobPosting` field set the orchestrator\ncollected, minus the computed/dedup fields (id/canonical/norm). Unlike the\nsingle `JobCreate`, a posting with no URL and an empty title/company is NOT\nrejected here: `ingest_batch` reports it per-posting and keeps going."
       },
       "BoardSlugs": {
         "properties": {
@@ -3522,7 +3821,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CompanyFactUpdate",
-        "description": "Fact fields only \u2014 `notes`/`status`/`monitored` are absent and rejected as\nunknown fields by `extra=\"forbid\"` (they are user-space, never catalogue)."
+        "description": "Fact fields only — `notes`/`status`/`monitored` are absent and rejected as\nunknown fields by `extra=\"forbid\"` (they are user-space, never catalogue)."
       },
       "CompanyFacts": {
         "properties": {
@@ -5296,7 +5595,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "JobSections",
-        "description": "The deterministic split (spec 050) \u2014 one optional field per section."
+        "description": "The deterministic split (spec 050) — one optional field per section."
       },
       "JobStatus": {
         "type": "string",
@@ -5389,7 +5688,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "KeyFacts",
-        "description": "The deterministic key facts (spec 050) \u2014 only the ones stated."
+        "description": "The deterministic key facts (spec 050) — only the ones stated."
       },
       "LifecycleEvent": {
         "properties": {
@@ -5714,6 +6013,11 @@
             "type": "boolean",
             "title": "Web Actions Enabled",
             "default": false
+          },
+          "cv_prepare_enabled": {
+            "type": "boolean",
+            "title": "Cv Prepare Enabled",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -5820,6 +6124,109 @@
         ],
         "title": "NoteUpdate"
       },
+      "Preparation": {
+        "properties": {
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Run"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicationVersion"
+            },
+            "type": "array",
+            "title": "Versions",
+            "default": []
+          },
+          "approved_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Version"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "title": "Preparation"
+      },
+      "PreparationBadge": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "needs_you": {
+            "type": "boolean",
+            "title": "Needs You"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "needs_you"
+        ],
+        "title": "PreparationBadge"
+      },
+      "PrepareRequest": {
+        "properties": {
+          "directions": {
+            "type": "string",
+            "title": "Directions",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PrepareRequest"
+      },
+      "PrepareResponse": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "already_running": {
+            "type": "boolean",
+            "title": "Already Running",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run"
+        ],
+        "title": "PrepareResponse"
+      },
       "Profile": {
         "properties": {
           "id": {
@@ -5886,6 +6293,94 @@
         ],
         "title": "RelationshipSummary"
       },
+      "Run": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "directions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directions"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunGate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "master_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "job_id",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Run"
+      },
       "RunEvent": {
         "properties": {
           "type": {
@@ -5915,6 +6410,33 @@
           "run_type"
         ],
         "title": "RunEvent"
+      },
+      "RunGate": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "seq"
+        ],
+        "title": "RunGate"
       },
       "Score": {
         "properties": {

@@ -16,6 +16,7 @@ from api.deps import AuthContext, get_user_db, require_scope
 from api.serializers import to_model, to_model_list
 from api.write_log import log_write
 from api import schemas
+from api.routers import preparation
 
 router = APIRouter()
 
@@ -76,6 +77,8 @@ def me(
         active_profile_id=db.get_active_profile_id(),
         profiles=to_model_list(schemas.Profile, db.get_all_profiles()),
         web_actions_enabled=actions in ("1", "true", "on", "yes"),
+        cv_prepare_enabled=(db.get_config("cv_prepare_enabled") or "").strip().lower()
+        in ("1", "true", "on", "yes"),
     )
 
 
@@ -209,9 +212,18 @@ def applications(
     db: JobStorage = Depends(get_user_db),
     _: AuthContext = Depends(read_me),
 ) -> schemas.ApplicationEnvelope:
-    page, total = _page(db.get_all_applications(), limit, offset)
+    rows = db.get_all_applications()
+    runs = db.get_latest_application_runs()
+    have = {r["job_id"] for r in rows}
+    # A job being prepared has no application row yet: give it one so the list can show its badge.
+    rows += [{k: None for k in schemas.Application.model_fields} | {"job_id": j} for j in runs if j not in have]
+    rows.sort(key=lambda r: preparation.sort_rank(runs.get(r["job_id"])))      # stable: Needs you, Preparing, Ready
+    page, total = _page(rows, limit, offset)
+    items = to_model_list(schemas.ApplicationRow, page)
+    for item in items:
+        item.preparation = preparation.badge(runs.get(item.job_id))
     return schemas.ApplicationEnvelope(
-        items=to_model_list(schemas.Application, page),
+        items=items,
         total=total, limit=limit, offset=offset,
     )
 

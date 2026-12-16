@@ -435,6 +435,7 @@ class MeResponse(ApiModel):
     active_profile_id: Any
     profiles: list[Profile]
     web_actions_enabled: bool = False
+    cv_prepare_enabled: bool = False    # server flag for the in-app CV preparation (spec 054)
 
 
 class FeedItem(ApiModel):
@@ -617,6 +618,17 @@ class Application(ApiModel):
     approved_version: int | None = None  # the approved application version (spec 054)
 
 
+class PreparationBadge(ApiModel):
+    status: str
+    step: str | None = None
+    needs_you: bool
+
+
+class ApplicationRow(Application):
+    """A row of the Applications list: the application plus its newest preparation run (spec 054)."""
+    preparation: PreparationBadge | None = None
+
+
 class ApplicationUpdate(ApiModel):
     """Request body for `PUT /v1/me/jobs/{id}/application` (spec 044)."""
     analysis: str
@@ -673,7 +685,7 @@ class Dashboard(ApiModel):
 
 
 class ApplicationEnvelope(ApiModel):
-    items: list[Application]
+    items: list[ApplicationRow]
     total: int
     limit: int
     offset: int
@@ -951,3 +963,56 @@ class MasterCVVersionItem(ApiModel):
 class MasterCVVersionList(ApiModel):
     items: list[MasterCVVersionItem]
     total: int
+
+
+# ── spec 054 — application workspace (prepare) ───────────────────────────────
+
+class RunGate(ApiModel):
+    kind: str
+    seq: int
+    fields: list[str] = []
+
+
+class Run(ApiModel):
+    id: str
+    job_id: str
+    status: str
+    step: str | None = None
+    directions: str | None = None
+    gate: RunGate | None = None
+    error: str | None = None
+    master_version: int | None = None
+    created_at: str
+    updated_at: str
+
+
+class PrepareRequest(ApiModel):
+    directions: str = ""
+
+
+class PrepareResponse(ApiModel):
+    run: Run
+    already_running: bool = False
+
+
+class ApplicationVersion(ApiModel):
+    version: int
+    trigger: str
+    notes: str | None = None
+    master_version: int | None = None
+    identity_version: int | None = None
+    created_at: str
+    approved: bool
+    lint_failed: list[str] = []
+    critique_unresolved: bool
+    pdf_size: int
+    docx_size: int
+    pdf_sha256: str
+    page_count: int
+
+
+class Preparation(ApiModel):
+    run: Run | None = None
+    versions: list[ApplicationVersion] = []
+    approved_version: int | None = None
+    service: str                                   # "ok" | "down" (the runner's heartbeat)

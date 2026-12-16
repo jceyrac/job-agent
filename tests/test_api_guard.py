@@ -70,6 +70,9 @@ ALLOW_LIST = frozenset({
     "get_master_cv", "list_master_cv_versions", "save_master_cv",
     # ── spec 054 CV identity (reads; the script is the only writer) ──
     "get_cv_identity", "get_cv_identity_photo",
+    # ── spec 054 preparation (reads and the run/enqueue seam) ──
+    "get_latest_application_runs", "get_cv_worker_heartbeat", "get_active_application_run",
+    "get_latest_application_run", "create_application_run", "list_application_versions",
 })
 
 # Platform/pipeline writes the API must never call (spec 042, FR-005). Named so

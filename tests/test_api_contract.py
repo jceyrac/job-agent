@@ -173,6 +173,7 @@ def test_me(api_env):
         "active_profile_id": pid,
         "profiles": profiles,
         "web_actions_enabled": False,
+        "cv_prepare_enabled": False,
     }
     assert r.json()["user"]["active_profile_id"] == pid
 
@@ -246,7 +247,7 @@ def test_me_applications(api_env):
     src = api_env.db.get_all_applications()
     r = api_env.client.get("/v1/me/applications", headers=_auth(tok))
     assert r.status_code == 200
-    assert r.json()["items"] == src
+    assert r.json()["items"] == [{**s, "preparation": None} for s in src]   # spec 054: the badge field
     assert r.json()["total"] == len(src)
 
 

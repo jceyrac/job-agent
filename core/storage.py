@@ -3855,6 +3855,15 @@ class JobStorage:
                 "ORDER BY created_at DESC, rowid DESC LIMIT 1", (self.user_id, job_id)).fetchone()
             return self._run_row(row) if row else None
 
+    def get_latest_application_runs(self) -> dict[str, dict]:
+        """The newest run of every job that has one, keyed by job id (the Applications list)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT r.* FROM application_runs r WHERE r.user_id = ? AND r.rowid = ("
+                "SELECT r2.rowid FROM application_runs r2 WHERE r2.user_id = r.user_id AND r2.job_id = r.job_id "
+                "ORDER BY r2.created_at DESC, r2.rowid DESC LIMIT 1)", (self.user_id,)).fetchall()
+            return {r["job_id"]: self._run_row(r) for r in rows}
+
     def create_application_run(self, job_id: str, directions: str = "", status: str = "queued",
                                gate_fields: list | None = None,
                                master_version: int | None = None) -> dict:
