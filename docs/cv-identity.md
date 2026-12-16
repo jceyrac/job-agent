@@ -70,3 +70,14 @@ Until the identity is imported, the CLI **stops at start** with "Import your CV 
 ## Rollback for the Mac CLI
 
 Point the CLI at the legacy harness: `HARNESS_DIR=~/AI-Suite/.cv_pipeline`. The legacy behaviour is used only when `HARNESS_DIR` explicitly names that directory; the default is the committed `render/`. `HARNESS_DIR` is separate from `CV_PIPELINE_DIR` (the master export).
+
+## Mac harness parity check (T018; run by the PO)
+
+Before the first Mac CLI or app run after the deploy, prove that the generic harness reproduces your old CV byte for byte (document text and image). It renders one real tailored data file with the old harness and with `render/` fed your identity from the API, and prints only hashes and PASS/FAIL:
+
+```bash
+(cd render && npm install)              # once
+python -m scripts.dev.harness_parity --data ~/AI-Suite/job_agent/outputs/<Company - Title>/cv_data_<slug>.json
+```
+
+It needs `JOB_AGENT_API_URL` and a `read:me` token (as the CLI), the identity imported, and `npm install` done in the legacy directory too. Work files live in a private temp directory removed at the end. On `FAIL` do not run the app against prod: send the two hashes.
