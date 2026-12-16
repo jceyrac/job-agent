@@ -160,7 +160,7 @@ def _store_version(user: JobStorage, run: dict, local_dir: str, decision: dict |
             pdf_size=os.path.getsize(pdf), docx_size=os.path.getsize(docx),
             lint_failed=review.get("failed_lint") or [],
             critique_unresolved=bool(review.get("critique_unresolved")),
-            summary=cv_summary.build_summary(review, master_version))
+            summary=cv_summary.build_summary(review, master_version, (user.get_master_cv(master_version) or {}).get("content")))
     except Exception:
         shutil.rmtree(dest, ignore_errors=True)         # no half-written version stays behind
         raise
