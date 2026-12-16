@@ -51,6 +51,15 @@ The design is sound. Running one graph **segment per task** (start → next stop
 - P2: **B**, page images rendered on the server (`pdftoppm`, PNG per page, cached per version); no pdf.js.
 - P3: **A**, amend FR-003 (CLI answers app runs via `docker compose exec cv-runner`).
 
+## Revision notes addition (revision-notes-plan.md, a2307a1), 2026-12-16: **APPROVED with conditions**
+cto agrees with the four recommendations (edit select/nodes/lint additively, LLM fallback for classification only, reorder with the current role first, ship in 054); PO go pending. Conditions:
+- R1 Parity: without overrides, `select_cv` output and the rendered data are byte-identical to today (fixture test); the T008/T057 pins on `select.py`/`lint.py` are updated deliberately in the same commit, with the reason.
+- R2 Facts only: an include/move intent can only target items that exist in the master; nothing is ever added that the master doesn't hold. The LLM fallback returns a value from the fixed intent list plus the PO's own target words, validated against a schema; it never writes CV text.
+- R3 Overrides live on the run only, never written to the master CV.
+- R4 Length: "one line" / "N lines" maps to an explicit character limit stated in the plan; the new lint check enforces it with one retry; if still over, the note is reported "not applied" with the reason.
+- R5 Em dash leak: two revisions put an em dash in the profile. The lint `em_dash` check plus retry must catch LLM text before render; find why it didn't, test it, and never ship a version with an em dash in LLM-written text.
+- R6 Nothing silent includes reviewer-raised notes: every open note, the PO's or the reviewer's, is shown with its status.
+
 ## Next
 PO answers P1–P3 → spec FR-003 amended → `/speckit-tasks` with C1–C7 folded in (spike first, stop at its GO/NO-GO) → evals gate.
 
