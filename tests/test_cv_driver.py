@@ -134,9 +134,11 @@ def test_revise_renders_a_new_pass_and_stops_at_the_gate_again(flow, capsys):
     assert not [c for c in flow[0].calls if c[0] == "set_status"]
 
 
-def test_resume_when_not_at_a_gate_is_a_plain_error(flow, capsys):
-    code, events, _ = segment(capsys, mode="resume", run="never-started", decision={"kind": "approve"})
-    assert code == 1 and events[-1]["type"] == "error" and "gate" in events[-1]["message"]
+def test_resume_of_a_finished_run_is_a_plain_error(flow, capsys):
+    segment(capsys, run="fin")
+    segment(capsys, run="fin", mode="resume", decision={"kind": "approve"})
+    code, events, _ = segment(capsys, run="fin", mode="resume", decision={"kind": "approve"})
+    assert code == 1 and events[-1]["type"] == "error" and "finished" in events[-1]["message"]
 
 
 def test_a_failure_prints_a_class_and_a_plain_message_never_a_traceback(flow, capsys, monkeypatch):
@@ -202,3 +204,38 @@ def test_cli_and_app_give_identical_resume_dicts_and_final_state(monkeypatch, tm
     assert results["cli"]["answer"] == results["app"]["answer"]
     strip = lambda d: {k: v for k, v in d.items() if k != "photo"}          # the photo path holds the folder
     assert strip(results["cli"]["data"]) == strip(results["app"]["data"])
+
+
+# ── resume edge cases (spec 054, T039) ──────────────────────────────────────
+
+def test_a_resume_with_no_checkpoint_starts_fresh_with_the_fixes(flow, capsys):
+    flow[0].job["company"] = ""
+    code, events, _ = segment(capsys, run="fresh1", mode="resume", fixes={"company": "Acme AG"})
+    assert code == 0 and types(events)[-1] == "version"
+
+
+def test_a_resume_with_no_checkpoint_and_still_blank_stops_again(flow, capsys):
+    flow[0].job["company"] = ""
+    code, events, _ = segment(capsys, run="fresh2", mode="resume")
+    assert code == 0 and events[-1] == {"type": "needs_you", "fields": ["company"]}
+
+
+def test_a_segment_that_failed_mid_graph_continues_from_the_checkpoint(flow, capsys, monkeypatch):
+    calls = {"n": 0}
+    real = renderer.subprocess.run
+
+    def flaky(cmd, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("renderer down")
+        return real(cmd, **kw)
+    monkeypatch.setattr(renderer.subprocess, "run", flaky)
+    code, events, _ = segment(capsys, run="mid")
+    assert code == 1 and events[-1]["type"] == "error"
+    llm_calls = []
+    from core.cv_agent import nodes
+    real_llm = nodes.llm.call
+    monkeypatch.setattr(nodes.llm, "call", lambda *a, **k: (llm_calls.append(1), real_llm(*a, **k))[1])
+    code, events, _ = segment(capsys, run="mid", mode="resume")
+    assert code == 0 and types(events)[-1] == "version"
+    assert llm_calls == []                      # nothing before the failed step was redone

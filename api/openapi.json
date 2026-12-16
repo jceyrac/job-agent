@@ -2381,6 +2381,109 @@
         }
       }
     },
+    "/v1/me/jobs/{job_id}/preparation/decision": {
+      "post": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Decision",
+        "operationId": "decision_v1_me_jobs__job_id__preparation_decision_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreparationDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already_decided"
+          },
+          "422": {
+            "description": "missing fields"
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/preparation/retry": {
+      "post": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Retry",
+        "operationId": "retry_v1_me_jobs__job_id__preparation_retry_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "not_failed"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/jobs/{job_id}/preparation": {
       "get": {
         "tags": [
@@ -6197,6 +6300,73 @@
         ],
         "title": "PreparationBadge"
       },
+      "PreparationDecision": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "fix",
+              "stop"
+            ],
+            "title": "Kind"
+          },
+          "gate_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate Seq"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "contact_profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "swiss",
+                  "french"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Profile"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "PreparationDecision",
+        "description": "The owner's answer (spec 054): fix a missing detail, or stop. Approve and revise come with review."
+      },
       "PrepareRequest": {
         "properties": {
           "directions": {
@@ -6437,6 +6607,19 @@
           "seq"
         ],
         "title": "RunGate"
+      },
+      "RunResponse": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run"
+        ],
+        "title": "RunResponse"
       },
       "Score": {
         "properties": {

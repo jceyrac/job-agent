@@ -42,7 +42,7 @@ USER_SPACE_METHODS = (
     "get_cv_identity", "get_cv_identity_photo", "import_cv_identity",
     # application workspace (spec 054)
     "get_application_run", "get_active_application_run", "get_latest_application_run",
-    "get_latest_application_runs",
+    "get_latest_application_runs", "stop_application_run",
     "create_application_run", "transition_application_run", "set_application_run_step",
     "open_application_gate", "decide_application_gate", "add_application_version",
     "next_application_version", "list_application_versions", "get_application_version",

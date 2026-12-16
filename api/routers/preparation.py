@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from core.cv_agent.app_gate import decide_analysis
-from core.storage import ApplicationRunActive, JobStorage
+from core.storage import ApplicationRunActive, IllegalTransition, JobStorage, StaleGate
 
 from api import schemas
 from api.deps import AuthContext, get_user_db, require_scope
@@ -134,6 +134,81 @@ def prepare(
         db.set_status(job_id, "queued")
     log_write(request, auth, resource_id=job_id, status=202)
     return schemas.PrepareResponse(run=run_model(run))
+
+
+def already_decided(db: JobStorage, job_id: str) -> JSONResponse:
+    run = db.get_latest_application_run(job_id)
+    return JSONResponse(status_code=409, content={
+        "error": "already_decided", "message": "This was already decided, possibly on another device.",
+        "run": run_model(run).model_dump(mode="json") if run else None})
+
+
+def enqueue_for(db: JobStorage, run: dict) -> None:
+    """A run that never reached the graph (no step yet) starts fresh; one that did, resumes."""
+    db.enqueue_task("cv_prepare" if run.get("step") is None else "cv_resume", {"run_id": run["id"]})
+
+
+@router.post("/jobs/{job_id}/preparation/decision", response_model=schemas.RunResponse,
+             responses={409: {"description": "already_decided"}, 422: {"description": "missing fields"}})
+def decision(
+    job_id: str,
+    body: schemas.PreparationDecision,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
+    _: AuthContext = Depends(tasks_run),
+):
+    run = db.get_latest_application_run(job_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No preparation for this job")
+    try:
+        if body.kind == "stop":
+            run = db.stop_application_run(run["id"], body.gate_seq)
+        else:
+            if body.gate_seq is None:
+                raise HTTPException(status_code=422, detail="gate_seq is required")
+            if run["status"] != "needs_you" or run["gate_seq"] != body.gate_seq:
+                return already_decided(db, job_id)
+            given = {"company": (body.company or "").strip(), "title": (body.title or "").strip(),
+                     "contact_profile": body.contact_profile or ""}
+            missing = [f for f in run["gate_fields"] if not given.get(f)]
+            if missing:
+                return JSONResponse(status_code=422, content={
+                    "error": "validation_error", "message": "Some details are still missing.", "fields": missing})
+            answer = {"kind": "fix"}
+            for f in run["gate_fields"]:
+                answer["proposed_profile" if f == "contact_profile" else f] = given[f]
+            run = db.decide_application_gate(run["id"], body.gate_seq, answer)
+            enqueue_for(db, run)
+    except (StaleGate, IllegalTransition):
+        return already_decided(db, job_id)
+    log_write(request, auth, resource_id=job_id, status=200)
+    return schemas.RunResponse(run=run_model(run))
+
+
+@router.post("/jobs/{job_id}/preparation/retry", response_model=schemas.RunResponse,
+             responses={409: {"description": "not_failed"}})
+def retry(
+    job_id: str,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
+    _: AuthContext = Depends(tasks_run),
+):
+    run = db.get_latest_application_run(job_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No preparation for this job")
+    if run["status"] != "failed":
+        return JSONResponse(status_code=409, content={
+            "error": "not_failed", "message": "Only a failed preparation can be retried.",
+            "run": run_model(run).model_dump(mode="json")})
+    try:
+        run = db.transition_application_run(run["id"], "queued")
+    except IllegalTransition:
+        return already_decided(db, job_id)
+    enqueue_for(db, run)
+    log_write(request, auth, resource_id=job_id, status=200)
+    return schemas.RunResponse(run=run_model(run))
 
 
 @router.get("/jobs/{job_id}/preparation", response_model=schemas.Preparation)

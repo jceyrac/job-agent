@@ -13,6 +13,7 @@ LEGAL = {
     ("needs_you", "queued"), ("needs_you", "stopped"),
     ("awaiting_approval", "queued"), ("awaiting_approval", "stopped"),
     ("failed", "queued"), ("failed", "stopped"),
+    ("queued", "stopped"), ("running", "stopped"),      # Stop while it waits or works (T039)
 }
 STATUSES = ("queued", "running", "needs_you", "awaiting_approval", "ready", "failed", "stopped")
 

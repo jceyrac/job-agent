@@ -560,6 +560,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/jobs/{job_id}/preparation/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decision */
+        post: operations["decision_v1_me_jobs__job_id__preparation_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/jobs/{job_id}/preparation/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_v1_me_jobs__job_id__preparation_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/jobs/{job_id}/preparation": {
         parameters: {
             query?: never;
@@ -1952,6 +1986,25 @@ export interface components {
             /** Needs You */
             needs_you: boolean;
         };
+        /**
+         * PreparationDecision
+         * @description The owner's answer (spec 054): fix a missing detail, or stop. Approve and revise come with review.
+         */
+        PreparationDecision: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fix" | "stop";
+            /** Gate Seq */
+            gate_seq?: number | null;
+            /** Company */
+            company?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Contact Profile */
+            contact_profile?: ("swiss" | "french") | null;
+        };
         /** PrepareRequest */
         PrepareRequest: {
             /**
@@ -2045,6 +2098,10 @@ export interface components {
              * @default []
              */
             fields: string[];
+        };
+        /** RunResponse */
+        RunResponse: {
+            run: components["schemas"]["Run"];
         };
         /** Score */
         Score: {
@@ -3543,6 +3600,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PrepareResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decision_v1_me_jobs__job_id__preparation_decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreparationDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"];
+                };
+            };
+            /** @description already_decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description missing fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    retry_v1_me_jobs__job_id__preparation_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"];
+                };
+            };
+            /** @description not_failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

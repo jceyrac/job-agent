@@ -107,29 +107,39 @@ class _Segment:
 
         with SqliteSaver.from_conn_string(checkpoint_db_path()) as saver:
             app = compile_graph(checkpointer=saver)
-            if mode == "prepare":
-                job = api.get_job(job_id)["job"]
-                pre = decide_analysis({"job_title": job.get("title"), "job_company": job.get("company"),
-                                       "contact_profile_flag": None}, self.directions, self.fixes)
-                if pre["stop"]:                           # blank title or company: no LLM call at all
-                    emit("needs_you", fields=pre["fields"])
+            node, snap = self._at_gate(app)
+            if mode == "prepare" or (node is None and not snap.values):
+                # A fresh thread (also a "resume" of a run that failed before the graph started).
+                if self._start(app, job_id, profile_id):
                     return 0
-                initial = {"reference": job_id, "profile_id": profile_id, "force_letter": False,
-                           "thread_id": self.thread, "job_title": "", "job_company": "",
-                           "contact_override": None, "country_override": None,
-                           "revision_count": 0, "refine_notes": [],
-                           # the master version the runner pinned for this run (None = current)
-                           "master_version": self.spec.get("master_version")}
-                self._track(app, app.stream(initial, self.config, stream_mode="updates"))
-            else:
-                node, _ = self._at_gate(app)
-                if node not in ("analysis_gate", "approval_gate"):
-                    raise api.ApiError("the run is not waiting at a gate")
-                if node == "approval_gate":
-                    self._track(app, app.stream(Command(resume=self._approval_answer()), self.config,
-                                                stream_mode="updates"))
+            elif node == "approval_gate":
+                self._track(app, app.stream(Command(resume=self._approval_answer()), self.config,
+                                            stream_mode="updates"))
+            elif node is None:
+                raise api.ApiError("the run has already finished")
+            elif node != "analysis_gate":
+                # A segment that failed in the middle of the graph: continue from the checkpoint.
+                self._track(app, app.stream(None, self.config, stream_mode="updates"))
 
             return self._drive(app)
+
+    def _start(self, app, job_id: str, profile_id) -> bool:
+        """Start the graph on a fresh thread. Returns True when the segment already ended
+        (a blank title or company stops before any LLM call)."""
+        job = api.get_job(job_id)["job"]
+        pre = decide_analysis({"job_title": job.get("title"), "job_company": job.get("company"),
+                               "contact_profile_flag": None}, self.directions, self.fixes)
+        if pre["stop"]:
+            emit("needs_you", fields=pre["fields"])
+            return True
+        initial = {"reference": job_id, "profile_id": profile_id, "force_letter": False,
+                   "thread_id": self.thread, "job_title": "", "job_company": "",
+                   "contact_override": None, "country_override": None,
+                   "revision_count": 0, "refine_notes": [],
+                   # the master version the runner pinned for this run (None = current)
+                   "master_version": self.spec.get("master_version")}
+        self._track(app, app.stream(initial, self.config, stream_mode="updates"))
+        return False
 
     def _approval_answer(self) -> dict:
         d = self.spec.get("decision") or {}

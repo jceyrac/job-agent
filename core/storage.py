@@ -654,8 +654,8 @@ class AlreadyApproved(Exception):
 # Application run state machine (spec 054 data-model). `ready` and `stopped` are terminal;
 # `failed` is terminal until Retry. Every move is one storage method, one transaction.
 _RUN_TRANSITIONS = {
-    "queued": {"running", "failed"},
-    "running": {"needs_you", "awaiting_approval", "ready", "failed"},
+    "queued": {"running", "failed", "stopped"},
+    "running": {"needs_you", "awaiting_approval", "ready", "failed", "stopped"},
     "needs_you": {"queued", "stopped"},
     "awaiting_approval": {"queued", "stopped"},
     "failed": {"queued", "stopped"},
@@ -3957,6 +3957,34 @@ class JobStorage:
                 "gate_fields = ?, decision = NULL, step = ?, updated_at = ? WHERE id = ? AND user_id = ?",
                 (to, kind, json.dumps(list(fields or [])), "approval" if kind == "approval" else row["step"],
                  _now(), run_id, self.user_id))
+            return self._run_row(self._get_run(conn, run_id))
+
+    def stop_application_run(self, run_id: str, gate_seq: int | None = None) -> dict:
+        """The owner stops a run, wherever it is: any active state, or ``failed``, becomes ``stopped``;
+        its queued cv task is cancelled and a running one is asked to cancel (the existing cancel
+        path). ``gate_seq`` (when given) must match an open gate, else ``StaleGate``. The job's own
+        status is never touched (Stop is not Archive)."""
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._get_run(conn, run_id)
+            if row is None or "stopped" not in _RUN_TRANSITIONS.get(row["status"], set()):
+                raise StaleGate("the run can no longer be stopped")
+            if gate_seq is not None and row["status"] in ("needs_you", "awaiting_approval") \
+                    and row["gate_seq"] != gate_seq:
+                raise StaleGate("the gate is no longer open")
+            now = _now()
+            conn.execute(
+                "UPDATE application_runs SET status = 'stopped', gate_kind = NULL, gate_fields = NULL, "
+                "finished_at = ?, updated_at = ? WHERE id = ? AND user_id = ?", (now, now, run_id, self.user_id))
+            for t in conn.execute(
+                    "SELECT id, status, params FROM tasks WHERE user_id = ? AND type IN ('cv_prepare', 'cv_resume') "
+                    "AND status IN ('queued', 'running')", (self.user_id,)).fetchall():
+                if (json.loads(t["params"] or "{}") or {}).get("run_id") != run_id:
+                    continue
+                if t["status"] == "queued":
+                    conn.execute("UPDATE tasks SET status = 'cancelled', finished_at = ? WHERE id = ?", (now, t["id"]))
+                else:
+                    conn.execute("UPDATE tasks SET cancel_requested = 1 WHERE id = ?", (t["id"],))
             return self._run_row(self._get_run(conn, run_id))
 
     def decide_application_gate(self, run_id: str, gate_seq: int, decision: dict | None = None) -> dict:

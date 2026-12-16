@@ -181,3 +181,140 @@ def test_me_carries_the_flag(api_env):
     assert api_env.client.get("/v1/me", headers=h).json()["cv_prepare_enabled"] is False
     api_env.db.set_config("cv_prepare_enabled", "on")
     assert api_env.client.get("/v1/me", headers=h).json()["cv_prepare_enabled"] is True
+
+
+# ── decisions: fix, stop, retry (T038) ──────────────────────────────────────
+
+def decide(api_env, body, job="job-2", scopes=("read:me", "write:me", "tasks:run")):
+    return api_env.client.post(f"/v1/me/jobs/{job}/preparation/decision", json=body, headers=hdr(api_env, scopes))
+
+
+def retry(api_env, job="job-2"):
+    return api_env.client.post(f"/v1/me/jobs/{job}/preparation/retry", headers=hdr(api_env))
+
+
+def blank(api_env, field):
+    with api_env.db._conn() as c:
+        c.execute(f"UPDATE jobs SET {field} = '' WHERE id = 'job-2'")
+
+
+def test_fix_resumes_a_never_started_run_as_a_fresh_prepare(ready):
+    blank(ready, "company")
+    run = prep(ready).json()["run"]
+    r = decide(ready, {"gate_seq": 1, "kind": "fix", "company": "Beta AG"})
+    assert r.status_code == 200 and r.json()["run"]["status"] == "queued" and r.json()["run"]["gate"] is None
+    t = ready.db.list_tasks(type="cv_prepare")[0]
+    assert len(t) == 1 and t[0]["params"] == {"run_id": run["id"]}
+    assert ready.db.get_application_run(run["id"])["decision"] == {"kind": "fix", "company": "Beta AG"}
+
+
+def test_fix_on_a_started_run_enqueues_cv_resume_and_maps_the_contact_choice(ready):
+    run = prep(ready).json()["run"]
+    ready.db.transition_application_run(run["id"], "running", step="analysing")
+    ready.db.open_application_gate(run["id"], "fix", ["contact_profile"])
+    r = decide(ready, {"gate_seq": 1, "kind": "fix", "contact_profile": "swiss"})
+    assert r.status_code == 200
+    assert len(ready.db.list_tasks(type="cv_resume")[0]) == 1
+    assert ready.db.get_application_run(run["id"])["decision"] == {"kind": "fix", "proposed_profile": "swiss"}
+
+
+def test_fix_lists_the_missing_fields_in_a_422(ready):
+    blank(ready, "company")
+    prep(ready)
+    r = decide(ready, {"gate_seq": 1, "kind": "fix", "title": "  "})
+    assert r.status_code == 422 and r.json()["fields"] == ["company"]
+    assert ready.db.get_active_application_run("job-2")["status"] == "needs_you"      # nothing consumed
+
+
+def test_fix_rejects_a_bad_contact_profile_and_unknown_kinds(ready):
+    prep(ready)
+    assert decide(ready, {"gate_seq": 1, "kind": "fix", "contact_profile": "german"}).status_code == 422
+    assert decide(ready, {"gate_seq": 1, "kind": "burn"}).status_code == 422
+
+
+def test_a_stale_gate_seq_is_409_already_decided_with_the_current_run(ready):
+    blank(ready, "company")
+    run = prep(ready).json()["run"]
+    r = decide(ready, {"gate_seq": 9, "kind": "fix", "company": "Beta AG"})
+    assert r.status_code == 409 and r.json()["error"] == "already_decided"
+    assert r.json()["run"]["id"] == run["id"] and r.json()["run"]["status"] == "needs_you"
+
+
+def test_the_second_device_sees_already_decided(ready):
+    blank(ready, "company")
+    prep(ready)
+    assert decide(ready, {"gate_seq": 1, "kind": "fix", "company": "Beta AG"}).status_code == 200
+    again = decide(ready, {"gate_seq": 1, "kind": "fix", "company": "Other"})
+    assert again.status_code == 409 and again.json()["run"]["status"] == "queued"
+    assert len(ready.db.list_tasks(type="cv_prepare")[0]) == 1                          # no second task
+
+
+def test_no_run_is_404(ready):
+    assert decide(ready, {"gate_seq": 1, "kind": "stop"}).status_code == 404
+    assert retry(ready).status_code == 404
+
+
+def test_stop_at_a_gate_stops_the_run_and_leaves_the_job_alone(ready):
+    blank(ready, "company")
+    run = prep(ready).json()["run"]
+    before = ready.db.get_job_for_prepare("job-2")["status"]
+    r = decide(ready, {"gate_seq": 1, "kind": "stop"})
+    assert r.status_code == 200 and r.json()["run"]["status"] == "stopped"
+    assert ready.db.get_job_for_prepare("job-2")["status"] == before == "queued"      # not archived
+    assert ready.db.get_active_application_run("job-2") is None
+
+
+def test_stop_cancels_a_queued_task(ready):
+    run = prep(ready).json()["run"]
+    r = decide(ready, {"gate_seq": 0, "kind": "stop"})
+    assert r.status_code == 200 and r.json()["run"]["status"] == "stopped"
+    assert ready.db.list_tasks(type="cv_prepare")[0][0]["status"] == "cancelled"
+
+
+def test_stop_asks_a_running_task_to_cancel(ready):
+    run = prep(ready).json()["run"]
+    task = ready.db.claim_next_task(("cv_prepare",))
+    ready.db.transition_application_run(run["id"], "running", task_id=task["id"])
+    r = decide(ready, {"gate_seq": 0, "kind": "stop"})
+    assert r.status_code == 200 and r.json()["run"]["status"] == "stopped"
+    assert ready.db.is_cancel_requested(task["id"]) is True
+
+
+def test_stop_on_a_finished_run_is_409(ready):
+    run = prep(ready).json()["run"]
+    ready.db.transition_application_run(run["id"], "running")
+    ready.db.open_application_gate(run["id"], "approval", [])
+    ready.db.transition_application_run(run["id"], "stopped")
+    assert decide(ready, {"gate_seq": 0, "kind": "stop"}).status_code == 409
+
+
+def test_retry_continues_a_failed_run(ready):
+    run = prep(ready).json()["run"]
+    ready.db.transition_application_run(run["id"], "running", step="rendering")
+    ready.db.transition_application_run(run["id"], "failed", error="boom")
+    r = retry(ready)
+    assert r.status_code == 200 and r.json()["run"]["status"] == "queued" and r.json()["run"]["error"] is None
+    assert len(ready.db.list_tasks(type="cv_resume")[0]) == 1
+
+
+def test_retry_of_a_run_that_never_started_is_a_fresh_prepare(ready):
+    run = prep(ready).json()["run"]
+    task = ready.db.claim_next_task(("cv_prepare",))
+    ready.db.finish_task(task["id"], "failed", error="Import or fix your master CV")
+    ready.db.transition_application_run(run["id"], "failed", error="Import or fix your master CV")
+    assert retry(ready).status_code == 200
+    assert len(ready.db.list_tasks(type="cv_prepare")[0]) == 2
+
+
+def test_retry_is_409_unless_the_run_failed(ready):
+    prep(ready)
+    r = retry(ready)
+    assert r.status_code == 409 and r.json()["error"] == "not_failed"
+
+
+def test_decisions_need_both_scopes_and_never_echo_text(ready):
+    blank(ready, "company")
+    prep(ready)
+    assert decide(ready, {"gate_seq": 1, "kind": "stop"}, scopes=("read:me", "write:me")).status_code == 403
+    r = decide(ready, {"gate_seq": 7, "kind": "fix", "company": SENT})
+    assert r.status_code == 409 and SENT not in r.text
