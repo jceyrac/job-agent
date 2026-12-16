@@ -117,7 +117,9 @@ class _Segment:
                 initial = {"reference": job_id, "profile_id": profile_id, "force_letter": False,
                            "thread_id": self.thread, "job_title": "", "job_company": "",
                            "contact_override": None, "country_override": None,
-                           "revision_count": 0, "refine_notes": []}
+                           "revision_count": 0, "refine_notes": [],
+                           # the master version the runner pinned for this run (None = current)
+                           "master_version": self.spec.get("master_version")}
                 self._track(app, app.stream(initial, self.config, stream_mode="updates"))
             else:
                 node, _ = self._at_gate(app)

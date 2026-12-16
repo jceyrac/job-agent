@@ -16,6 +16,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from core import cv_runner
 from core.paths import DB_PATH
 from core.storage import JobStorage
 from core.tasks import CV_TASK_TYPES, TASK_TIMEOUTS, TASK_TYPES, command_for, pipeline_lock
@@ -181,8 +182,8 @@ def _poll_once(db: JobStorage, state: _WorkerState,
         # scrape/score files, and a 40-minute cron must not stall a preparation.
         task = db.claim_next_task(types)
         if task is not None:
-            _run_task(db, task, state, argv=argv, timeout=timeout,
-                      heartbeat_interval=heartbeat_interval, beat=db.set_cv_worker_heartbeat)
+            cv_runner.run_task(db, task, state, argv=argv, timeout=timeout,
+                               heartbeat_interval=heartbeat_interval)
         return task
     with pipeline_lock("worker", db,
                        heartbeat=lambda: db.set_worker_heartbeat(_now()),
