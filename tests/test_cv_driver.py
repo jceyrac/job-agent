@@ -239,3 +239,18 @@ def test_a_segment_that_failed_mid_graph_continues_from_the_checkpoint(flow, cap
     code, events, _ = segment(capsys, run="mid", mode="resume")
     assert code == 0 and types(events)[-1] == "version"
     assert llm_calls == []                      # nothing before the failed step was redone
+
+
+def test_an_unexpected_error_is_logged_as_frames_only(capsys, monkeypatch):
+    """The plain message says "see the service log", so the log must exist, without document text."""
+    from core.cv_agent import driver
+
+    class Boom(driver._Segment):
+        def run(self, mode):
+            raise FileNotFoundError("SECRET-MASTER-TEXT /x/y")
+
+    monkeypatch.setattr(driver, "_Segment", Boom)
+    assert driver.run_segment("r1", "prepare", {"job_id": "j"}) == driver.EXIT_ERROR
+    cap = capsys.readouterr()
+    assert "cv_agent: unexpected FileNotFoundError at" in cap.out and "test_cv_driver.py" in cap.out
+    assert "SECRET-MASTER-TEXT" not in cap.err + cap.out

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -60,6 +61,16 @@ def emit(type: str, **fields) -> None:
     """One control line. Keys are limited to type, step, fields, dir, message (asserted)."""
     assert set(fields) <= {"step", "fields", "dir", "message"}, "unexpected CV_EVENT key"
     print("CV_EVENT " + json.dumps({"type": type, **fields}, ensure_ascii=False), flush=True)
+
+
+def _log_frames(exc: BaseException) -> None:
+    """The promised "service log": the class and the code locations only, on stderr.
+
+    Never the exception message or frame locals, which can carry document text (master CV, job ad).
+    """
+    import traceback
+    frames = " < ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in reversed(traceback.extract_tb(exc.__traceback__)))
+    print(f"cv_agent: unexpected {type(exc).__name__} at {frames[-600:]}", flush=True)  # one progress line
 
 
 def _error_message(exc: BaseException) -> str:
@@ -177,6 +188,8 @@ def run_segment(run_id: str, mode: str, spec: dict) -> int:
         emit("error", message="interrupted")
         return EXIT_ERROR
     except Exception as exc:  # noqa: BLE001 — one plain event, never a traceback
+        if not isinstance(exc, _PLAIN):
+            _log_frames(exc)
         emit("error", message=_error_message(exc))
         return EXIT_ERROR
 

@@ -147,6 +147,7 @@ def _read_sidecar() -> dict | None:
 
 
 def _atomic_write(path: str, text: str) -> None:
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)   # a fresh data volume has no pipeline dir
     tmp = f"{path}.tmp{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
