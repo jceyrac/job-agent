@@ -168,6 +168,21 @@ def _interrupt_payload(snapshot):
     return None
 
 
+# Public names for the app driver (spec 054): the import-boundary guard forbids importing a
+# `_`-prefixed name, and the CLI's own tests patch the underscored ones, so these call through.
+
+def resolve_profile_id(override=None):
+    return _resolve_profile_id(override)
+
+
+def checkpoint_db_path() -> str:
+    return _checkpoint_db_path()
+
+
+def interrupt_payload(snapshot):
+    return _interrupt_payload(snapshot)
+
+
 # ── gate prompts ────────────────────────────────────────────────────────────
 
 def _require_field(label, current="", allow_keep=False):
