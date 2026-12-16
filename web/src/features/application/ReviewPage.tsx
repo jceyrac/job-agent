@@ -3,7 +3,7 @@ import { Check, AlertTriangle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
 import { decisionOutcome } from "./fix";
-import { decisionRows, notesLine, notesRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
+import { decisionRows, findingCards, findingsLine, notesLine, notesRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
 import { ReviseSheet } from "./ReviseSheet";
 import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
 
@@ -20,7 +20,7 @@ export function ReviewPage() {
   const [prep, setPrep] = useState<Preparation | null>(null);
   const [summary, setSummary] = useState<SummaryView | null>(null);
   const [tab, setTab] = useState<Tab>("cv");
-  const [revise, setRevise] = useState(false);
+  const [revise, setRevise] = useState<string | null>(null);   // null = closed, else the prefilled note
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -60,7 +60,15 @@ export function ReviewPage() {
     }
   }
 
-  const warn = latest ? warningLine(latest) : null;
+  async function keep(findingId: string) {
+    if (!latest) return;
+    const r = await api.keepFinding(id, latest.version, findingId);
+    if (r.status === 200) setSummary((r.body as { summary: SummaryView }).summary);
+    else setMessage("Couldn't keep it — try again.");
+  }
+
+  // Findings (term, field, actions) when the version has them; the plain check line for older versions.
+  const warn = latest ? (summary?.findings ? findingsLine(summary) : warningLine(latest)) : null;
   const pages = latest ? Array.from({ length: latest.page_count }, (_, i) => i + 1) : [];
   const subtitle = latest
     ? tab === "changes" ? `Version ${latest.version} · built from master CV v${latest.master_version ?? "?"}` : `Version ${latest.version}`
@@ -73,8 +81,9 @@ export function ReviewPage() {
       badge={run ? { status: run.status, step: run.step, needs_you: state.canApprove } : null}
       bottom={
         <>
-          <button type="button" className="ws__btn" disabled={!state.canRevise || pending} onClick={() => setRevise(true)}>Revise</button>
-          <button type="button" className="ws__btn ws__btn--primary ws__btn--wide" disabled={!state.canApprove || pending} onClick={approve}>
+          <button type="button" className="ws__btn" disabled={!state.canRevise || pending} onClick={() => setRevise("")}>Revise</button>
+          <button type="button" className="ws__btn ws__btn--primary ws__btn--wide" disabled={!state.canApprove || pending} onClick={approve}
+                  title={state.canApprove ? undefined : "Available when a version is waiting for your approval"}>
             <Check size={16} aria-hidden /> Approve
           </button>
         </>
@@ -128,6 +137,31 @@ export function ReviewPage() {
 
       {tab === "changes" && (
         <>
+          {summary && findingCards(summary).length > 0 && (
+            <section className="ws__card" aria-label="Findings">
+              <h2 className="job-card__title">Findings</h2>
+              {findingCards(summary).map((f) => (
+                <article key={f.id} className="finding">
+                  <h3 className="finding__title">{f.title}</h3>
+                  {(f.term || f.where) && (
+                    <p className="finding__where">
+                      {f.term && <code className="finding__term">{f.term}</code>} {f.where}
+                    </p>
+                  )}
+                  {f.parts && (
+                    <p className="finding__ctx">{f.parts.before}<mark className="finding__mark">{f.parts.mark}</mark>{f.parts.after}</p>
+                  )}
+                  {f.hint && <p className="finding__hint">{f.hint}</p>}
+                  <div className="finding__actions">
+                    {f.removeNote && (
+                      <button type="button" className="ws__btn" disabled={!state.canRevise || pending} onClick={() => setRevise(f.removeNote)}>Remove it</button>
+                    )}
+                    <button type="button" className="ws__btn" onClick={() => keep(f.id)}>Keep it</button>
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
           <section className="ws__card">
             <h2 className="job-card__title">Decisions</h2>
             <ul className="decisions">
@@ -175,9 +209,9 @@ export function ReviewPage() {
         </ul>
       )}
 
-      {revise && run?.gate && (
-        <ReviseSheet jobId={id} gateSeq={run.gate.seq} onClose={() => setRevise(false)}
-                     onSent={() => { setRevise(false); navigate(`/jobs/${id}/prepare`); }} />
+      {revise !== null && run?.gate && (
+        <ReviseSheet jobId={id} gateSeq={run.gate.seq} initialText={revise} onClose={() => setRevise(null)}
+                     onSent={() => { setRevise(null); navigate(`/jobs/${id}/prepare`); }} />
       )}
     </WorkspaceShell>
   );

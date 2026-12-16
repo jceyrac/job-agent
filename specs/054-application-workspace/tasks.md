@@ -146,4 +146,5 @@ Spike first and stop. Then Phase 2 with no behaviour change, US1 as the MVP (a r
 - [X] TA02 `core/cv_agent/overrides.py`, `select_cv(overrides=)`, tailor step, closed classifier prompt, writer prompt (no long dash, owner limits win), lint node keeps override statuses, state key `overrides`. `lint.py` and `graph.py` untouched: the length check lives in the tailor step (check, one retry, honest status).
 - [X] TA03 Summary `notes` (owner's and reviewer's, plain statuses) and the Review screen: "Notes" list in What changed, count line above the pages.
 - [ ] TA04 Staging: replay on the Bitpanda job (delete a role, shorten the profile), then the PO retests.
+- [X] TA05 Findings: one card per lint/fact finding (term, field, highlighted context, "Remove it" with a prefilled note, "Keep it" stored on the version via `POST /v1/me/jobs/{id}/versions/{n}/findings/keep`, hint that the fact is missing from the master CV); warnings never block Approve (tested). Tests: `tests/test_cv_findings.py`, summary and API tests, `review.test.ts`.
 

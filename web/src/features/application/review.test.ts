@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canSendRevision, decisionRows, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
+  canSendRevision, decisionRows, findingCards, findingsLine, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
 } from "./review";
 
 const summary: SummaryView = {
@@ -75,6 +75,47 @@ describe("Review view model (spec 054, boards S054-Review / S054-Changes / S054-
 
   it("builds page image URLs from ids only", () => {
     expect(pageUrl("job-1", 2, 1)).toBe("/api/v1/me/jobs/job-1/versions/2/pages/1");
+  });
+
+  const finding = (o: object = {}) => ({
+    id: "unsupported_terms:kubernetes", check: "unsupported_terms", title: "A term is not backed by your master CV",
+    term: "kubernetes", field: "profile", context: "Led payments APIs with Kubernetes at scale.", start: 23, end: 33,
+    remove_note: 'Rewrite the profile without "kubernetes"', hint: "If it is true, add it to your master CV so the agent can use it next time.", ...o,
+  });
+
+  it("builds one card per finding with the term, its field and the highlighted context", () => {
+    const [c] = findingCards({ findings: [finding()], acknowledged: [] });
+    expect(c.term).toBe("kubernetes");
+    expect(c.where).toBe("in the profile");
+    expect(c.parts).toEqual({ before: "Led payments APIs with ", mark: "Kubernetes", after: " at scale." });
+    expect(c.removeNote).toBe('Rewrite the profile without "kubernetes"');
+    expect(c.hint).toContain("master CV");
+  });
+
+  it("names each field in plain words and tolerates a missing context", () => {
+    const where = (field: string | null) => findingCards({ findings: [finding({ field, context: null, start: null, end: null })] })[0];
+    expect(where("title").where).toBe("in the title");
+    expect(where("competency").where).toBe("in a competency");
+    expect(where("bullet").where).toBe("in a bullet");
+    expect(where(null).where).toBeNull();
+    expect(where("title").parts).toBeNull();
+  });
+
+  it("offers Remove only when there is a note to send, and always Keep", () => {
+    const cards = findingCards({ findings: [finding(), finding({ id: "interests_present", check: "interests_present", remove_note: null })] });
+    expect(cards.map((c) => c.removeNote !== null)).toEqual([true, false]);
+  });
+
+  it("clears the findings the owner kept", () => {
+    const s = { findings: [finding(), finding({ id: "em_dash:x", check: "em_dash", term: "\u2014" })], acknowledged: ["em_dash:x"] };
+    expect(findingCards(s).map((c) => c.id)).toEqual(["unsupported_terms:kubernetes"]);
+    expect(findingsLine(s)).toBe("1 finding to look at. See What changed.");
+    expect(findingsLine({ findings: [finding()], acknowledged: ["unsupported_terms:kubernetes"] })).toBeNull();
+    expect(findingsLine({})).toBeNull();
+  });
+
+  it("never lets a warning block Approve", () => {
+    expect(reviewState("awaiting_approval").canApprove).toBe(true);     // independent of findings, lint and critique
   });
 
   it("lists every note with who raised it and a plain status", () => {

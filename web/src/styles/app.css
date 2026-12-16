@@ -853,3 +853,11 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
 .decisions__by--rule { background: var(--status-neutral-bg); color: var(--status-neutral-fg); }
 .decisions__sub { display: block; color: var(--text-3); font-size: var(--fs-label); margin-top: 2px; }
 .decisions__row--stack { align-items: flex-start; }
+.finding { padding: var(--space-3) 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--space-2); }
+.finding:first-of-type { border-top: none; }
+.finding__title { margin: 0; font-size: var(--fs-body-sm); font-weight: 600; color: var(--text); }
+.finding__where, .finding__hint { margin: 0; font-size: var(--fs-label); color: var(--text-2); }
+.finding__term { font-family: var(--font-mono, ui-monospace, monospace); background: var(--surface-2); padding: 1px 6px; border-radius: var(--radius-sm); color: var(--text); }
+.finding__ctx { margin: 0; font-size: var(--fs-body-sm); line-height: var(--lh-body-sm); color: var(--text); }
+.finding__mark { background: var(--score-solid-bg); color: var(--score-solid-fg); border-radius: 2px; padding: 0 2px; font-weight: 600; }
+.finding__actions { display: flex; gap: var(--space-2); }

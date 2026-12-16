@@ -13,6 +13,13 @@ export interface SummaryView {
   fit?: { recap?: string | null; angle?: string | null; gaps?: string[] };
   revision_diff?: unknown[];
   notes?: NoteIn[];
+  findings?: FindingIn[];
+  acknowledged?: string[];
+}
+
+export interface FindingIn {
+  id: string; check: string; title: string; term: string | null; field: string | null;
+  context: string | null; start: number | null; end: number | null; remove_note: string | null; hint: string | null;
 }
 
 export interface NoteIn {
@@ -83,6 +90,31 @@ export function decisionRows(s: SummaryView): DecisionRow[] {
     rows.push({ area: "Contact", text: s.contact_profile === "swiss" ? "Swiss details" : "French details", by: "Rule" });
   }
   return rows;
+}
+
+const WHERE: Record<string, string> = {
+  title: "in the title", profile: "in the profile", competency: "in a competency", bullet: "in a bullet",
+};
+
+// One card per finding the owner has not kept: the exact term, where it sits, the text with the term marked.
+export function findingCards(s: SummaryView) {
+  const kept = new Set(s.acknowledged ?? []);
+  return (s.findings ?? []).filter((f) => !kept.has(f.id)).map((f) => ({
+    id: f.id,
+    title: f.title,
+    term: f.term,
+    where: f.field ? (WHERE[f.field] ?? null) : null,
+    parts: f.context && f.start !== null && f.end !== null && f.end > f.start
+      ? { before: f.context.slice(0, f.start), mark: f.context.slice(f.start, f.end), after: f.context.slice(f.end) }
+      : null,
+    removeNote: f.remove_note,
+    hint: f.hint,
+  }));
+}
+
+export function findingsLine(s: SummaryView): string | null {
+  const n = findingCards(s).length;
+  return n ? `${n} finding${n === 1 ? "" : "s"} to look at. See What changed.` : null;
 }
 
 const NOTE_LABEL: Record<string, string> = {

@@ -5,10 +5,10 @@ import { decisionOutcome } from "./fix";
 import { canSendRevision, reviseBody } from "./review";
 
 // Board S054-Revise: one change per line; the agent writes a new version and this one stays viewable.
-export function ReviseSheet({ jobId, gateSeq, onSent, onClose }: {
-  jobId: string; gateSeq: number; onSent: () => void; onClose: () => void;
+export function ReviseSheet({ jobId, gateSeq, initialText = "", onSent, onClose }: {
+  jobId: string; gateSeq: number; initialText?: string; onSent: () => void; onClose: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
