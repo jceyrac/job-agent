@@ -34,4 +34,4 @@ Overall by the pre-written rule: **NO-GO** (one miss). The PO decides.
 2. **GO with the 1.0 % rule relaxed** (for example 4 %).
 3. **NO-GO**, re-plan Option B (the Mac renders).
 
-Nothing below T007 starts until the PO answers.
+**PO decision (2026-12-16): GO**, with criterion 4 restated as a structural check, recorded in `spike-criteria.md` as a PO change after the result. Structural check measured: all met (page count, word sequence, line breaks, page break identical; vertical offset 0.68 mm). The container render is the reference from now on. LibreOffice is pinned in the `cv` target. C1 amended: the runner runs as root with every capability dropped (see `reviews/cto.md`).

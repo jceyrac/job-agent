@@ -131,13 +131,13 @@ Two new user-space tables (data-model.md): `application_runs` and `application_v
 
 ## R10. Hardening the `cv-runner` container (cto C1, C2)
 
-- Compose keys tested by a file test: non-root `user`, `read_only: true`, `tmpfs` for `/tmp` and the LibreOffice profile (`-env:UserInstallation` points into it), `cap_drop: [ALL]`, `security_opt: no-new-privileges`, `mem_limit`, no published ports, no `network_mode: host`. Writable paths: the data volume only.
+- **Amended by the PO after the spike (2026-12-16)**: the volume is root-owned, so the runner runs as **root** with `cap_drop: [ALL]`, `no-new-privileges`, a read-only root filesystem, tmpfs and a memory limit (no volume ownership change on prod). Compose keys tested by a file test: `read_only: true`, `tmpfs` for `/tmp` and the LibreOffice profile (`-env:UserInstallation` points into it), `cap_drop: [ALL]`, `security_opt: no-new-privileges`, `mem_limit`, no published ports, no `network_mode: host`. Writable paths: the data volume only.
 - Subprocess environment allow-list (explicit, in code): the LLM settings, `CV_*`, `JOB_AGENT_API_URL`, `JOB_AGENT_API_TOKEN`, plus the minimum the interpreter needs (`PATH`, `HOME`, `LANG`, `NODE_PATH`). A test runs the driver with a fake `.env` and environment holding a sentinel secret and asserts the subprocess cannot see it. The runner process itself may read `.env` (it already does as a worker).
 - The agent token for the runner is the existing scoped one (`read:me`, `write:me`, `tasks:run`, `ingest` as today for the agent); no new scope.
 
 ## R11. Spike pass criteria (cto C3, written before running it)
 
-Run on a **synthetic** identity, photo and CV fixture (no personal data), once in the `cv` container and once on the Mac with the same generic harness:
+Run on a **synthetic** identity, photo and CV fixture (no personal data), once in the `cv` container and once on the Mac with the same generic harness. (Criterion 4 was restated by the PO after the first run as a structural check; see `spike-criteria.md`. The container render is the reference; LibreOffice is pinned in the `cv` target.)
 
 1. **Page count** equal to the Mac render of the same fixture.
 2. **Carlito embedded** in the PDF, no fallback font (checked from the PDF font table).

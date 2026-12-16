@@ -19,25 +19,26 @@ COPY render/ .
 
 # Heavy, rarely-changing layers FIRST (LibreOffice, Carlito, poppler, python deps),
 # the repo code LAST, so a normal commit rebuilds only the last layers.
+# LibreOffice is PINNED (PO, 2026-12-16): the container render is the reference, so a
+# silent LibreOffice upgrade must not change page layout. Bump the pin deliberately.
 FROM python:3.11-slim AS cv-base
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc libxml2-dev libxslt-dev curl \
-    libreoffice-writer fonts-crosextra-carlito poppler-utils \
+    libreoffice-writer=4:26.8.3.1-0+deb13u1 fonts-crosextra-carlito poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=harness /usr/local/bin/node /usr/local/bin/node
 COPY --from=harness /app/render /app/render
-# Non-root user. HOME is a tmpfs at run time (LibreOffice profile and temp files).
-RUN useradd --system --uid 10001 --home-dir /tmp --shell /usr/sbin/nologin cvrunner
 
 FROM cv-base AS cv
 COPY . .
 RUN pip install --no-deps -e . && mkdir -p /app/data
 ARG GIT_SHA
+# Runs as root with every capability dropped (compose, C1 amended by the PO): the data
+# volume is root-owned. HOME is a tmpfs at run time (LibreOffice profile, temp files).
 ENV GIT_SHA=${GIT_SHA} HOME=/tmp HARNESS_DIR=/app/render NODE_PATH=/app/render/node_modules
-USER cvrunner
 
 # ── Stage 2: Python runtime (no Node) ───────────────────────────────────────
 FROM python:3.11-slim

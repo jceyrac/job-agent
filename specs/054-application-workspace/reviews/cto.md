@@ -53,3 +53,7 @@ The design is sound. Running one graph **segment per task** (start → next stop
 
 ## Next
 PO answers P1–P3 → spec FR-003 amended → `/speckit-tasks` with C1–C7 folded in (spike first, stop at its GO/NO-GO) → evals gate.
+
+## PO amendment to C1 (2026-12-16, after the spike)
+
+The `job_data` volume is root-owned, so a non-root runner cannot write the DB. **C1 amended**: `cv-runner` runs as **root** with `cap_drop: [ALL]`, `security_opt: no-new-privileges:true`, `read_only: true` root filesystem, `tmpfs` for `/tmp` and the LibreOffice profile, a `mem_limit`, and **no ports**. Root without capabilities cannot override file permissions, so it reaches only what its own uid owns (the volume). No volume ownership change on prod.
