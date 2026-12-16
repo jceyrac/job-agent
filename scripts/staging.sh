@@ -217,10 +217,17 @@ up() {
   # 8b. Verify the internal listener is reachable from the staging network (the
   #     worker's path). A host firewall (ufw) that drops container→gateway traffic
   #     must fail loudly here, not as a silent 000/401 later.
-  local code
-  code="$(docker run --rm --network "$NETWORK" --add-host host.docker.internal:host-gateway \
-          "$IMAGE" curl -m 8 -s -o /dev/null -w '%{http_code}' \
-          "http://host.docker.internal:${API_INTERNAL_PORT}/health" 2>/dev/null || true)"
+  # The listener needs a few seconds to start (it opens the staging DB and runs the migrations
+  # first, longer since spec 054 added tables), so retry for up to ~60 s before calling it a
+  # firewall problem. The first two 054 stagings failed here on a cold start with a rule in place.
+  local code="" attempt
+  for attempt in $(seq 1 20); do
+    code="$(docker run --rm --network "$NETWORK" --add-host host.docker.internal:host-gateway \
+            "$IMAGE" curl -m 8 -s -o /dev/null -w '%{http_code}' \
+            "http://host.docker.internal:${API_INTERNAL_PORT}/health" 2>/dev/null || true)"
+    [ "$code" = "200" ] && break
+    sleep 3
+  done
   if [ "$code" != "200" ]; then
     die "internal listener :${API_INTERNAL_PORT} is not reachable from the staging network (got '${code:-no response}') — check the host firewall allows container→gateway traffic."
   fi

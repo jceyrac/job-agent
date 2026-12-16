@@ -123,3 +123,9 @@ def test_staging_down_removes_the_runner_container_and_image():
     s = _staging()
     assert 'docker rm -f "$CV_CONTAINER"' in s and 'docker rmi "$CV_IMAGE"' in s
     assert "leftover: container $CV_CONTAINER" in s and "leftover: image $CV_IMAGE" in s
+
+
+def test_staging_waits_for_the_internal_listener_before_blaming_the_firewall():
+    s = _staging()
+    block = s[s.index("The listener needs a few seconds"):s.index("is not reachable from the staging network")]
+    assert "seq 1 20" in block and "sleep 3" in block and 'break' in block
