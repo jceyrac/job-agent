@@ -84,6 +84,47 @@ services:
         max-size: "10m"
         max-file: "5"
 
+  # CV preparation from the app (spec 054). Parses job ads and runs Node + LibreOffice, so it is
+  # hardened (cto C1, amended by the PO after the spike): root WITHOUT capabilities (the data volume
+  # is root-owned, so a non-root user could not write it), a read-only root filesystem, a tmpfs for
+  # scratch and the LibreOffice profile, a memory limit, no published ports, one volume.
+  cv-runner:
+    build:
+      context: .
+      target: cv
+    container_name: job-cv-runner
+    command: python -m core.worker --types cv_prepare,cv_resume
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    tmpfs:
+      - /tmp:size=512m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - job_data:/app/data
+    env_file:
+      - .env
+    environment:
+      - JOB_AGENT_DATA_DIR=/app/data
+      - JOB_AGENT_REQUIRE_DB=1
+      # Internal listener (api-internal) — identity headers are stripped there.
+      - JOB_AGENT_API_URL=http://host.docker.internal:8600
+      # The agent reads the master through the API; it never sees a master file from the host.
+      - CV_MASTER_SOURCE=api
+      - CV_PIPELINE_DIR=/app/data/cv_pipeline
+      - CV_OUTPUT_DIR=/app/data/cv_outputs
+      - CV_AGENT_CHECKPOINT_DB=/app/data/cv_agent_checkpoints.sqlite
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
   agent:
     build: .
     container_name: job-agent

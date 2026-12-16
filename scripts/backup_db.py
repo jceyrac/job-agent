@@ -22,6 +22,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tarfile
 from datetime import datetime, timezone
 
 CORE_TABLES = (
@@ -93,6 +94,35 @@ def table_counts(path: str) -> dict[str, int]:
         conn.close()
 
 
+CV_DIRS = ("cv_outputs", "cv_versions")      # spec 054: what was sent is the record
+_CACHE_DIR = "pages"                          # rebuildable page images: never backed up
+
+
+def backup_cv_files(data_dir: str, dst: str) -> tuple[int, int] | None:
+    """Archive ``cv_outputs/`` and ``cv_versions/`` (minus every ``pages/`` cache) into ``dst``.
+
+    Returns ``(size_bytes, file_count)``, or ``None`` when neither directory exists (nothing is
+    written then). The data is the owner's own CVs: it gets the same protection as the DB backup.
+    """
+    present = [d for d in CV_DIRS if os.path.isdir(os.path.join(data_dir, d))]
+    if not present:
+        return None
+    count = 0
+
+    def keep(info: tarfile.TarInfo):
+        nonlocal count
+        if _CACHE_DIR in info.name.split("/"):
+            return None
+        if info.isfile():
+            count += 1
+        return info
+
+    with tarfile.open(dst, "w:gz") as tar:
+        for d in present:
+            tar.add(os.path.join(data_dir, d), arcname=d, filter=keep)
+    return os.path.getsize(dst), count
+
+
 def build_manifest(timestamp: str, git_ref: str, files: dict, counts: dict) -> dict:
     """Assemble the manifest dict (FR-003)."""
     return {
@@ -130,6 +160,7 @@ def prune_backups(backup_dir: str, keep: int) -> list[str]:
         for filename in (
             f"jobs_{stem}.db",
             f"cv_agent_checkpoints_{stem}.sqlite",
+            f"cv_files_{stem}.tar.gz",
             f"manifest_{stem}.json",
         ):
             path = os.path.join(backup_dir, filename)
@@ -200,6 +231,20 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"notice: checkpoints DB absent, skipping: {checkpoints}")
         files["checkpoints"] = None
+
+    # CV files (spec 054): outputs and versions, without the rebuildable page cache.
+    data_dir = os.path.dirname(os.path.abspath(args.db))
+    cv_dst = os.path.join(args.backup_dir, f"cv_files_{stamp}.tar.gz")
+    try:
+        cv = backup_cv_files(data_dir, cv_dst)
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERROR: cv files backup failed: {exc}", file=sys.stderr)
+        return 1
+    if cv is None:
+        print("notice: no cv_outputs/ or cv_versions/, skipping the CV files archive")
+        files["cv_files"] = None
+    else:
+        files["cv_files"] = {"path": os.path.basename(cv_dst), "size_bytes": cv[0], "file_count": cv[1]}
 
     manifest = build_manifest(iso, git_ref, files, counts)
     manifest_path = os.path.join(args.backup_dir, f"manifest_{stamp}.json")

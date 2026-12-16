@@ -40,7 +40,7 @@ echo "=== Rebuilding images (all services) ==="
 # Build every service by name — not by profile.
 # Profiles (e.g. "manual" on agent) bypass `docker compose build`
 # with no args, so listing names explicitly guarantees nothing is skipped.
-docker compose build --build-arg GIT_SHA="$(git rev-parse HEAD)" tracker agent api api-internal worker
+docker compose build --build-arg GIT_SHA="$(git rev-parse HEAD)" tracker agent api api-internal worker cv-runner
 
 echo "=== Verifying images are current ==="
 # Check that the agent image was built within the last 5 minutes (this run).
@@ -54,9 +54,10 @@ echo "  agent image built: $AGENT_CREATED"
 TRACKER_CREATED=$(docker image inspect job-agent-tracker --format '{{.Created}}' 2>/dev/null)
 echo "  tracker image built: $TRACKER_CREATED"
 
-echo "=== Stopping writers (worker + agent) before the migration ==="
+echo "=== Stopping writers (worker + agent + cv-runner) before the migration ==="
 # Order (lesson of the 052 deploy): backup (above) -> stop writers -> migrate -> drift audit -> switch.
-docker compose stop worker agent || true
+# The cv-runner (spec 054) writes the DB and the checkpointer too, so it stops with the others.
+docker compose stop worker agent cv-runner || true
 
 echo "=== Migrating: the new image's storage init (additive, idempotent) ==="
 # Applies SCHEMA + the additive migrations (new tables, nullable columns) to the live DB,
@@ -103,6 +104,9 @@ docker compose up -d api api-internal
 
 echo "=== Starting worker (task queue consumer) ==="
 docker compose up -d worker
+
+echo "=== Starting cv-runner (CV preparation consumer; idle until cv_prepare_enabled) ==="
+docker compose up -d cv-runner
 
 echo "=== Deploy complete ==="
 docker compose ps

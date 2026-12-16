@@ -78,3 +78,38 @@ def test_storage_init_refuses_a_missing_db_instead_of_creating_one(tmp_path):
     p = _py("scripts.storage_init", "--db", str(tmp_path / "nope.db"))
     assert p.returncode == 2
     assert not (tmp_path / "nope.db").exists()
+
+
+# ── spec 054: the cv-runner joins the order ─────────────────────────────────
+
+def test_cv_runner_is_built_by_name_stopped_with_the_writers_and_started_last():
+    build = _at("docker compose build --build-arg")
+    assert "cv-runner" in DEPLOY[build:DEPLOY.index("\n", build)]
+    stop = _at("docker compose stop worker agent cv-runner")
+    init = _at("scripts.storage_init")
+    assert stop < init                                   # it writes the DB and checkpointer: stopped before the migration
+    worker_up = _at("docker compose up -d worker")
+    runner_up = _at("docker compose up -d cv-runner")
+    assert worker_up < runner_up < _at("docker compose ps")
+
+
+def test_the_order_on_a_pre_054_db_copy_clears_the_audit(tmp_path):
+    path = str(tmp_path / "pre054.db")
+    JobStorage(path)
+    conn = sqlite3.connect(path)
+    conn.execute("DROP TABLE application_runs")
+    conn.execute("DROP TABLE application_versions")
+    conn.execute("DROP TABLE cv_identity")
+    conn.execute("ALTER TABLE job_applications DROP COLUMN approved_version")
+    conn.execute("INSERT INTO jobs (id, title, company, source, first_seen, last_seen) "
+                 "VALUES ('j1', 'Title', 'Co', 's', '2026-01-01', '2026-01-01')")
+    conn.commit()
+    conn.close()
+    before = _py("scripts.schema_drift_audit", "--db", path)
+    assert before.returncode == 1
+    assert "application_runs: missing_table" in before.stdout
+    assert "job_applications.approved_version: missing_column" in before.stdout
+    assert _py("scripts.storage_init", "--db", path).returncode == 0
+    after = _py("scripts.schema_drift_audit", "--db", path)
+    assert after.returncode == 0, after.stdout
+    assert _py("scripts.storage_init", "--db", path).returncode == 0
