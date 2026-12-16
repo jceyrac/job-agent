@@ -45,6 +45,7 @@ from core import llm
 from core import paths
 from core.cv_agent import api_client as api
 from core.cv_agent import renderer
+from core.cv_agent.app_gate import proceed_decision
 from core.cv_agent.graph import compile_graph
 from core.cv_agent.notes import split_notes
 
@@ -220,28 +221,19 @@ def prompt_analysis_gate(payload) -> dict:
         if choice in ("1", "proceed", "p"):
             title = _require_field("Job title", job_title)
             company = _require_field("Company", job_company)
-            out = {"decision": "proceed", "user_directives": ""}
-            if title != job_title:
-                out["title"] = title
-            if company != job_company:
-                out["company"] = company
-            return out
+            return proceed_decision(
+                "", title=title if title != job_title else "",
+                company=company if company != job_company else "")
         if choice in ("2", "adjust", "a"):
             directives = _read_multiline("Directives (free text)")
-            out = {"decision": "proceed", "user_directives": directives}
             profile = input("Override profile [swiss/french, Enter to keep]: ").strip().lower()
-            if profile in ("swiss", "french"):
-                out["proposed_profile"] = profile
             company = _require_field("Company", job_company, allow_keep=True)
-            if company != job_company:
-                out["company"] = company
             title = _require_field("Job title", job_title, allow_keep=True)
-            if title != job_title:
-                out["title"] = title
             cv_title = input("CV header title [Enter to let the agent adapt it to the role]: ").strip()
-            if cv_title:
-                out["title_override"] = cv_title
-            return out
+            return proceed_decision(
+                directives, title=title if title != job_title else "",
+                company=company if company != job_company else "",
+                proposed_profile=profile, title_override=cv_title)
         if choice in ("3", "abort", "q"):
             return {"decision": "abort", "user_directives": ""}
         print("   (enter 1 / 2 / 3)")
@@ -391,11 +383,7 @@ def _run_fresh(args) -> int:
                 payload = _interrupt_payload(snapshot)
                 if node == "analysis_gate":
                     if args.auto:
-                        decision = {
-                            "decision": "proceed",
-                            "user_directives": args.directives or "",
-                            "title_override": "",
-                        }
+                        decision = proceed_decision(args.directives or "", always_title_override=True)
                         app.invoke(Command(resume=decision), config)
                     else:
                         app.invoke(Command(resume=prompt_analysis_gate(payload)), config)
