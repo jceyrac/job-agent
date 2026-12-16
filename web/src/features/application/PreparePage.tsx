@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
 import { CURRENT_STEP_HINT, LEAVE_NOTE, pollInterval, startedAgo, stepList } from "./preparation";
 import { FixPanel } from "./FixPanel";
@@ -11,6 +11,7 @@ import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
 // a run waiting on missing details shows the Fix form in place of the steps.
 export function PreparePage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const job = useWorkspaceJob(id);
   const [prep, setPrep] = useState<Preparation | null>(null);
   const [failed, setFailed] = useState(false);
@@ -22,6 +23,9 @@ export function PreparePage() {
   useEffect(() => { load(); }, [load]);
 
   const run = prep?.run ?? null;
+  useEffect(() => {
+    if (run?.status === "awaiting_approval") navigate(`/jobs/${id}/review`, { replace: true });
+  }, [run?.status, id, navigate]);
   const every = pollInterval(run);
   useEffect(() => {
     if (every == null) return;

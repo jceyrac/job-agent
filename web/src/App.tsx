@@ -8,6 +8,7 @@ import { FeedPage } from "./features/feed/FeedPage";
 import { JobPage } from "./features/feed/JobPage";
 import { ApplicationsPage } from "./features/applications/ApplicationsPage";
 import { PreparePage } from "./features/application/PreparePage";
+import { ReviewPage } from "./features/application/ReviewPage";
 import { MasterCvPage } from "./features/master-cv/MasterCvPage";
 import { EditRolePage } from "./features/master-cv/EditRolePage";
 import { EditTextPage } from "./features/master-cv/EditTextPage";
@@ -85,6 +86,7 @@ export function App() {
             <Route path="/" element={<FeedPage />} />
             <Route path="/jobs/:id" element={<JobPage />} />
             <Route path="/jobs/:id/prepare" element={<PreparePage />} />
+            <Route path="/jobs/:id/review" element={<ReviewPage />} />
             <Route path="/applications" element={<ApplicationsPage />} />
             <Route
               path="/network"

@@ -289,6 +289,8 @@ export const api = {
     postJson(`/v1/me/jobs/${id}/preparation/decision`, body),
   retryPreparation: async (id: string): Promise<{ status: number; body: unknown }> =>
     postJson(`/v1/me/jobs/${id}/preparation/retry`, {}),
+  versionDetail: (id: string, n: number) =>
+    get<components["schemas"]["VersionDetail"]>(`/v1/me/jobs/${id}/versions/${n}`),
   setNote: (id: string, note: string) =>
     send<{ notes: string | null }>("PUT", `/v1/me/jobs/${id}/note`, { note }),
 };
