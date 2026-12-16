@@ -254,3 +254,24 @@ def test_an_unexpected_error_is_logged_as_frames_only(capsys, monkeypatch):
     cap = capsys.readouterr()
     assert "cv_agent: unexpected FileNotFoundError at" in cap.out and "test_cv_driver.py" in cap.out
     assert "SECRET-MASTER-TEXT" not in cap.err + cap.out
+
+
+def test_the_last_step_is_announced_even_when_the_checkpoint_lags_the_stream(capsys):
+    """CI flake: with async durability get_state can be one step behind the last chunk."""
+    from types import SimpleNamespace
+    from core.cv_agent import driver
+
+    class LaggyApp:
+        def __init__(self):
+            self.reads = 0
+
+        def get_state(self, _cfg):
+            self.reads += 1
+            # inside the loop the state still says "publish is next"; once the stream has ended it is final
+            return SimpleNamespace(next=("approval_gate",) if self.reads > 1 else ("publish",))
+
+    seg = driver._Segment.__new__(driver._Segment)
+    seg.config, seg.step = {}, None
+    seg._track(LaggyApp(), iter([{"lint": {}}]))
+    steps = [json.loads(l[len("CV_EVENT "):])["step"] for l in capsys.readouterr().out.splitlines() if l.startswith("CV_EVENT ")]
+    assert steps == ["rendering", "approval"]

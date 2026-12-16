@@ -98,9 +98,15 @@ class _Segment:
     def _track(self, app, stream) -> None:
         """Consume a graph stream, announcing the step of the node about to run."""
         for _chunk in stream:
-            nxt = app.get_state(self.config).next
-            if nxt and nxt[0] in _STEP_OF_NODE:
-                self.step_to(_STEP_OF_NODE[nxt[0]])
+            self._announce(app)
+        # The checkpoint of the last step can land after its chunk (async durability), so the state read
+        # inside the loop may be one step behind: read it once more when the stream has ended.
+        self._announce(app)
+
+    def _announce(self, app) -> None:
+        nxt = app.get_state(self.config).next
+        if nxt and nxt[0] in _STEP_OF_NODE:
+            self.step_to(_STEP_OF_NODE[nxt[0]])
 
     # -- gates ---------------------------------------------------------------
 
