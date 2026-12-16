@@ -120,3 +120,13 @@ def test_every_note_is_listed_with_who_raised_it_and_a_plain_status():
 
 def test_a_review_without_notes_has_an_empty_list():
     assert cv_summary.build_summary(review_for(master()), 2, master())["notes"] == []
+
+
+def test_the_summary_carries_one_finding_per_failed_check_and_an_empty_acknowledged_list():
+    r = review_for(master())
+    r["lint"] = [{"id": "unsupported_terms", "status": "fail", "detail": "zeppelin"},
+                 {"id": "em_dash", "status": "pass", "detail": ""}]
+    r["cv"]["profile"] = "Flew a zeppelin"
+    s = cv_summary.build_summary(r, 2, master())
+    assert [f["id"] for f in s["findings"]] == ["unsupported_terms:zeppelin"]
+    assert s["findings"][0]["field"] == "profile" and s["acknowledged"] == []

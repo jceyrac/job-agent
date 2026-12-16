@@ -37,6 +37,9 @@ def split_notes(text: str) -> list[str]:
 _QUOTED = r'["“”«»]'
 _REMOVE_RE = re.compile(
     r'^\s*(?:remove|drop|no)\s+' + _QUOTED + r'(.+?)' + _QUOTED + r'\s*$', re.IGNORECASE)
+_WITHOUT_RE = re.compile(
+    r'^\s*(?:rewrite|reword|rephrase)\s+the\s+(?:profile|title|summary)\s+without\s+' + _QUOTED + r'(.+?)' + _QUOTED + r'\s*$',
+    re.IGNORECASE)
 _REPLACE_ARROW_RE = re.compile(
     r'^\s*' + _QUOTED + r'(.+?)' + _QUOTED + r'\s*→\s*' + _QUOTED + r'(.+?)' + _QUOTED + r'\s*$')
 _REPLACE_WITH_RE = re.compile(
@@ -47,6 +50,9 @@ _REPLACE_WITH_RE = re.compile(
 def _parse_intent(text: str):
     """Return ("remove", x) | ("replace", x, y) | None for a note item."""
     m = _REMOVE_RE.match(text)
+    if m:
+        return ("remove", m.group(1))
+    m = _WITHOUT_RE.match(text)
     if m:
         return ("remove", m.group(1))
     m = _REPLACE_ARROW_RE.match(text)

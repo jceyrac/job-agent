@@ -12,7 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
 from core.cv_agent.app_gate import decide_analysis
-from core.storage import ApplicationRunActive, IllegalTransition, JobStorage, StaleGate
+from core.storage import (ApplicationRunActive, FindingNotFound, IllegalTransition, JobStorage, StaleGate,
+                          VersionNotFound)
 
 from core import paths
 from api import schemas
@@ -284,6 +285,22 @@ def version_detail(
     _: AuthContext = Depends(read_me),
 ) -> schemas.VersionDetail:
     v = _version_or_404(db, job_id, n)
+    return schemas.VersionDetail(**version_model(v).model_dump(), summary=v.get("summary") or {})
+
+
+@router.post("/jobs/{job_id}/versions/{n}/findings/keep", response_model=schemas.VersionDetail)
+def keep_finding(
+    job_id: str, n: int, body: schemas.KeepFinding,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
+) -> schemas.VersionDetail:
+    """"Keep it": the owner accepts a finding on this version. It never touches approval."""
+    try:
+        v = db.acknowledge_version_finding(job_id, n, body.finding_id)
+    except (VersionNotFound, FindingNotFound):
+        raise HTTPException(status_code=404, detail="Finding not found")
+    log_write(request, auth, resource_id=job_id, status=200)
     return schemas.VersionDetail(**version_model(v).model_dump(), summary=v.get("summary") or {})
 
 

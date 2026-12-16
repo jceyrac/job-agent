@@ -45,7 +45,7 @@ USER_SPACE_METHODS = (
     "get_latest_application_runs", "stop_application_run",
     "create_application_run", "transition_application_run", "set_application_run_step",
     "open_application_gate", "decide_application_gate", "add_application_version",
-    "next_application_version", "list_application_versions", "get_application_version",
+    "next_application_version", "list_application_versions", "get_application_version", "acknowledge_version_finding",
     "approve_application_version",
     # contacts
     "upsert_contact", "get_company_contacts", "get_contact", "get_all_contacts",

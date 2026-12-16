@@ -628,6 +628,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/jobs/{job_id}/versions/{n}/findings/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Finding
+         * @description "Keep it": the owner accepts a finding on this version. It never touches approval.
+         */
+        post: operations["keep_finding_v1_me_jobs__job_id__versions__n__findings_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/jobs/{job_id}/versions/{n}/file/{kind}": {
         parameters: {
             query?: never;
@@ -1820,6 +1840,11 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "new" | "queued" | "ready" | "applied" | "interviewing" | "offer" | "rejected" | "withdrawn" | "archived" | "expired";
+        /** KeepFinding */
+        KeepFinding: {
+            /** Finding Id */
+            finding_id: string;
+        };
         /**
          * KeyFacts
          * @description The deterministic key facts (spec 050) — only the ones stated.
@@ -3838,6 +3863,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_finding_v1_me_jobs__job_id__versions__n__findings_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepFinding"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -5,6 +5,7 @@ photo) and the pinned master CV content. The result is user-space document data:
 version row and served to the owner, never logged.
 """
 from __future__ import annotations
+from core.cv_findings import build_findings
 
 
 def _norm(s) -> str:
@@ -50,6 +51,8 @@ def build_summary(review: dict, master_version: int | None, master: dict | None 
         "fit": {"recap": fit.get("fit_recap"), "angle": fit.get("angle"), "gaps": gaps},
         "revision_diff": list(review.get("revision_diff") or []),
         "notes": _notes(review),
+        "findings": build_findings(review),
+        "acknowledged": [],
     }
 
 

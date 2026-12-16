@@ -436,3 +436,50 @@ def test_the_second_device_sees_already_decided_on_approval(reviewed):
 
 def test_a_fix_answer_to_an_approval_gate_is_already_decided(reviewed):
     assert decide(reviewed, {"gate_seq": 1, "kind": "fix", "company": "X"}).status_code == 409
+
+
+# ── findings: "Keep it" is stored on the version (spec 054 addition) ────────
+
+def with_findings(api_env, ids=("unsupported_terms:zeppelin", "em_dash:x")):
+    v = api_env.db.get_application_version("job-2", 1)
+    s = dict(v["summary"], findings=[{"id": i, "check": i.split(":")[0]} for i in ids], acknowledged=[])
+    with api_env.db._conn() as conn:
+        conn.execute("UPDATE application_versions SET summary = ? WHERE user_id = 'user-a' AND job_id = 'job-2' AND version = 1",
+                     (json.dumps(s),))
+
+
+def keep(api_env, finding_id, n=1):
+    return api_env.client.post(f"/v1/me/jobs/job-2/versions/{n}/findings/keep", headers=hdr(api_env),
+                               json={"finding_id": finding_id})
+
+
+def test_keeping_a_finding_clears_it_on_that_version_and_is_idempotent(reviewed):
+    with_findings(reviewed)
+    r = keep(reviewed, "unsupported_terms:zeppelin")
+    assert r.status_code == 200 and r.json()["summary"]["acknowledged"] == ["unsupported_terms:zeppelin"]
+    again = keep(reviewed, "unsupported_terms:zeppelin")
+    assert again.status_code == 200 and again.json()["summary"]["acknowledged"] == ["unsupported_terms:zeppelin"]
+    assert get(reviewed, "/versions/1").json()["summary"]["acknowledged"] == ["unsupported_terms:zeppelin"]
+
+
+def test_keeping_an_unknown_finding_or_version_is_404_and_changes_nothing(reviewed):
+    with_findings(reviewed)
+    assert keep(reviewed, "nope").status_code == 404
+    assert keep(reviewed, "em_dash:x", n=9).status_code == 404
+    assert get(reviewed, "/versions/1").json()["summary"]["acknowledged"] == []
+
+
+def test_keeping_needs_write_scope_and_another_user_cannot(reviewed):
+    with_findings(reviewed)
+    ro = {"Authorization": f"Bearer {reviewed.make_token(['read:me'])}"}
+    assert reviewed.client.post("/v1/me/jobs/job-2/versions/1/findings/keep", headers=ro,
+                                json={"finding_id": "em_dash:x"}).status_code == 403
+    other = {"Authorization": f"Bearer {reviewed.make_token(['read:me', 'write:me'], user_id='user-b')}"}
+    assert reviewed.client.post("/v1/me/jobs/job-2/versions/1/findings/keep", headers=other,
+                                json={"finding_id": "em_dash:x"}).status_code == 404
+
+
+def test_keeping_a_finding_never_blocks_or_changes_approval(reviewed):
+    with_findings(reviewed)
+    keep(reviewed, "em_dash:x")
+    assert decide(reviewed, {"gate_seq": 1, "kind": "approve", "version": 1}).status_code == 200

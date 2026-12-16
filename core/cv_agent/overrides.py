@@ -67,6 +67,8 @@ def parse_line(line: str):
     low = (line or "").strip().lower()
     if not low:
         return None
+    if re.match(r"^(rewrite|reword|rephrase|r[ée][ée]cri\w*)\b", low):
+        return {"op": "other", "target": ""}        # a text note for the writer; no classifier call
     if re.search(rf"\b({_SHORTEN})\b", low):
         if re.search(rf"\b({_TITLE})\b", low):
             return {"op": "shorten_title", "target": "title", "lines": None}

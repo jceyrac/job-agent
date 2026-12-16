@@ -647,6 +647,10 @@ class VersionNotFound(Exception):
     """No such application version for this user and job."""
 
 
+class FindingNotFound(Exception):
+    """The version has no such finding (spec 054, "Keep it")."""
+
+
 class AlreadyApproved(Exception):
     """The job already has its one approved version (set once, never cleared)."""
 
@@ -4056,6 +4060,28 @@ class JobStorage:
             row = conn.execute("SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? "
                                "AND version = ?", (self.user_id, job_id, version)).fetchone()
             return self._version_row(row) if row else None
+
+    def acknowledge_version_finding(self, job_id: str, version: int, finding_id: str) -> dict:
+        """"Keep it": record on the version that the owner accepts a finding. Idempotent; the version
+        is otherwise immutable, only ``summary.acknowledged`` grows, and approval is never affected."""
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? "
+                               "AND version = ?", (self.user_id, job_id, version)).fetchone()
+            if row is None:
+                raise VersionNotFound(f"v{version}")
+            summary = json.loads(row["summary"]) if row["summary"] else {}
+            if finding_id not in {f.get("id") for f in summary.get("findings") or []}:
+                raise FindingNotFound(finding_id)
+            ack = list(summary.get("acknowledged") or [])
+            if finding_id not in ack:
+                ack.append(finding_id)
+                summary["acknowledged"] = ack
+                conn.execute("UPDATE application_versions SET summary = ? WHERE user_id = ? AND job_id = ? "
+                             "AND version = ?", (json.dumps(summary, ensure_ascii=False), self.user_id, job_id, version))
+            return self._version_row(conn.execute(
+                "SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? AND version = ?",
+                (self.user_id, job_id, version)).fetchone())
 
     def approve_application_version(self, job_id: str, version: int) -> dict:
         """Mark the job's one approved version (set once, never cleared) and record it on the

@@ -1033,6 +1033,10 @@ class ApplicationVersion(ApiModel):
     page_count: int
 
 
+class KeepFinding(ApiModel):
+    finding_id: str
+
+
 class VersionDetail(ApplicationVersion):
     summary: dict[str, Any] = {}
 

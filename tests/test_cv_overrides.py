@@ -41,6 +41,7 @@ def test_rules_parse_the_verbs_in_english_and_french():
     assert p("raccourcis le profil à 3 lignes")["op"] == "shorten_profile"
     assert p("Shorten the title")["op"] == "shorten_title"
     assert p("make it sound more confident") is None
+    assert p('Rewrite the profile without "kubernetes"') == {"op": "other", "target": ""}   # text note: no classifier call
 
 
 def test_the_target_words_drop_the_noise():
@@ -163,3 +164,9 @@ def test_scrub_dashes_removes_every_em_dash():
     assert ov.scrub_text("Led payments — and APIs", sep=", ") == "Led payments, and APIs"
     assert ov.scrub_text("Senior PM — Payments", sep=" | ") == "Senior PM | Payments"
     assert ov.scrub_text("2020 – 2022", sep=", ") == "2020 – 2022"      # en dash untouched
+
+
+def test_a_rewrite_without_note_is_checked_deterministically_against_the_rendered_cv():
+    from core.cv_agent.notes import note_status
+    assert note_status('Rewrite the profile without "kubernetes"', "led apis at scale") == "applied"
+    assert note_status('Rewrite the profile without "kubernetes"', "led kubernetes at scale") == "open"

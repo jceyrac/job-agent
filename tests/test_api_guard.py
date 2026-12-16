@@ -73,7 +73,7 @@ ALLOW_LIST = frozenset({
     # ── spec 054 preparation (reads and the run/enqueue seam) ──
     "get_latest_application_runs", "get_cv_worker_heartbeat", "get_active_application_run",
     "get_latest_application_run", "create_application_run", "list_application_versions",
-    "transition_application_run", "stop_application_run", "decide_application_gate", "get_application_version",
+    "transition_application_run", "stop_application_run", "decide_application_gate", "get_application_version", "acknowledge_version_finding",
 })
 
 # Platform/pipeline writes the API must never call (spec 042, FR-005). Named so

@@ -2587,6 +2587,73 @@
         }
       }
     },
+    "/v1/me/jobs/{job_id}/versions/{n}/findings/keep": {
+      "post": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Keep Finding",
+        "description": "\"Keep it\": the owner accepts a finding on this version. It never touches approval.",
+        "operationId": "keep_finding_v1_me_jobs__job_id__versions__n__findings_keep_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "N"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepFinding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/jobs/{job_id}/versions/{n}/file/{kind}": {
       "get": {
         "tags": [
@@ -5907,6 +5974,20 @@
           "expired"
         ],
         "title": "JobStatus"
+      },
+      "KeepFinding": {
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "finding_id"
+        ],
+        "title": "KeepFinding"
       },
       "KeyFacts": {
         "properties": {
