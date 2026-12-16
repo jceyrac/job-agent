@@ -139,20 +139,22 @@ def test_one_active_run_per_job(db):
 
 
 def test_one_active_run_per_job_under_two_connections(path):
-    results, barrier = [], threading.Barrier(2)
+    results, barrier = [], threading.Barrier(2, timeout=30)
+    stores = [JobStorage(path, user_id="user-a") for _ in range(2)]     # built here: no migration race in a thread
 
-    def go():
-        d = JobStorage(path, user_id="user-a")
-        barrier.wait()
+    def go(d):
         try:
+            barrier.wait()
             results.append(("ok", d.create_application_run("job1")["id"]))
         except st.ApplicationRunActive:
             results.append(("dup", None))
+        except Exception as exc:                                         # a failure must not hang the join
+            results.append(("error", repr(exc)))
 
-    ts = [threading.Thread(target=go) for _ in range(2)]
+    ts = [threading.Thread(target=go, args=(d,)) for d in stores]
     [t.start() for t in ts]
-    [t.join() for t in ts]
-    assert sorted(k for k, _ in results) == ["dup", "ok"]
+    [t.join(timeout=60) for t in ts]
+    assert sorted(k for k, _ in results) == ["dup", "ok"], results
 
 
 def test_isolation_between_users(path):
