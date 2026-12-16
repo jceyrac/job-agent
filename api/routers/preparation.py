@@ -4,14 +4,17 @@ Handlers only enqueue a ``cv_prepare`` task and read run state: no LLM call and 
 (the cv-runner container does that). The user comes from the token (``get_user_db``). Error bodies
 use the standard envelope and never echo directions or document text.
 """
+import glob
+import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from core.cv_agent.app_gate import decide_analysis
 from core.storage import ApplicationRunActive, IllegalTransition, JobStorage, StaleGate
 
+from core import paths
 from api import schemas
 from api.deps import AuthContext, get_user_db, require_scope
 from api.write_log import log_write
@@ -23,6 +26,7 @@ write_me = require_scope("write:me")
 tasks_run = require_scope("tasks:run")
 
 MAX_DIRECTIONS = 2000
+MAX_NOTES = 4000
 HEARTBEAT_FRESH = timedelta(seconds=60)
 
 _PLAIN = {
@@ -30,6 +34,10 @@ _PLAIN = {
     "no_master": "Import or fix your master CV first.",
     "no_identity": "Import your CV identity first.",
 }
+
+
+def data_root() -> str:
+    return paths.DATA_DIR
 
 
 def flag_on(db: JobStorage, key: str) -> bool:
@@ -167,6 +175,29 @@ def decision(
     try:
         if body.kind == "stop":
             run = db.stop_application_run(run["id"], body.gate_seq)
+        elif body.kind in ("approve", "revise"):
+            if body.gate_seq is None:
+                raise HTTPException(status_code=422, detail="gate_seq is required")
+            if run["status"] != "awaiting_approval" or run["gate_seq"] != body.gate_seq:
+                return already_decided(db, job_id)
+            if body.kind == "approve":
+                latest = (db.list_application_versions(job_id) or [None])[0]
+                if body.version is None:
+                    raise HTTPException(status_code=422, detail="version is required")
+                if latest is None or body.version != latest["version"]:
+                    return JSONResponse(status_code=409, content={
+                        "error": "not_latest", "message": "Only the latest version can be approved.",
+                        "run": run_model(run).model_dump(mode="json")})
+                answer = {"kind": "approve", "version": body.version}
+            else:
+                notes = (body.notes or "").strip()
+                if not notes or len(notes) > MAX_NOTES:
+                    return JSONResponse(status_code=422, content={
+                        "error": "validation_error", "message": "Say what should change (up to 4000 characters).",
+                        "fields": ["notes"]})
+                answer = {"kind": "revise", "notes": notes}
+            run = db.decide_application_gate(run["id"], body.gate_seq, answer)
+            enqueue_for(db, run)
         else:
             if body.gate_seq is None:
                 raise HTTPException(status_code=422, detail="gate_seq is required")
@@ -226,3 +257,67 @@ def preparation(
     return schemas.Preparation(run=run_model(run) if run else None,
                                versions=[version_model(v) for v in versions],
                                approved_version=approved, service=service_state(db))
+
+
+# ── review: one version, its files and its page images ───────────────────────
+
+def _version_or_404(db: JobStorage, job_id: str, n: int) -> dict:
+    v = db.get_application_version(job_id, n)
+    if v is None:
+        raise HTTPException(status_code=404, detail="Version not found")
+    return v
+
+
+def _stored(v: dict, pattern: str) -> str:
+    """The one stored file of a version. Nothing in the path comes from the request."""
+    base = os.path.realpath(os.path.join(data_root(), v["rel_dir"]))
+    found = glob.glob(os.path.join(glob.escape(base), pattern))
+    if len(found) != 1 or not os.path.isfile(found[0]):
+        raise HTTPException(status_code=404, detail="File not found")
+    return found[0]
+
+
+@router.get("/jobs/{job_id}/versions/{n}", response_model=schemas.VersionDetail)
+def version_detail(
+    job_id: str, n: int,
+    db: JobStorage = Depends(get_user_db),
+    _: AuthContext = Depends(read_me),
+) -> schemas.VersionDetail:
+    v = _version_or_404(db, job_id, n)
+    return schemas.VersionDetail(**version_model(v).model_dump(), summary=v.get("summary") or {})
+
+
+@router.get("/jobs/{job_id}/versions/{n}/file/{kind}",
+            responses={200: {"content": {"application/pdf": {}, "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}}})
+def version_file(
+    job_id: str, n: int, kind: schemas.CvFileKind,
+    db: JobStorage = Depends(get_user_db),
+    _: AuthContext = Depends(read_me),
+) -> Response:
+    v = _version_or_404(db, job_id, n)
+    path = _stored(v, "*.pdf" if kind.value == "pdf" else "*.docx")
+    with open(path, "rb") as f:
+        data = f.read()
+    media = "application/pdf" if kind.value == "pdf" else \
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    return Response(content=data, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{os.path.basename(path)}"',
+        "Cache-Control": "private, no-store",
+        "ETag": f'"{v["pdf_sha256"] if kind.value == "pdf" else v["docx_sha256"]}"'})
+
+
+@router.get("/jobs/{job_id}/versions/{n}/pages/{p}", responses={200: {"content": {"image/png": {}}}})
+def version_page(
+    job_id: str, n: int, p: int,
+    db: JobStorage = Depends(get_user_db),
+    _: AuthContext = Depends(read_me),
+) -> Response:
+    v = _version_or_404(db, job_id, n)
+    if p < 1 or p > v["page_count"]:
+        raise HTTPException(status_code=404, detail="Page not found")
+    base = os.path.realpath(os.path.join(data_root(), v["rel_dir"], "pages"))
+    path = os.path.join(base, f"p-{p}.png")
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Page not found")
+    with open(path, "rb") as f:
+        return Response(content=f.read(), media_type="image/png", headers={"Cache-Control": "private, no-store"})

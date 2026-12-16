@@ -997,13 +997,20 @@ class PrepareResponse(ApiModel):
     already_running: bool = False
 
 
+class CvFileKind(str, Enum):
+    pdf = "pdf"
+    docx = "docx"
+
+
 class PreparationDecision(ApiModel):
     """The owner's answer (spec 054): fix a missing detail, or stop. Approve and revise come with review."""
-    kind: Literal["fix", "stop"]
+    kind: Literal["fix", "stop", "approve", "revise"]
     gate_seq: int | None = None
     company: str | None = None
     title: str | None = None
     contact_profile: Literal["swiss", "french"] | None = None
+    version: int | None = None          # approve: the (latest) version being approved
+    notes: str | None = None            # revise: one change per line, up to 4000 characters
 
 
 class RunResponse(ApiModel):
@@ -1024,6 +1031,10 @@ class ApplicationVersion(ApiModel):
     docx_size: int
     pdf_sha256: str
     page_count: int
+
+
+class VersionDetail(ApplicationVersion):
+    summary: dict[str, Any] = {}
 
 
 class Preparation(ApiModel):

@@ -611,6 +611,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/jobs/{job_id}/versions/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version Detail */
+        get: operations["version_detail_v1_me_jobs__job_id__versions__n__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/jobs/{job_id}/versions/{n}/file/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version File */
+        get: operations["version_file_v1_me_jobs__job_id__versions__n__file__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/jobs/{job_id}/versions/{n}/pages/{p}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version Page */
+        get: operations["version_page_v1_me_jobs__job_id__versions__n__pages__p__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/tasks": {
         parameters: {
             query?: never;
@@ -1375,6 +1426,11 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /**
+         * CvFileKind
+         * @enum {string}
+         */
+        CvFileKind: "pdf" | "docx";
         /** Dashboard */
         Dashboard: {
             /** Follow Ups Due Today */
@@ -2002,7 +2058,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "fix" | "stop";
+            kind: "fix" | "stop" | "approve" | "revise";
             /** Gate Seq */
             gate_seq?: number | null;
             /** Company */
@@ -2011,6 +2067,10 @@ export interface components {
             title?: string | null;
             /** Contact Profile */
             contact_profile?: ("swiss" | "french") | null;
+            /** Version */
+            version?: number | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** PrepareRequest */
         PrepareRequest: {
@@ -2386,6 +2446,45 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionDetail */
+        VersionDetail: {
+            /** Version */
+            version: number;
+            /** Trigger */
+            trigger: string;
+            /** Notes */
+            notes?: string | null;
+            /** Master Version */
+            master_version?: number | null;
+            /** Identity Version */
+            identity_version?: number | null;
+            /** Created At */
+            created_at: string;
+            /** Approved */
+            approved: boolean;
+            /**
+             * Lint Failed
+             * @default []
+             */
+            lint_failed: string[];
+            /** Critique Unresolved */
+            critique_unresolved: boolean;
+            /** Pdf Size */
+            pdf_size: number;
+            /** Docx Size */
+            docx_size: number;
+            /** Pdf Sha256 */
+            pdf_sha256: string;
+            /** Page Count */
+            page_count: number;
+            /**
+             * Summary
+             * @default {}
+             */
+            summary: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: never;
@@ -3715,6 +3814,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_detail_v1_me_jobs__job_id__versions__n__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_file_v1_me_jobs__job_id__versions__n__file__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                n: number;
+                kind: components["schemas"]["CvFileKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/pdf": unknown;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_page_v1_me_jobs__job_id__versions__n__pages__p__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                n: number;
+                p: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "image/png": unknown;
                 };
             };
             /** @description Validation Error */

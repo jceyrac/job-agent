@@ -268,9 +268,10 @@ def run_task(db: JobStorage, task: dict, state, *, argv: list[str] | None = None
                     outcome["kind"] = "version"
                 elif kind == "done":
                     latest = (user.list_application_versions(run["job_id"]) or [None])[0]
-                    if latest is not None:
+                    chosen = decision.get("version") or (latest or {}).get("version")
+                    if chosen is not None:
                         try:
-                            user.approve_application_version(run["job_id"], latest["version"])
+                            user.approve_application_version(run["job_id"], chosen)
                         except AlreadyApproved:
                             pass
                     user.transition_application_run(run_id, "ready", step="approval")

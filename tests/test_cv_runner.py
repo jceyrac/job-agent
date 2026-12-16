@@ -223,6 +223,18 @@ def test_done_approves_the_latest_version_and_marks_the_run_ready(env, monkeypat
     assert env.user.get_application_version(JOB, 1)["approved"] == 1
 
 
+def test_done_approves_the_version_named_in_the_decision(env, monkeypatch):
+    go(env, monkeypatch, "version")
+    run = env.user.get_latest_application_run(JOB)
+    env.user.decide_application_gate(run["id"], 1, {"kind": "revise", "notes": "n"})
+    go(env, monkeypatch, "version", run=env.user.get_application_run(run["id"]), type="cv_resume")
+    run = env.user.get_latest_application_run(JOB)
+    env.user.decide_application_gate(run["id"], 2, {"kind": "approve", "version": 1})
+    go(env, monkeypatch, "done", run=env.user.get_application_run(run["id"]), type="cv_resume")
+    assert env.user.get_application_version(JOB, 1)["approved"] == 1
+    assert env.user.get_application_version(JOB, 2)["approved"] == 0
+
+
 def test_step_events_update_the_run_step(env, monkeypatch):
     run, _ = go(env, monkeypatch, "version")
     assert run["step"] == "approval"

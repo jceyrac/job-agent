@@ -320,3 +320,119 @@ def test_decisions_need_both_scopes_and_never_echo_text(ready):
     assert decide(ready, {"gate_seq": 1, "kind": "stop"}, scopes=("read:me", "write:me")).status_code == 403
     r = decide(ready, {"gate_seq": 7, "kind": "fix", "company": SENT})
     assert r.status_code == 409 and SENT not in r.text
+
+
+# ── review: versions, files, pages, approve, revise (T045) ──────────────────
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"page"
+PDF = b"%PDF-1.4 synthetic"
+
+
+@pytest.fixture
+def reviewed(ready, tmp_path, monkeypatch):
+    """A run waiting for approval with one stored version (files on a temp data root)."""
+    from api.routers import preparation
+    monkeypatch.setattr(preparation, "data_root", lambda: str(tmp_path))
+    run = prep(ready).json()["run"]
+    ready.db.transition_application_run(run["id"], "running", step="rendering")
+    rel = "cv_versions/user-a/job-2/v1"
+    d = tmp_path / rel
+    (d / "pages").mkdir(parents=True)
+    (d / "Alex_Example_CV_Beta.pdf").write_bytes(PDF)
+    (d / "Alex_Example_CV_Beta.docx").write_bytes(b"PK-docx")
+    for i in (1, 2):
+        (d / "pages" / f"p-{i}.png").write_bytes(PNG + bytes([i]))
+    import hashlib
+    ready.db.add_application_version(
+        "job-2", run_id=run["id"], trigger="first", notes=None, master_version=1, identity_version=1,
+        page_count=2, rel_dir=rel, pdf_sha256=hashlib.sha256(PDF).hexdigest(), docx_sha256="b" * 64,
+        pdf_size=len(PDF), docx_size=7, lint_failed=["pages"], critique_unresolved=False,
+        summary={"master_version": 1, "written": {"title": "T", "profile": "P"}})
+    ready.db.open_application_gate(run["id"], "approval", [])
+    ready.run_id = run["id"]
+    return ready
+
+
+def get(api_env, path, **kw):
+    return api_env.client.get(f"/v1/me/jobs/job-2{path}", headers=hdr(api_env), **kw)
+
+
+def test_version_detail_has_the_summary_and_flags(reviewed):
+    r = get(reviewed, "/versions/1")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["summary"]["written"] == {"title": "T", "profile": "P"}
+    assert d["lint_failed"] == ["pages"] and d["page_count"] == 2 and d["approved"] is False
+    assert get(reviewed, "/versions/9").status_code == 404
+
+
+def test_another_user_cannot_read_a_version(reviewed):
+    other = {"Authorization": f"Bearer {reviewed.make_token(['read:me'], user_id='user-b')}"}
+    for path in ("/versions/1", "/versions/1/pages/1", "/versions/1/file/pdf"):
+        assert reviewed.client.get(f"/v1/me/jobs/job-2{path}", headers=other).status_code == 404
+
+
+def test_a_page_is_a_private_png_and_bounds_are_checked(reviewed):
+    r = get(reviewed, "/versions/1/pages/2")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content == PNG + bytes([2]) and "no-store" in r.headers["cache-control"]
+    assert get(reviewed, "/versions/1/pages/3").status_code == 404
+    assert get(reviewed, "/versions/1/pages/0").status_code == 404
+    assert get(reviewed, "/versions/1/pages/x").status_code == 422
+
+
+def test_the_file_download_is_the_exact_stored_pdf(reviewed):
+    import hashlib
+    r = get(reviewed, "/versions/1/file/pdf")
+    assert r.status_code == 200 and r.content == PDF
+    assert r.headers["content-type"] == "application/pdf"
+    assert "Alex_Example_CV_Beta.pdf" in r.headers["content-disposition"]
+    assert r.headers["etag"] == f'"{hashlib.sha256(PDF).hexdigest()}"'
+    assert "no-store" in r.headers["cache-control"]
+    w = get(reviewed, "/versions/1/file/docx")
+    assert w.status_code == 200 and w.content == b"PK-docx"
+    assert get(reviewed, "/versions/1/file/exe").status_code == 422
+
+
+def test_a_missing_file_is_404_and_no_path_comes_from_the_request(reviewed, tmp_path):
+    (tmp_path / "cv_versions/user-a/job-2/v1/Alex_Example_CV_Beta.pdf").unlink()
+    assert get(reviewed, "/versions/1/file/pdf").status_code == 404
+    assert get(reviewed, "/versions/1/pages/..%2f..%2fx").status_code in (404, 422)
+
+
+def test_approve_enqueues_a_resume_with_the_chosen_version(reviewed):
+    r = decide(reviewed, {"gate_seq": 1, "kind": "approve", "version": 1})
+    assert r.status_code == 200 and r.json()["run"]["status"] == "queued"
+    assert reviewed.db.get_application_run(reviewed.run_id)["decision"] == {"kind": "approve", "version": 1}
+    assert len(reviewed.db.list_tasks(type="cv_resume")[0]) == 1
+    assert reviewed.db.get_application_version("job-2", 1)["approved"] == 0        # only after file_and_record
+
+
+def test_approve_must_name_the_latest_version(reviewed):
+    r = decide(reviewed, {"gate_seq": 1, "kind": "approve", "version": 7})
+    assert r.status_code == 409 and r.json()["error"] == "not_latest"
+    assert decide(reviewed, {"gate_seq": 1, "kind": "approve"}).status_code == 422
+
+
+def test_approving_with_a_failed_check_is_still_possible(reviewed):
+    assert reviewed.db.get_application_version("job-2", 1)["lint_failed"] == ["pages"]
+    assert decide(reviewed, {"gate_seq": 1, "kind": "approve", "version": 1}).status_code == 200
+
+
+def test_revise_needs_notes_and_enqueues_a_resume(reviewed):
+    assert decide(reviewed, {"gate_seq": 1, "kind": "revise", "notes": "  "}).status_code == 422
+    assert decide(reviewed, {"gate_seq": 1, "kind": "revise", "notes": "x" * 4001}).status_code == 422
+    r = decide(reviewed, {"gate_seq": 1, "kind": "revise", "notes": "Shorten the profile.\nMove Powens up."})
+    assert r.status_code == 200 and SENT not in r.text
+    assert reviewed.db.get_application_run(reviewed.run_id)["decision"] == {
+        "kind": "revise", "notes": "Shorten the profile.\nMove Powens up."}
+
+
+def test_the_second_device_sees_already_decided_on_approval(reviewed):
+    assert decide(reviewed, {"gate_seq": 1, "kind": "approve", "version": 1}).status_code == 200
+    again = decide(reviewed, {"gate_seq": 1, "kind": "revise", "notes": "late"})
+    assert again.status_code == 409 and again.json()["error"] == "already_decided"
+
+
+def test_a_fix_answer_to_an_approval_gate_is_already_decided(reviewed):
+    assert decide(reviewed, {"gate_seq": 1, "kind": "fix", "company": "X"}).status_code == 409

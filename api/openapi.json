@@ -2531,6 +2531,190 @@
         }
       }
     },
+    "/v1/me/jobs/{job_id}/versions/{n}": {
+      "get": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Version Detail",
+        "operationId": "version_detail_v1_me_jobs__job_id__versions__n__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "N"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/versions/{n}/file/{kind}": {
+      "get": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Version File",
+        "operationId": "version_file_v1_me_jobs__job_id__versions__n__file__kind__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "N"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CvFileKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/jobs/{job_id}/versions/{n}/pages/{p}": {
+      "get": {
+        "tags": [
+          "preparation"
+        ],
+        "summary": "Version Page",
+        "operationId": "version_page_v1_me_jobs__job_id__versions__n__pages__p__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "N"
+            }
+          },
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "P"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/tasks": {
       "post": {
         "tags": [
@@ -4688,6 +4872,14 @@
         "type": "object",
         "title": "ContactUpdate"
       },
+      "CvFileKind": {
+        "type": "string",
+        "enum": [
+          "pdf",
+          "docx"
+        ],
+        "title": "CvFileKind"
+      },
       "Dashboard": {
         "properties": {
           "follow_ups_due_today": {
@@ -6322,7 +6514,9 @@
             "type": "string",
             "enum": [
               "fix",
-              "stop"
+              "stop",
+              "approve",
+              "revise"
             ],
             "title": "Kind"
           },
@@ -6373,6 +6567,28 @@
               }
             ],
             "title": "Contact Profile"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           }
         },
         "additionalProperties": false,
@@ -7290,6 +7506,107 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionDetail": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "master_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Version"
+          },
+          "identity_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "lint_failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lint Failed",
+            "default": []
+          },
+          "critique_unresolved": {
+            "type": "boolean",
+            "title": "Critique Unresolved"
+          },
+          "pdf_size": {
+            "type": "integer",
+            "title": "Pdf Size"
+          },
+          "docx_size": {
+            "type": "integer",
+            "title": "Docx Size"
+          },
+          "pdf_sha256": {
+            "type": "string",
+            "title": "Pdf Sha256"
+          },
+          "page_count": {
+            "type": "integer",
+            "title": "Page Count"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "trigger",
+          "created_at",
+          "approved",
+          "critique_unresolved",
+          "pdf_size",
+          "docx_size",
+          "pdf_sha256",
+          "page_count"
+        ],
+        "title": "VersionDetail"
       }
     },
     "securitySchemes": {
