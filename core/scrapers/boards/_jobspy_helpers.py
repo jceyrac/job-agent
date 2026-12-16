@@ -6,6 +6,7 @@ import re
 from datetime import date, datetime
 
 from core.models import JobPosting
+from core.text_repair import repair_lost_marks
 
 
 def scrape_with_timeout(timeout_seconds: int, **kwargs):
@@ -49,7 +50,7 @@ def dataframe_to_postings(df, source: str) -> list[JobPosting]:
         if raw_description is None or (isinstance(raw_description, float) and math.isnan(raw_description)):
             raw_description = ""
         else:
-            raw_description = str(raw_description)
+            raw_description = repair_lost_marks(str(raw_description))   # upstream "?" for ’ and œ (Indeed feeds)
         description_md = raw_description or None
         description = flatten_description(raw_description)
 
