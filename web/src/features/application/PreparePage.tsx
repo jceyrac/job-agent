@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, Circle, Loader2, AlertTriangle } from "lucide-react";
 import { api, type Preparation } from "../../lib/api";
 import { pollInterval, stepList, needsYouLabel } from "./preparation";
+import { FixPanel } from "./FixPanel";
 
 // Board S054-Progress: the run's steps, refreshed every 3 s while the runner is working.
 // Fix, review and ready screens arrive in the next phases; here a waiting run says what it waits for.
@@ -26,7 +27,17 @@ export function PreparePage() {
   }, [every, load]);
 
   const steps = stepList(run);
-  const waiting = run ? needsYouLabel(run.status) : null;
+  const waiting = run && run.gate?.kind !== "fix" ? needsYouLabel(run.status) : null;
+  const working = run != null && (run.status === "queued" || run.status === "running");
+
+  async function stop() {
+    await api.decide(id, { kind: "stop" }).catch(() => null);
+    load();
+  }
+  async function retry() {
+    await api.retryPreparation(id).catch(() => null);
+    load();
+  }
 
   return (
     <div className="prepare">
@@ -56,6 +67,15 @@ export function PreparePage() {
           </li>
         ))}
       </ol>
+      {run && run.status === "needs_you" && run.gate?.kind === "fix" && (
+        <FixPanel key={run.gate.seq} jobId={id} run={run} onChanged={load} />
+      )}
+      {working && (
+        <p><button type="button" className="prepare__cancel" onClick={stop}>Stop preparation</button></p>
+      )}
+      {run?.status === "failed" && (
+        <p><button type="button" className="prepare__start" onClick={retry}>Retry</button></p>
+      )}
       {waiting && <p className="prepare__notice" role="status">{waiting}. Open it from Applications when you are ready.</p>}
       {run?.status === "failed" && <p className="prepare__error" role="alert">{run.error || "The preparation failed."}</p>}
       <p><Link className="streamlit-link" to={`/jobs/${id}`}>Back to the job</Link></p>

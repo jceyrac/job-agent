@@ -82,8 +82,8 @@
 
 - [X] T038 [US2] Write the decision part of `tests/test_api_preparation.py` (RED): `POST …/preparation/decision` kind `fix` with the needed fields resumes via `cv_resume` (422 lists missing field names); kind `stop` marks the run `stopped`, cancels a running task through the existing cancel path and **leaves the job status unchanged (not archived)**; a stale `gate_seq` or a run not at a gate returns 409 `already_decided` with the current run (two devices); `retry` on a `failed` run continues from the last checkpoint and is 409 otherwise.
 - [X] T039 [US2] Implement kind `fix`, `stop` and `retry` in `api/routers/preparation.py` and the matching runner resume path (driver `--mode resume` with the decision dict). Regenerate OpenAPI and types in the same commit. Makes T038 green.
-- [ ] T040 [US2] [P] Write web tests (RED): Fix screen fields come from `gate.fields` only (Company, Title, contact profile Swiss or French), Continue disabled until required fields are filled, Stop and Continue copy; an "Already decided" response shows the new state.
-- [ ] T041 [US2] Implement the Fix screen (`S054-Fix`) and the Stop and Retry actions in `web/src/features/application/`. Makes T040 green.
+- [X] T040 [US2] [P] Write web tests (RED): Fix screen fields come from `gate.fields` only (Company, Title, contact profile Swiss or French), Continue disabled until required fields are filled, Stop and Continue copy; an "Already decided" response shows the new state.
+- [X] T041 [US2] Implement the Fix screen (`S054-Fix`) and the Stop and Retry actions in `web/src/features/application/`. Makes T040 green.
 - [ ] T042 [US2] Staging run: a job without a company stops with only the Company field; Continue resumes to the CV; a flagged contact profile (mixed or unknown country) stops with the profile choice; Stop leaves the job in To prepare; two browsers answer the same gate, the second sees "Already decided". Report outcomes only.
 
 ## Phase 5: User Story 3 - Review the CV, approve or revise (P1)

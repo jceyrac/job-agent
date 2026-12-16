@@ -217,6 +217,18 @@ async function send<T>(method: string, path: string, body: unknown): Promise<T> 
   return (await res.json()) as T;
 }
 
+async function postJson(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  let parsed: unknown = null;
+  try { parsed = await res.json(); } catch { parsed = null; }
+  return { status: res.status, body: parsed };
+}
+
 // 404 means "nothing there yet" (the master CV before its import): null, not an error.
 async function getOrNull<T>(path: string): Promise<T | null> {
   const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: "application/json" } });
@@ -272,6 +284,11 @@ export const api = {
     }
     return { ok: false, message: body.message || "Couldn't start the preparation. Try again." };
   },
+  // Decisions and retry: 409 already_decided and 422 are outcomes, not exceptions (spec 054).
+  decide: async (id: string, body: Record<string, unknown>): Promise<{ status: number; body: unknown }> =>
+    postJson(`/v1/me/jobs/${id}/preparation/decision`, body),
+  retryPreparation: async (id: string): Promise<{ status: number; body: unknown }> =>
+    postJson(`/v1/me/jobs/${id}/preparation/retry`, {}),
   setNote: (id: string, note: string) =>
     send<{ notes: string | null }>("PUT", `/v1/me/jobs/${id}/note`, { note }),
 };
