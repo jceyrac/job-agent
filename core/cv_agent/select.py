@@ -11,6 +11,7 @@ import json
 import re
 
 from core.cv_agent.notes import removed_phrase
+from core.cv_agent.overrides import apply_overrides
 from core.cv_agent.stem import stem, tokenize
 
 # Bullet caps per role position (Q15): current role 5, next two 4, older 2.
@@ -33,7 +34,7 @@ def _cap_for(index: int) -> int:
     return _BULLET_CAPS[index] if index < len(_BULLET_CAPS) else _BULLET_CAPS[-1]
 
 
-def select_cv(master: dict, requirements: dict, note_items: list | None = None):
+def select_cv(master: dict, requirements: dict, note_items: list | None = None, overrides: dict | None = None):
     """Deterministic selection + assembly → ``(cv_content, selection)``.
 
     ``cv_content`` holds the factual sections verbatim (roles with capped bullets,
@@ -99,6 +100,8 @@ def select_cv(master: dict, requirements: dict, note_items: list | None = None):
 
     if note_items:
         cv_content = _apply_note_overrides(cv_content, master, note_items)
+    if overrides:  # spec 054: explicit owner overrides, master items only; absent = unchanged output
+        cv_content = apply_overrides(cv_content, master, overrides)
 
     return cv_content, selection
 

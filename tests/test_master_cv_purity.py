@@ -33,6 +33,10 @@ def test_lint_and_select_are_unchanged_by_spec_052():
     """PO decision B1: save-time validation, not a lint change. A deliberate later spec updates these.
 
     lint.py was re-pinned on purpose on 2026-12-15 (spec 052 FR-005 revised, OP5): `_check_spaced_dash`
-    ignores exact master strings and also checks the LLM-written title. select.py is unchanged."""
+    ignores exact master strings and also checks the LLM-written title.
+
+    select.py was re-pinned on purpose on 2026-12-16 (spec 054 addition, CTO R1): `select_cv` gained an
+    optional `overrides` argument (3 lines). Without overrides its output is byte-identical to before,
+    proven by the golden in tests/fixtures/select_golden.json (tests/test_cv_overrides.py)."""
     assert _git_blob_sha1("core/cv_agent/lint.py") == "e98a13e6ac243093d0f67291cc478bf26ac02643"
-    assert _git_blob_sha1("core/cv_agent/select.py") == "9423664a0fc0766d038eaaef593e233a68b74c97"
+    assert _git_blob_sha1("core/cv_agent/select.py") == "ebfc664ca72870cab5c2bae58e10edcea155a9f4"

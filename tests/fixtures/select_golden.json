@@ -1,0 +1,331 @@
+{
+ "cv": {
+  "competencies": [
+   [
+    "Payments",
+    "PSD2, APIs"
+   ],
+   [
+    "Product",
+    "roadmap, discovery"
+   ],
+   [
+    "Domains",
+    "fintech, SaaS"
+   ],
+   [
+    "Leadership",
+    "teams, hiring"
+   ],
+   [
+    "Analytics",
+    "metrics, SQL"
+   ],
+   [
+    "Delivery",
+    "agile, scrum"
+   ]
+  ],
+  "education": [
+   [
+    "MSc",
+    "Computer Science"
+   ]
+  ],
+  "interests": [
+   [
+    "Tech",
+    "AI"
+   ]
+  ],
+  "languages": [
+   [
+    "English",
+    "Fluent"
+   ]
+  ],
+  "roles": [
+   {
+    "bullets": [
+     "shipped payments API",
+     "led roadmap",
+     "grew adoption",
+     "built team",
+     "owned P&L"
+    ],
+    "dates": "2023 – Present",
+    "sub": "Acme",
+    "title": "Current PM"
+   },
+   {
+    "bullets": [
+     "built an API on payments"
+    ],
+    "dates": "2022 – Present",
+    "sub": "Self",
+    "title": "Side Project"
+   },
+   {
+    "bullets": [
+     "optional payments bullet",
+     "b1",
+     "b2",
+     "b3"
+    ],
+    "dates": "2020 – 2022",
+    "sub": "Beta",
+    "title": "Old PM"
+   },
+   {
+    "bullets": [
+     "c1",
+     "c2",
+     "c3"
+    ],
+    "dates": "2018 – 2019",
+    "sub": "Gamma",
+    "title": "Older PM"
+   },
+   {
+    "bullets": [
+     "d1",
+     "d2"
+    ],
+    "dates": "2016 – 2017",
+    "sub": "Delta",
+    "title": "Oldest PM"
+   }
+  ]
+ },
+ "master": {
+  "competencies": [
+   [
+    "Product",
+    "roadmap, discovery"
+   ],
+   [
+    "Payments",
+    "PSD2, APIs"
+   ],
+   [
+    "Leadership",
+    "teams, hiring"
+   ],
+   [
+    "Analytics",
+    "metrics, SQL"
+   ],
+   [
+    "Delivery",
+    "agile, scrum"
+   ],
+   [
+    "Domains",
+    "fintech, SaaS"
+   ],
+   [
+    "Extra",
+    "misc"
+   ]
+  ],
+  "education": [
+   [
+    "MSc",
+    "Computer Science"
+   ]
+  ],
+  "interests": [
+   [
+    "Tech",
+    "AI"
+   ]
+  ],
+  "languages": [
+   [
+    "English",
+    "Fluent"
+   ]
+  ],
+  "optional_bullets": {
+   "Old PM": [
+    "optional payments bullet"
+   ]
+  },
+  "optional_roles": [
+   {
+    "bullets": [
+     "built an API on payments"
+    ],
+    "dates": "2022 – Present",
+    "sub": "Self",
+    "title": "Side Project"
+   }
+  ],
+  "roles": [
+   {
+    "bullets": [
+     "led roadmap",
+     "shipped payments API",
+     "grew adoption",
+     "built team",
+     "owned P&L",
+     "extra bullet"
+    ],
+    "dates": "2023 – Present",
+    "sub": "Acme",
+    "title": "Current PM"
+   },
+   {
+    "bullets": [
+     "b1",
+     "b2",
+     "b3",
+     "b4",
+     "b5",
+     "b6"
+    ],
+    "dates": "2020 – 2022",
+    "sub": "Beta",
+    "title": "Old PM"
+   },
+   {
+    "bullets": [
+     "c1",
+     "c2",
+     "c3"
+    ],
+    "dates": "2018 – 2019",
+    "sub": "Gamma",
+    "title": "Older PM"
+   },
+   {
+    "bullets": [
+     "d1",
+     "d2",
+     "d3"
+    ],
+    "dates": "2016 – 2017",
+    "sub": "Delta",
+    "title": "Oldest PM"
+   }
+  ]
+ },
+ "req": {
+  "ats_keywords": [
+   "payments",
+   "API",
+   "roadmap",
+   "fintech"
+  ],
+  "critical_requirements": [
+   "PSD2"
+  ]
+ },
+ "selection": {
+  "competencies": [
+   {
+    "label": "Product",
+    "score": 1
+   },
+   {
+    "label": "Payments",
+    "score": 3
+   },
+   {
+    "label": "Leadership",
+    "score": 0
+   },
+   {
+    "label": "Analytics",
+    "score": 0
+   },
+   {
+    "label": "Delivery",
+    "score": 0
+   },
+   {
+    "label": "Domains",
+    "score": 1
+   },
+   {
+    "label": "Extra",
+    "score": 0
+   }
+  ],
+  "roles": [
+   {
+    "excluded": [
+     "extra bullet"
+    ],
+    "included": [
+     "shipped payments API",
+     "led roadmap",
+     "grew adoption",
+     "built team",
+     "owned P&L"
+    ],
+    "scores": {
+     "built team": 0,
+     "extra bullet": 0,
+     "grew adoption": 0,
+     "led roadmap": 1,
+     "owned P&L": 0,
+     "shipped payments API": 2
+    },
+    "title": "Current PM"
+   },
+   {
+    "excluded": [
+     "b4",
+     "b5",
+     "b6"
+    ],
+    "included": [
+     "optional payments bullet",
+     "b1",
+     "b2",
+     "b3"
+    ],
+    "scores": {
+     "b1": 0,
+     "b2": 0,
+     "b3": 0,
+     "b4": 0,
+     "b5": 0,
+     "b6": 0,
+     "optional payments bullet": 1
+    },
+    "title": "Old PM"
+   },
+   {
+    "excluded": [],
+    "included": [
+     "c1",
+     "c2",
+     "c3"
+    ],
+    "scores": {
+     "c1": 0,
+     "c2": 0,
+     "c3": 0
+    },
+    "title": "Older PM"
+   },
+   {
+    "excluded": [
+     "d3"
+    ],
+    "included": [
+     "d1",
+     "d2"
+    ],
+    "scores": {
+     "d1": 0,
+     "d2": 0,
+     "d3": 0
+    },
+    "title": "Oldest PM"
+   }
+  ]
+ }
+}

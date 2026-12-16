@@ -36,6 +36,7 @@ from core.paths import CV_PIPELINE_DIR
 from core.geo_ch import compute_contact_profile
 
 from core.cv_agent import api_client as api
+from core.cv_agent import overrides as ov_mod
 from core.cv_agent.prompts import (
     ANALYZE_AND_PLAN_PROMPT,
     DRAFT_COVER_LETTER_PROMPT,
@@ -44,6 +45,7 @@ from core.cv_agent.prompts import (
     JOB_CONTEXT,
     MASTER_ANCHOR,
     SELF_CRITIQUE_PROMPT,
+    NOTE_INTENT_PROMPT,
     TAILOR_CV_PROMPT,
 )
 from core.cv_agent.nextcloud_publish import publish_application
@@ -473,6 +475,79 @@ def mark_skipped(state: dict) -> dict:
 
 # ── node 7: tailor_cv (llm) ────────────────────────────────────────────────
 
+def _classify_call(lines: list[str]):
+    """The closed classifier: one small JSON call, op from a fixed list, target words from the line."""
+    raw = llm.call(
+        [{"role": "system", "content": NOTE_INTENT_PROMPT},
+         {"role": "user", "content": json.dumps(lines, ensure_ascii=False)}],
+        json_mode=True, max_tokens=400,
+    )
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return data.get("items") if isinstance(data, dict) else data
+
+
+def _resolve_revision_notes(note_items, master, current, ovr):
+    """Resolve every fresh reject note; returns ``(note_items, overrides, text_intents)``.
+
+    A note is fresh when it came from the owner (``source == "reject"``) and has no ``result`` yet.
+    ``text_intents`` maps a note text to its shorten intent for the writer step.
+    """
+    fresh = [i for i in note_items if i.get("source") == "reject" and "result" not in i]
+    if not fresh:
+        return note_items, ovr, {}
+    intents = {i["text"]: ov_mod.parse_line(i["text"]) for i in fresh}
+    missing = [t for t, it in intents.items() if it is None]
+    if missing:
+        for t, it in zip(missing, ov_mod.classify_with_llm(missing, _classify_call)):
+            intents[t] = it
+    text_intents, out = {}, []
+    for item in note_items:
+        if item not in fresh:
+            out.append(item)
+            continue
+        r = ov_mod.apply_line(item["text"], master, current, ovr, intents.get(item["text"]))
+        if r["status"] == "text":
+            text_intents[item["text"]] = r["intent"]
+            out.append({**item, "status": "open"})
+        elif r["status"] == "not_understood":
+            out.append({**item, "status": "open"})     # text-only: the writer sees it, the verifier reports it
+        else:
+            ovr = r["overrides"]
+            out.append({**item, "status": r["status"], "result": {"status": r["status"], "reason": r["reason"],
+                                                                  "candidates": r["candidates"]}})
+    return out, ovr, text_intents
+
+
+def _text_limits(ovr, text_intents, prior):
+    limits = dict((ovr.get("limits") or {}))
+    for intent in text_intents.values():
+        field = "title" if intent["op"] == "shorten_title" else "profile"
+        limits[field] = ov_mod.length_limit(intent, len(prior.get(field) or ""))
+    return limits
+
+
+def _settle_text_notes(note_items, text_intents, written, limits):
+    """Shorten notes end ``applied`` when the written text is within its limit, else ``not_applied``."""
+    out = []
+    for item in note_items:
+        intent = text_intents.get(item.get("text"))
+        if intent is None:
+            out.append(item)
+            continue
+        field = "title" if intent["op"] == "shorten_title" else "profile"
+        n = limits[field]
+        if ov_mod.within_limit(written[field], n):
+            res = {"status": "applied", "reason": ""}
+        else:
+            res = {"status": "not_applied",
+                   "reason": f"The {field} is {len(written[field])} characters, over the limit of {n}."}
+        out.append({**item, "status": res["status"], "result": res})
+    return out
+
+
 def tailor_cv(state: dict) -> dict:
     """Select factual sections deterministically + LLM-write title/profile (US9).
 
@@ -491,7 +566,11 @@ def tailor_cv(state: dict) -> dict:
     note_items = state.get("note_items") or []
     prior = state.get("cv_content")
 
-    selected, selection = select_cv(master, requirements, note_items)
+    # spec 054: revision notes become explicit overrides (rules, then a closed classifier); every note
+    # ends with a status the owner can read. Facts only: nothing outside the master can be selected.
+    ovr = dict(state.get("overrides") or {})
+    note_items, ovr, text_intents = _resolve_revision_notes(note_items, master, prior or {}, ovr)
+    selected, selection = select_cv(master, requirements, note_items, overrides=ovr or None)
 
     user = (
         f"{JOB_CONTEXT.format(context=context)}\n\n"
@@ -506,23 +585,40 @@ def tailor_cv(state: dict) -> dict:
         user += "Open notes:\n" + "\n".join(f"- {n}" for n in open_notes) + "\n"
     if prior:
         user += "REVISION MODE: change only the title/profile to address the open notes.\n"
+    limits = _text_limits(ovr, text_intents, prior or {})
+    for field, n in limits.items():
+        user += (f"LIMIT (owner request, overrides the sentence count): the {field} MUST be at most {n} "
+                 f"characters (about {max(1, round(n / ov_mod.LINE_CHARS))} line(s)).\n")
 
-    raw = llm.call(
-        [
-            {"role": "system", "content": TAILOR_CV_PROMPT},
-            {"role": "user", "content": user},
-        ],
-        json_mode=True, max_tokens=1000,
-    )
-    data = _parse_json(raw) or {}
-    title = data.get("title") or master.get("title")
-    profile = data.get("profile") or master.get("profile")
+    def _write(extra: str = "") -> dict:
+        raw = llm.call(
+            [
+                {"role": "system", "content": TAILOR_CV_PROMPT},
+                {"role": "user", "content": user + extra},
+            ],
+            json_mode=True, max_tokens=1000,
+        )
+        return _parse_json(raw) or {}
+
+    data = _write()
+    over = {f: len((data.get(f) or "")) for f, n in limits.items() if not ov_mod.within_limit(data.get(f) or "", n)}
+    if over:  # one retry with the overshoot named (R4)
+        data = _write("".join(f"Your {f} was {c} characters, over the limit of {limits[f]}. Shorten it.\n" for f, c in over.items())) or data
+    title = ov_mod.scrub_text(data.get("title") or master.get("title"), " | ")
+    profile = ov_mod.scrub_text(data.get("profile") or master.get("profile"), ", ")   # R5: deterministic, never shipped
+    note_items = _settle_text_notes(note_items, text_intents, {"title": title, "profile": profile}, limits)
+    if limits:
+        ovr["limits"] = {**(ovr.get("limits") or {}), **limits}
 
     cv_content = {"title": title, "profile": profile, **selected}
 
     slug = _slugify(job.get("title") or "job")
     out = {"cv_content": cv_content, "slug": slug, "revision_count": 1,
            "selection": selection}
+    if ovr:
+        out["overrides"] = ovr
+    if note_items != (state.get("note_items") or []):
+        out["note_items"] = note_items
     if prior:
         out["revision_diff"] = diff_cv(prior, cv_content)
     return out
@@ -704,7 +800,7 @@ def lint(state: dict) -> dict:
     updated_notes = []
     applied = []
     for item in (state.get("note_items") or []):
-        status = note_status(item.get("text", ""), rendered_text)
+        status = item["status"] if item.get("result") else note_status(item.get("text", ""), rendered_text)
         updated_notes.append({**item, "status": status})
         if status == "applied":
             phrase = removed_phrase(item.get("text", ""))

@@ -83,6 +83,7 @@ class CVAgentState(TypedDict, total=False):
     revision_diff: list[dict]                    # [{path, before, after}] from the last revision pass (US1)
 
     # ── spec 036b Phase 1b: deterministic selection metadata (US9) ─────────
+    overrides: dict                              # spec 054: owner overrides from revision notes (run state only, never the master)
     selection: dict                              # {roles: [{title, included, excluded, scores}], competencies: [{label, score}]}
 
     # ── approval_gate ──────────────────────────────────────────────────────

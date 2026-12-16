@@ -70,7 +70,18 @@ Rules:
 - GAP DISCIPLINE: a JD keyword with no supporting material in the selected content
   is left uncovered — never hedge it with "awareness", "concept", "familiarity" or
   "exposure to".
+- Never use the long dash character (em dash, U+2014) anywhere; use a comma, a colon or a new sentence.
+- The owner's notes and stated character limits override the sentence count above:
+  when a limit is given the profile MUST be within it.
 Do NOT output any field other than title and profile."""
+
+# ── revision notes: closed intent classifier (spec 054) ────────────────────
+NOTE_INTENT_PROMPT = """You classify short CV revision notes written by the CV's owner. This is a closed classification: you never write CV text and never choose CV items.
+Input: a JSON array of note lines. Output JSON: {"items": [...]} with exactly one entry per line, in order.
+Each entry is either null (you cannot tell) or {"op": "...", "target": "..."} where:
+- op is one of: "exclude" (take something off the CV), "include" (put something back or add it), "move" (change the order), "shorten_profile", "shorten_title", "other".
+- target is the owner's own words from the line naming what is meant (a company, role, competency or bullet words), copied from the line, at most 8 words. Empty for shorten ops.
+Use "other" or null for anything else (tone, emphasis, rewording)."""
 
 # ── draft_cover_letter (FR-008, conditional) ───────────────────────────────
 DRAFT_COVER_LETTER_PROMPT = """You write a tailored cover letter for a Senior Product Manager applying to the job below.
