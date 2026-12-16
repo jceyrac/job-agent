@@ -56,8 +56,17 @@ def data_root() -> str:
 
 
 def scrubbed_env(environ=None) -> dict:
+    """The driver's whole environment. The agent's API token may come from a file (the runner
+    reads it; the file path itself is not passed on), so a token never has to sit in ``.env``."""
     environ = os.environ if environ is None else environ
-    return {k: v for k, v in environ.items() if k in ENV_ALLOW or k.startswith(ENV_ALLOW_PREFIXES)}
+    env = {k: v for k, v in environ.items() if k in ENV_ALLOW or k.startswith(ENV_ALLOW_PREFIXES)}
+    if not env.get("JOB_AGENT_API_TOKEN") and environ.get("JOB_AGENT_API_TOKEN_FILE"):
+        try:
+            with open(environ["JOB_AGENT_API_TOKEN_FILE"], encoding="utf-8") as f:
+                env["JOB_AGENT_API_TOKEN"] = f.read().strip()
+        except OSError:
+            pass                                   # the driver then fails in plain words (no token)
+    return env
 
 
 def output_root() -> str:

@@ -136,6 +136,16 @@ def test_the_driver_sees_only_allow_listed_variables(env, monkeypatch):
                ("LC_CTYPE", "__CF_USER_TEXT_ENCODING") for k in seen), seen
 
 
+def test_a_token_file_becomes_the_drivers_token_and_the_path_is_not_passed_on(tmp_path):
+    f = tmp_path / "tok"
+    f.write_text("tok-from-file\n")
+    env = cv_runner.scrubbed_env({"PATH": "/bin", "JOB_AGENT_API_TOKEN_FILE": str(f), "OTHER": SENTINEL})
+    assert env == {"PATH": "/bin", "JOB_AGENT_API_TOKEN": "tok-from-file"}
+    assert cv_runner.scrubbed_env({"PATH": "/bin", "JOB_AGENT_API_TOKEN": "a",
+                                   "JOB_AGENT_API_TOKEN_FILE": str(f)})["JOB_AGENT_API_TOKEN"] == "a"
+    assert "JOB_AGENT_API_TOKEN" not in cv_runner.scrubbed_env({"JOB_AGENT_API_TOKEN_FILE": str(tmp_path / "none")})
+
+
 def test_the_allow_list_is_the_documented_one():
     assert set(cv_runner.ENV_ALLOW) >= {"JOB_AGENT_API_URL", "JOB_AGENT_API_TOKEN", "PATH", "HOME", "LANG", "NODE_PATH"}
     assert set(cv_runner.ENV_ALLOW_PREFIXES) == {"LLM_", "CV_"}

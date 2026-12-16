@@ -91,3 +91,35 @@ def test_cv_target_has_no_user_line_and_runs_as_root():
 def test_default_target_is_still_the_last_stage():
     last = re.split(r"(?m)^FROM ", DOCKERFILE)[-1]
     assert not re.match(r"\S+\s+AS\s+(cv|cv-base|harness)\b", last)
+
+
+# ── staging (spec 054, T036) ────────────────────────────────────────────────
+
+def _staging():
+    with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts", "staging.sh"), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_staging_builds_and_runs_the_cv_runner_hardened():
+    s = _staging()
+    assert "--target cv" in s and 'docker run -d --name "$CV_CONTAINER"' in s
+    block = s[s.index('docker run -d --name "$CV_CONTAINER"'):s.index("Staging CV runner up")]
+    for flag in ("--read-only", "--cap-drop ALL", "no-new-privileges:true", "--memory 2g", "--tmpfs /tmp",
+                 "CV_PUBLISH=off", "CV_MASTER_SOURCE=api", "--types cv_prepare,cv_resume", "-e JOB_AGENT_API_TOKEN="):
+        assert flag in block, flag
+    assert "-p " not in block and "--publish" not in block and "--user" not in block
+
+
+def test_staging_switches_linkedin_off_before_anything_can_run():
+    s = _staging()
+    assert "scripts.dev.staging_seed" in s
+    assert s.index("scripts.dev.staging_seed") < s.index('docker run -d --name "$CV_CONTAINER"')
+    assert s.index("scripts.dev.staging_seed") < s.index('docker run -d --name "$WORKER_CONTAINER"')
+    assert "scraper.linkedin.enabled" in open(os.path.join(os.path.dirname(os.path.dirname(__file__)),
+                                              "scripts", "dev", "staging_seed.py"), encoding="utf-8").read()
+
+
+def test_staging_down_removes_the_runner_container_and_image():
+    s = _staging()
+    assert 'docker rm -f "$CV_CONTAINER"' in s and 'docker rmi "$CV_IMAGE"' in s
+    assert "leftover: container $CV_CONTAINER" in s and "leftover: image $CV_IMAGE" in s

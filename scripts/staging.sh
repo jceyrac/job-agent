@@ -24,6 +24,10 @@ REPO="/opt/job-agent"
 # `/opt/job-agent` — so the staging worktree lives under $HOME.
 WORKTREE="${HOME}/job-agent-staging"
 IMAGE="job-agent:staging"
+# The CV runner image (Dockerfile target `cv`, spec 054): LibreOffice + node harness; hardened at run time.
+CV_IMAGE="job-agent-cv:staging"
+CV_CONTAINER="job-agent-staging-cv-runner"
+CV_TOKEN_FILE="/app/data/.staging_cv_token"
 VOLUME="job_agent_staging_data"
 CONTAINER="job-agent-staging"
 PORT="8502"
@@ -104,6 +108,7 @@ up() {
 
   # 2. Build the staging image.
   docker build --build-arg GIT_SHA="$sha" -t "$IMAGE" "$WORKTREE"
+  docker build --build-arg GIT_SHA="$sha" --target cv -t "$CV_IMAGE" "$WORKTREE"
 
   # 3. Locate the latest backup in the live volume (read-only): the newest by time among the
   #    timestamped `jobs_<date>_<time>.db` files. (A name sort picked the manual
@@ -138,6 +143,15 @@ up() {
     -v "$VOLUME":/app/data \
     "$IMAGE" \
     sh -c 'umask 077; T=$(python -m scripts.api_token create --name staging-ingest --scopes ingest --user platform | head -n 1); [ -n "$T" ] || { echo "ERROR: empty ingest token" >&2; exit 1; }; printf "%s" "$T" > '"$INGEST_TOKEN_FILE"
+
+  # 4a'. A staging-only agent token for the CV runner (read:me, write:me), same handling as the
+  #      ingest token: 0600 file in the staging volume, never echoed, deleted with the volume.
+  docker run --rm \
+    -e JOB_AGENT_DATA_DIR=/app/data \
+    -e JOB_AGENT_REQUIRE_DB=1 \
+    -v "$VOLUME":/app/data \
+    "$IMAGE" \
+    sh -c 'umask 077; T=$(python -m scripts.api_token create --name staging-cv --scopes read:me,write:me | head -n 1); [ -n "$T" ] || { echo "ERROR: empty cv token" >&2; exit 1; }; printf "%s" "$T" > '"$CV_TOKEN_FILE"
 
   # 4b. The dedicated bridge the worker/run use to reach the API. Pinned subnet so
   #     the containers' source IPs (172.31.250.0/24) are stable — the `from` side of
@@ -218,6 +232,17 @@ up() {
   docker exec "$CONTAINER" python -c \
     "from core.storage import JobStorage; db = JobStorage('/app/data/jobs.db'); db.set_config('web_front_enabled', 'on'); db.set_config('web_actions_enabled', 'on'); db.set_config('job_sections_enabled', 'on')"
 
+  # 8d. Seed the staging copy for the CV runner (spec 054, T036): LinkedIn switched OFF before any
+  #     probe, cv_prepare_enabled on, a SYNTHETIC CV identity, a synthetic master only if the copy
+  #     has none. The fixtures come from the worktree, read-only. Prints ids and flags only.
+  docker run --rm \
+    -e JOB_AGENT_DATA_DIR=/app/data \
+    -e JOB_AGENT_REQUIRE_DB=1 \
+    -v "$VOLUME":/app/data \
+    -v "$WORKTREE/tests/fixtures":/fixtures:ro \
+    "$IMAGE" \
+    python -m scripts.dev.staging_seed --fixtures /fixtures
+
   # 9. Expose the API under /api and the web front at / (FR-001) on the same TLS
   #    port. Two `tailscale serve` invocations accumulate handlers; requests match
   #    the longest path first, so /api/* strips the prefix to the API edge listener
@@ -247,6 +272,34 @@ up() {
     -v "$VOLUME":/app/data \
     "$IMAGE" \
     python -m core.worker
+
+  # 10. The CV runner (spec 054): the same hardening as the prod compose service — read-only root,
+  #     no capabilities, no new privileges, memory cap, tmpfs, no published port. Publishing to
+  #     Nextcloud is OFF and outputs/checkpoints live in the staging volume only.
+  docker run -d --name "$CV_CONTAINER" \
+    --network "$NETWORK" \
+    --add-host host.docker.internal:host-gateway \
+    --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    --memory 2g --tmpfs /tmp:size=512m \
+    --env-file "$ENV_FILE" \
+    -e JOB_AGENT_DATA_DIR=/app/data \
+    -e JOB_AGENT_REQUIRE_DB=1 \
+    -e JOB_AGENT_API_URL=http://host.docker.internal:${API_INTERNAL_PORT} \
+    -e JOB_AGENT_API_TOKEN= \
+    -e JOB_AGENT_API_TOKEN_FILE="$CV_TOKEN_FILE" \
+    -e CV_MASTER_SOURCE=api \
+    -e CV_PUBLISH=off \
+    -e CV_PUBLISH_DIR= \
+    -e CV_PIPELINE_DIR=/app/data/cv_pipeline \
+    -e CV_OUTPUT_DIR=/app/data/cv_outputs \
+    -e CV_AGENT_CHECKPOINT_DB=/app/data/cv_agent_checkpoints.sqlite \
+    -e GMAIL_APP_PASSWORD= \
+    -e NOTIFY_TO= \
+    -e JOPLIN_TOKEN= \
+    -v "$VOLUME":/app/data \
+    "$CV_IMAGE" \
+    python -m core.worker --types cv_prepare,cv_resume
+  echo "Staging CV runner up (${CV_CONTAINER})"
 
   trap - EXIT  # success — keep the staging environment running
   local tip="${TAILSCALE_IP:-$(tailscale ip -4 2>/dev/null || true)}"
@@ -299,9 +352,11 @@ down() {
   docker rm -f "$API_CONTAINER" >/dev/null 2>&1 || true
   docker rm -f "$API_INTERNAL_CONTAINER" >/dev/null 2>&1 || true
   docker rm -f "$WORKER_CONTAINER" >/dev/null 2>&1 || true
+  docker rm -f "$CV_CONTAINER" >/dev/null 2>&1 || true
   tailscale serve --bg "--tcp=${PORT}" off >/dev/null 2>&1 || true
   tailscale serve --bg "--https=${API_HTTPS_PORT}" off >/dev/null 2>&1 || true
   docker rmi "$IMAGE" >/dev/null 2>&1 || true
+  docker rmi "$CV_IMAGE" >/dev/null 2>&1 || true
   docker volume rm "$VOLUME" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
   git -C "$REPO" worktree remove "$WORKTREE" --force >/dev/null 2>&1 || true
@@ -320,6 +375,12 @@ down() {
   fi
   if docker ps -a --format '{{.Names}}' | grep -qx "$WORKER_CONTAINER"; then
     echo "leftover: container $WORKER_CONTAINER" >&2; leftover=1
+  fi
+  if docker ps -a --format '{{.Names}}' | grep -qx "$CV_CONTAINER"; then
+    echo "leftover: container $CV_CONTAINER" >&2; leftover=1
+  fi
+  if docker images --format '{{.Repository}}:{{.Tag}}' | grep -qx "$CV_IMAGE"; then
+    echo "leftover: image $CV_IMAGE" >&2; leftover=1
   fi
   if docker images --format '{{.Repository}}:{{.Tag}}' | grep -qx "$IMAGE"; then
     echo "leftover: image $IMAGE" >&2; leftover=1
