@@ -68,6 +68,8 @@ ALLOW_LIST = frozenset({
     "set_note", "get_undo_context", "set_status_with_undo", "undo_status_change",
     # ── spec 052 master CV (reads + the PUT) ──
     "get_master_cv", "list_master_cv_versions", "save_master_cv",
+    # ── spec 054 CV identity (reads; the script is the only writer) ──
+    "get_cv_identity", "get_cv_identity_photo",
 })
 
 # Platform/pipeline writes the API must never call (spec 042, FR-005). Named so

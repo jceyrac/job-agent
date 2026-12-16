@@ -2263,6 +2263,57 @@
         }
       }
     },
+    "/v1/me/cv-identity": {
+      "get": {
+        "tags": [
+          "cv-identity"
+        ],
+        "summary": "Get Cv Identity",
+        "operationId": "get_cv_identity_v1_me_cv_identity_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CVIdentity"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/cv-identity/photo": {
+      "get": {
+        "tags": [
+          "cv-identity"
+        ],
+        "summary": "Get Cv Identity Photo",
+        "operationId": "get_cv_identity_photo_v1_me_cv_identity_photo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/png": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/me/tasks": {
       "post": {
         "tags": [
@@ -3000,6 +3051,43 @@
           "greenhouse_watching"
         ],
         "title": "BoardSlugs"
+      },
+      "CVIdentity": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "photo_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "content",
+          "content_sha256"
+        ],
+        "title": "CVIdentity",
+        "description": "The owner's contact details (the photo is served separately). Personal data:\nnever logged, never echoed in an error."
       },
       "CatalogueJob": {
         "properties": {

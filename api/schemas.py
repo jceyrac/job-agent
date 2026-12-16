@@ -905,6 +905,17 @@ class TaskEventEnvelope(ApiModel):
     task_status: Any
 
 
+# ── CV identity (spec 054) ───────────────────────────────────────────────────
+
+class CVIdentity(ApiModel):
+    """The owner's contact details (the photo is served separately). Personal data:
+    never logged, never echoed in an error."""
+    version: int
+    content: dict[str, Any]
+    content_sha256: str
+    photo_sha256: str | None = None
+
+
 # ── Master CV (spec 052) ─────────────────────────────────────────────────────
 
 class MasterCVVersion(ApiModel):

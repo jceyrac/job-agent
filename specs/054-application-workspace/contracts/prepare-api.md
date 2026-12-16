@@ -34,7 +34,7 @@ Body `{"directions": "optional text, max 2000"}`. Starts a run, enqueues `cv_pre
 
 ## GET /cv-identity and GET /cv-identity/photo
 
-For the agent (and later a web editor). `GET /cv-identity` → `200 {version, content, content_sha256, photo_sha256}`; `GET /cv-identity/photo` → `200 image/png`. Scope `read:me`. `404 {error:"no_identity"}` before the import. Values are never logged; errors never echo them. No write route in 054 (the script writes).
+For the agent (and later a web editor). `GET /cv-identity` → `200 {version, content, content_sha256, photo_sha256}`; `GET /cv-identity/photo` → `200 image/png`. Scope `read:me`. `404 {error:"not_found", message:"No CV identity"}` before the import (the photo route is 404 when there is no photo). Values are never logged; errors never echo them. No write route in 054 (the script writes).
 
 ## POST /jobs/{job_id}/preparation/decision
 
