@@ -37,6 +37,14 @@ export function warningLine(v: { lint_failed: string[]; critique_unresolved: boo
   return `${parts.length} check${parts.length === 1 ? "" : "s"} to look at: ${parts.join("; ")}.`;
 }
 
+// Where the owner belongs for a run status: the timeline while the agent works, the review once a
+// version waits for approval. Used by both screens so a revision always goes round the timeline.
+export function screenFor(status: string | undefined): "prepare" | "review" | null {
+  if (status === "queued" || status === "running" || status === "needs_you" || status === "failed" || status === "stopped") return "prepare";
+  if (status === "awaiting_approval" || status === "ready") return "review";
+  return null;
+}
+
 export function reviewState(status: string) {
   return {
     canApprove: status === "awaiting_approval",

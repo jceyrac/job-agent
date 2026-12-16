@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canSendRevision, decisionRows, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
+  canSendRevision, decisionRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
 } from "./review";
 
 const summary: SummaryView = {
@@ -75,6 +75,12 @@ describe("Review view model (spec 054, boards S054-Review / S054-Changes / S054-
 
   it("builds page image URLs from ids only", () => {
     expect(pageUrl("job-1", 2, 1)).toBe("/api/v1/me/jobs/job-1/versions/2/pages/1");
+  });
+
+  it("sends the owner to the timeline while the agent works and back to the review when a version waits", () => {
+    for (const s of ["queued", "running", "needs_you", "failed", "stopped"]) expect(screenFor(s)).toBe("prepare");
+    for (const s of ["awaiting_approval", "ready"]) expect(screenFor(s)).toBe("review");
+    expect(screenFor(undefined)).toBeNull();
   });
 
   it("lists versions newest first with the trigger and the approved flag", () => {

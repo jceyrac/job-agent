@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
+import { screenFor } from "./review";
 import { api, type Preparation } from "../../lib/api";
 import { CURRENT_STEP_HINT, LEAVE_NOTE, pollInterval, startedAgo, stepList } from "./preparation";
 import { FixPanel } from "./FixPanel";
@@ -24,7 +25,7 @@ export function PreparePage() {
 
   const run = prep?.run ?? null;
   useEffect(() => {
-    if (run?.status === "awaiting_approval") navigate(`/jobs/${id}/review`, { replace: true });
+    if (screenFor(run?.status) === "review") navigate(`/jobs/${id}/review`, { replace: true });
   }, [run?.status, id, navigate]);
   const every = pollInterval(run);
   useEffect(() => {

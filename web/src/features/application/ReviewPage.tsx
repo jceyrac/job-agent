@@ -3,7 +3,7 @@ import { Check, AlertTriangle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
 import { decisionOutcome } from "./fix";
-import { decisionRows, pageUrl, reviewState, versionsRows, warningLine, type SummaryView } from "./review";
+import { decisionRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
 import { ReviseSheet } from "./ReviseSheet";
 import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
 
@@ -38,15 +38,9 @@ export function ReviewPage() {
     api.versionDetail(id, latest.version).then((v) => setSummary(v.summary as SummaryView)).catch(() => setSummary(null));
   }, [id, latest?.version]);
 
-  // While the runner works on a revision, keep looking; once it waits again the new version is shown.
+  // A revision in progress belongs on the timeline; it brings the owner back here when ready.
   useEffect(() => {
-    if (!state.waiting) return;
-    const t = window.setInterval(load, 3000);
-    return () => window.clearInterval(t);
-  }, [state.waiting, load]);
-
-  useEffect(() => {
-    if (run && (run.status === "needs_you" || run.status === "failed" || run.status === "stopped")) navigate(`/jobs/${id}/prepare`, { replace: true });
+    if (screenFor(run?.status) === "prepare") navigate(`/jobs/${id}/prepare`, { replace: true });
   }, [run?.status, id, navigate]);
 
   async function approve() {
@@ -93,7 +87,6 @@ export function ReviewPage() {
           </button>
         ))}
       </div>
-      {state.waiting && <p className="prepare__notice" role="status">The agent is writing a new version…</p>}
       {message && <p className="prepare__error" role="status">{message}</p>}
 
       {run?.status === "ready" && prep?.approved_version != null && (
@@ -164,7 +157,7 @@ export function ReviewPage() {
 
       {revise && run?.gate && (
         <ReviseSheet jobId={id} gateSeq={run.gate.seq} onClose={() => setRevise(false)}
-                     onSent={() => { setRevise(false); load(); }} />
+                     onSent={() => { setRevise(false); navigate(`/jobs/${id}/prepare`); }} />
       )}
     </WorkspaceShell>
   );
