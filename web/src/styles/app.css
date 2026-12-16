@@ -317,7 +317,7 @@
   color: var(--text);
   font-size: var(--fs-body);
 }
-.job-topbar__menu-pop a:hover { background: var(--surface-2); }
+.job-topbar__menu-pop a:hover, .job-topbar__menu-item:hover { background: var(--surface-2); }
 
 .attr-pill {
   display: inline-flex;
@@ -861,3 +861,6 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
 .finding__ctx { margin: 0; font-size: var(--fs-body-sm); line-height: var(--lh-body-sm); color: var(--text); }
 .finding__mark { background: var(--score-solid-bg); color: var(--score-solid-fg); border-radius: 2px; padding: 0 2px; font-weight: 600; }
 .finding__actions { display: flex; gap: var(--space-2); }
+.job-topbar__menu-item { display: flex; align-items: center; width: 100%; min-height: var(--hit); padding: 0 var(--space-3); border: none; background: none; color: var(--text); font: inherit; font-size: var(--fs-body-sm); text-align: left; cursor: pointer; }
+.job-topbar__menu-item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.prepare__status { margin: 0; font-size: var(--fs-body-sm); color: var(--text-2); }

@@ -16,8 +16,10 @@ describe("Principle IV guard (T027)", () => {
     expect(violations).toEqual([]);
   });
 
-  it("ActionBar reads transitions from /next-statuses", () => {
-    const src = files["../features/job/ActionBar.tsx"];
-    expect(src).toContain("nextStatuses");
+  it("the job page reads transitions from /next-statuses and the bar only renders what it is given", () => {
+    // Spec 054: the page fetches the allowed moves once and shares them with the bar and the menu.
+    expect(files["../features/feed/JobPage.tsx"]).toContain("nextStatuses");
+    expect(files["../features/job/ActionBar.tsx"]).toContain("transitions: Transition[] | null");
+    expect(files["../features/job/ActionBar.tsx"]).not.toContain("allowedFrom");
   });
 });

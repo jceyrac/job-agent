@@ -3,6 +3,8 @@ import {
   STEPS,
   startedAgo,
   canPrepare,
+  cardStatus,
+  primaryAction,
   needsYouLabel,
   pollInterval,
   stepList,
@@ -82,5 +84,35 @@ describe("preparation view model (spec 054, boards S054-Progress)", () => {
     expect(needsYouLabel("needs_you")).toBe("Details missing");
     expect(needsYouLabel("awaiting_approval")).toBe("CV to approve");
     expect(needsYouLabel("running")).toBeNull();
+  });
+});
+
+describe("job page action (spec 054, staging feedback)", () => {
+  const run = (status: string, step: string | null = null) =>
+    ({ id: "r", job_id: "j", status, step, gate: null, error: null }) as never;
+
+  it("offers Prepare CV (the sheet) when there is no live run", () => {
+    for (const r of [null, run("stopped"), run("failed")]) {
+      expect(primaryAction(r)).toEqual({ label: "Prepare CV", target: "sheet" });
+    }
+  });
+
+  it("follows the run state", () => {
+    expect(primaryAction(run("queued"))).toEqual({ label: "View preparation", target: "prepare" });
+    expect(primaryAction(run("running", "writing"))).toEqual({ label: "View preparation", target: "prepare" });
+    expect(primaryAction(run("needs_you"))).toEqual({ label: "Needs you", target: "prepare" });
+    expect(primaryAction(run("awaiting_approval"))).toEqual({ label: "Review CV", target: "review" });
+    expect(primaryAction(run("ready"))).toEqual({ label: "View CV", target: "review" });
+  });
+
+  it("describes the run as status text only, for the CV card", () => {
+    expect(cardStatus(null)).toBe("Not prepared yet.");
+    expect(cardStatus(run("queued"))).toBe("Waiting to start.");
+    expect(cardStatus(run("running", "writing"))).toBe("Preparing: writing the CV.");
+    expect(cardStatus(run("needs_you"))).toBe("Needs you: details are missing.");
+    expect(cardStatus(run("awaiting_approval"))).toBe("The CV waits for your approval.");
+    expect(cardStatus(run("ready"))).toBe("The CV is approved and ready.");
+    expect(cardStatus(run("stopped"))).toBe("Preparation was stopped.");
+    expect(cardStatus(run("failed"))).toBe("Preparation failed.");
   });
 });

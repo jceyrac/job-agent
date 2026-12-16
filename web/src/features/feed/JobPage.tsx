@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, MoreHorizontal } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
-import { api, FeedJob, toFeedJob, UndoPayload } from "../../lib/api";
+import { api, FeedJob, Preparation, toFeedJob, Transition, UndoPayload } from "../../lib/api";
 import { activeScore } from "../../lib/score";
 import { label } from "../../lib/labels";
 import { ageOf } from "../../lib/format";
@@ -13,8 +13,10 @@ import { ScoreBadge } from "../../components/ScoreBadge";
 import { StatusPill } from "../../components/StatusPill";
 import { AttrPill } from "../../components/AttrPill";
 import { ActionBar } from "../job/ActionBar";
-import { PrepareEntry } from "../application/PrepareEntry";
-import { canPrepare } from "../application/preparation";
+import { PrepareStatusCard } from "../application/PrepareEntry";
+import { PrepareSheet } from "../application/PrepareSheet";
+import { barModel } from "../job/actionBarModel";
+import { canPrepare, primaryAction } from "../application/preparation";
 import { NoteEditor } from "../job/NoteEditor";
 import { statusChangeOutcome } from "./jobPageState";
 import {
@@ -63,6 +65,9 @@ export function JobPage() {
   const [error, setError] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [transitions, setTransitions] = useState<Transition[] | null>(null);
+  const [prep, setPrep] = useState<Preparation | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [statusVersion, setStatusVersion] = useState(0);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [sections, setSections] = useState<Record<string, string> | null>(null);
@@ -116,6 +121,26 @@ export function JobPage() {
     return () => clearTimeout(t);
   }, [confirmation]);
 
+  useEffect(() => {
+    if (!id || !webActionsEnabled) return;
+    api.nextStatuses(id).then((r) => setTransitions(r.allowed)).catch(() => setTransitions([]));
+  }, [id, webActionsEnabled, statusVersion]);
+
+  useEffect(() => {
+    if (!id || !canPrepare({ webActionsEnabled, cvPrepareEnabled })) return;
+    api.preparation(id).then(setPrep).catch(() => setPrep(null));
+  }, [id, webActionsEnabled, cvPrepareEnabled]);
+
+  async function saveForLater() {
+    setMoreOpen(false);
+    try {
+      const r = await api.setStatus(id!, "queued");
+      handleChanged("queued", r.undo);
+    } catch {
+      setConfirmation("Couldn't save, try again.");
+    }
+  }
+
   function handleChanged(status: string, undo: UndoPayload | null, occurredAt?: string) {
     const outcome = statusChangeOutcome(status, undo, occurredAt);
     if (outcome.kind === "navigate") {
@@ -149,6 +174,16 @@ export function JobPage() {
     label(job.company_size),
     label(job.contract_type),
   ].filter(Boolean) as string[];
+
+  // 054: the primary action follows the CV run; without the agent the old bar stays.
+  const showPrepare = canPrepare({ webActionsEnabled, cvPrepareEnabled })
+    && (job.status === "new" || job.status === "queued" || job.status == null || prep?.run != null);
+  const action = primaryAction(prep?.run ?? null);
+  const menu = barModel(transitions ?? [], showPrepare);
+  function openAction() {
+    if (action.target === "sheet") setSheetOpen(true);
+    else navigate(`/jobs/${job!.id}/${action.target}`);
+  }
 
   return (
     <div className="job-page">
@@ -186,6 +221,11 @@ export function JobPage() {
           </button>
           {moreOpen && (
             <div className="job-topbar__menu-pop" role="menu">
+              {menu.saveForLater && (
+                <button type="button" role="menuitem" className="job-topbar__menu-item" onClick={saveForLater}>
+                  {menu.saveForLater.label}
+                </button>
+              )}
               <a
                 role="menuitem"
                 href={`${STREAMLIT_BASE}/job_detail?id=${job.id}`}
@@ -345,13 +385,17 @@ export function JobPage() {
       )}
 
       {/* 054 — prepare the CV in the app (only for jobs not yet acted on beyond the queue) */}
-      {canPrepare({ webActionsEnabled, cvPrepareEnabled }) && (job.status === "new" || job.status === "queued" || job.status == null) && (
-        <PrepareEntry jobId={job.id} />
-      )}
+      {showPrepare && <PrepareStatusCard run={prep?.run ?? null} />}
 
       {/* J7 — sticky action bar (re-keyed after a change so next-statuses refetch) */}
       {webActionsEnabled && (
-        <ActionBar key={statusVersion} jobId={job.id} onChanged={handleChanged} />
+        <ActionBar jobId={job.id} transitions={transitions} onChanged={handleChanged}
+                   prepare={showPrepare ? { label: action.label, onClick: openAction } : null} />
+      )}
+
+      {sheetOpen && (
+        <PrepareSheet jobId={job.id} onClose={() => setSheetOpen(false)}
+                      onStarted={() => { setSheetOpen(false); navigate(`/jobs/${job.id}/prepare`); }} />
       )}
 
       {/* J9 — confirmation after an in-place status change */}

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, Transition, UndoPayload } from "../../lib/api";
+import { barModel } from "./actionBarModel";
 
 const REASONS = [
   "Not a PM role",
@@ -28,12 +29,15 @@ export function localDateISO(d: Date): string {
 // opens a bottom sheet with a single-choice reason (I7).
 export function ActionBar({
   jobId,
+  transitions,
+  prepare,
   onChanged,
 }: {
   jobId: string;
+  transitions: Transition[] | null;
+  prepare?: { label: string; onClick: () => void } | null;
   onChanged: (status: string, undo: UndoPayload | null, occurredAt?: string) => void;
 }) {
-  const [transitions, setTransitions] = useState<Transition[] | null>(null);
   const [archiveSheet, setArchiveSheet] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -42,13 +46,6 @@ export function ActionBar({
   const [dateNote, setDateNote] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .nextStatuses(jobId)
-      .then((r) => setTransitions(r.allowed))
-      .catch(() => setTransitions([]));
-  }, [jobId]);
 
   async function act(status: string, occurredAt?: string, notes?: string) {
     setPending(true);
@@ -69,13 +66,8 @@ export function ActionBar({
   }
 
   if (transitions === null) return null;
-  if (transitions.length === 0) return null;
-
-  const archive = transitions.find((t) => t.requires_reason);
-  const dated = transitions.filter((t) => t.requires_date);
-  const plain = transitions.filter((t) => !t.requires_reason && !t.requires_date);
-  const primary = plain.find((t) => t.status === "queued");
-  const plainOthers = plain.filter((t) => t !== primary);
+  const m = barModel(transitions, !!prepare);
+  if (transitions.length === 0 && !prepare) return null;
 
   return (
     <div className="action-bar">
@@ -85,37 +77,30 @@ export function ActionBar({
         </p>
       )}
       <div className="action-bar__buttons">
-        {primary && (
-          <button
-            type="button"
-            className="button-primary"
-            disabled={pending}
-            onClick={() => act(primary.status)}
-          >
-            {primary.label}
+        {m.primary === "prepare" && prepare && (
+          <button type="button" className="button-primary" disabled={pending} onClick={prepare.onClick}>
+            {prepare.label}
           </button>
         )}
-        {dated.map((t) => (
+        {m.primary === "queued" && m.queued && (
+          <button type="button" className="button-primary" disabled={pending} onClick={() => act(m.queued!.status)}>
+            {m.queued.label}
+          </button>
+        )}
+        {m.secondary.map((t) => (
           <button
             key={t.status}
             type="button"
             disabled={pending}
             onClick={() => {
-              setDate(todayISO());
-              setDateNote("");
-              setDateTransition(t);
+              if (t.requires_reason) setArchiveSheet(true);
+              else if (t.requires_date) {
+                setDate(todayISO());
+                setDateNote("");
+                setDateTransition(t);
+              } else act(t.status);
             }}
           >
-            {t.label}
-          </button>
-        ))}
-        {archive && (
-          <button type="button" disabled={pending} onClick={() => setArchiveSheet(true)}>
-            {archive.label}
-          </button>
-        )}
-        {plainOthers.map((t) => (
-          <button key={t.status} type="button" disabled={pending} onClick={() => act(t.status)}>
             {t.label}
           </button>
         ))}
