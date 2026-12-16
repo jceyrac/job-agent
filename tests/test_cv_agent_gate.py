@@ -15,8 +15,12 @@ import json
 import os
 from unittest.mock import patch
 
+import pytest
+
 from core.cv_agent.cli import parse_args, prompt_analysis_gate, run
 from core.cv_agent.nodes import analysis_gate, approval_gate
+
+pytestmark = pytest.mark.usefixtures("no_identity_prerequisite")  # not about the CV identity
 
 
 def _state(**overrides):

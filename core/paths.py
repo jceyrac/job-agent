@@ -8,7 +8,9 @@ Defaults to <repo_root>/data, preserving previous behavior.
 Other locations:
   JOB_AGENT_OUTPUT_DIR — outputs directory (default <repo_root>/outputs)
   ENV_PATH             — <repo_root>/.env (not overridable)
-  CV_PIPELINE_DIR      — .cv_pipeline render harness, sibling of the repo root (env-overridable)
+  CV_PIPELINE_DIR      — .cv_pipeline master-CV export dir, sibling of the repo root (env-overridable)
+  DEFAULT_HARNESS_DIR  — <repo_root>/render, the generic committed render harness (spec 054);
+                         `HARNESS_DIR` env overrides it at run time (see core/cv_agent/renderer.py)
   SCRAPERS_SRC_DIR     — source-tree scraper directory (<repo_root>/core/scrapers)
 
 Guard:
@@ -23,6 +25,7 @@ OUTPUT_DIR = os.environ.get("JOB_AGENT_OUTPUT_DIR") or os.path.join(PROJECT_ROOT
 ENV_PATH = os.path.join(PROJECT_ROOT, ".env")
 CV_PIPELINE_DIR = os.environ.get("CV_PIPELINE_DIR") or os.path.join(os.path.dirname(PROJECT_ROOT), ".cv_pipeline")
 SCRAPERS_SRC_DIR = os.path.join(PROJECT_ROOT, "core", "scrapers")
+DEFAULT_HARNESS_DIR = os.path.join(PROJECT_ROOT, "render")
 DB_PATH = os.path.join(DATA_DIR, "jobs.db")
 
 if os.environ.get("JOB_AGENT_REQUIRE_DB") == "1":

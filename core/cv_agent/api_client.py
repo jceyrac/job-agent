@@ -136,6 +136,23 @@ class AgentClient:
                            status=resp.status_code)
         return resp.json()
 
+    def _request_bytes(self, path: str) -> bytes:
+        """A binary GET (the CV photo); same error mapping as ``_request``."""
+        try:
+            resp = self._client.request("GET", path)
+        except httpx.HTTPError as e:
+            raise ApiError(f"API unreachable ({self.base_url}): {e}") from e
+        if resp.status_code in (401, 403):
+            raise ApiError("API authentication failed — token missing/expired or lacking "
+                           "the required scope", kind="auth", status=resp.status_code)
+        if resp.status_code == 404:
+            raise ApiError("resource not found on the server", kind="not_found", status=404)
+        if resp.status_code >= 400:
+            raise ApiError(f"API error (HTTP {resp.status_code})",
+                           kind="unreachable" if resp.status_code >= 500 else "rejected",
+                           status=resp.status_code)
+        return resp.content
+
     # ── the seven calls the agent makes ─────────────────────────────────────
 
     def get_me(self) -> dict:
@@ -189,6 +206,14 @@ class AgentClient:
         """`GET /v1/me/master-cv[/versions/{n}]` — the current or a pinned master (read:me)."""
         path = "/v1/me/master-cv" if version is None else f"/v1/me/master-cv/versions/{int(version)}"
         return self._request("GET", path)
+
+    def get_cv_identity(self) -> dict:
+        """`GET /v1/me/cv-identity` — the owner's contact details (read:me); personal data."""
+        return self._request("GET", "/v1/me/cv-identity")
+
+    def get_cv_identity_photo(self) -> bytes:
+        """`GET /v1/me/cv-identity/photo` — the PNG photo bytes (read:me)."""
+        return self._request_bytes("/v1/me/cv-identity/photo")
 
 
 # ── module-level singleton + proxy functions ────────────────────────────────
@@ -248,3 +273,11 @@ def set_application(job_id: str, analysis: str, cover_letter: str,
 
 def get_master_cv(version: int | None = None) -> dict:
     return get_client().get_master_cv(version)
+
+
+def get_cv_identity() -> dict:
+    return get_client().get_cv_identity()
+
+
+def get_cv_identity_photo() -> bytes:
+    return get_client().get_cv_identity_photo()

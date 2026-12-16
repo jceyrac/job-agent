@@ -108,6 +108,11 @@ def test_api_mode_equals_the_file_master_and_selection_is_identical(server, mast
 
 
 def test_rendered_data_file_is_byte_identical_in_both_modes(server, master_file, monkeypatch, tmp_path):
+    # spec 054: the generic harness needs the owner's identity (synthetic here)
+    with open(os.path.join(os.path.dirname(__file__), "fixtures", "cv_identity", "identity.json"), encoding="utf-8") as f:
+        ident = json.load(f)
+    with open(os.path.join(os.path.dirname(__file__), "fixtures", "cv_identity", "photo.png"), "rb") as f:
+        server.db.import_cv_identity(ident, f.read())
     monkeypatch.setattr(renderer.subprocess, "run", lambda *a, **k: None)
     monkeypatch.setattr(renderer, "_soffice", lambda: "soffice")
     job = {"id": "abc123", "company": "Acme", "title": "PM"}
@@ -118,7 +123,8 @@ def test_rendered_data_file_is_byte_identical_in_both_modes(server, master_file,
         renderer.reset_master_pin()
         paths = renderer.render_documents({}, "swiss", "acme-pm", job, str(tmp_path / mode))
         with open(paths["json"], "rb") as f:
-            out[mode] = f.read()
+            # the photo path sits under the per-mode output root: compare modulo that root
+            out[mode] = f.read().replace(str(tmp_path / mode).encode(), b"<root>")
     assert out["file"] == out["api"]
 
 

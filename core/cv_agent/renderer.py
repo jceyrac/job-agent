@@ -24,10 +24,11 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 from core import master_cv
 from core.cv_agent import api_client as api
-from core.paths import DATA_DIR, CV_PIPELINE_DIR
+from core.paths import DATA_DIR, CV_PIPELINE_DIR, DEFAULT_HARNESS_DIR
 
 # The render harness lives in …/AI-Suite/.cv_pipeline — a *sibling* of this
 # repo (note: the spec's "~/.cv_pipeline" was stale; the real dir is here).
@@ -61,6 +62,29 @@ class MasterCVUnavailable(Exception):
     """The master CV cannot be used; the message is plain words and never carries master text."""
 
 
+class IdentityUnavailable(Exception):
+    """The CV identity cannot be used (spec 054); plain words, never a personal value."""
+
+
+class HarnessUnavailable(Exception):
+    """The render harness is missing; the message names the directory, never personal data."""
+
+
+def harness_dir() -> str:
+    """The render harness directory: ``HARNESS_DIR`` or the committed generic ``<repo>/render``.
+
+    Separate from ``CV_PIPELINE_DIR`` (the master export): the harness is code, the master is data.
+    """
+    return os.environ.get("HARNESS_DIR") or DEFAULT_HARNESS_DIR
+
+
+def legacy_harness() -> bool:
+    """True only when ``HARNESS_DIR`` explicitly names another harness (the documented
+    Mac rollback, e.g. the old ``.cv_pipeline``). That harness owns its contact details and
+    photo, so no CV identity is needed; the default harness always needs one."""
+    return os.path.realpath(harness_dir()) != os.path.realpath(DEFAULT_HARNESS_DIR)
+
+
 def master_source() -> str:
     """`CV_MASTER_SOURCE`: ``file`` (default, today's behaviour) or ``api`` (spec 052)."""
     v = (os.environ.get("CV_MASTER_SOURCE") or "file").strip().lower()
@@ -77,6 +101,8 @@ def master_sidecar_path() -> str:
 # The run's pinned snapshot (api mode): fetched once, reused by every node.
 _PIN: dict = {"version": None, "legacy": None}
 _WARNED: dict = {"newer": False}
+# The run's pinned CV identity (spec 054): fetched once per process.
+_ID_PIN: dict = {"row": None, "photo": None}
 
 
 def reset_master_pin() -> None:
@@ -84,6 +110,8 @@ def reset_master_pin() -> None:
     _PIN["version"] = None
     _PIN["legacy"] = None
     _WARNED["newer"] = False
+    _ID_PIN["row"] = None
+    _ID_PIN["photo"] = None
 
 
 def _file_sha256() -> str | None:
@@ -221,13 +249,57 @@ def load_master(version: int | None = None) -> dict:
     return copy.deepcopy(_PIN["legacy"])
 
 
-def _filename_from_slug(slug: str) -> str:
-    """Derive the deterministic .docx/.pdf basename from the ASCII slug.
+def pin_identity() -> tuple[dict, bytes]:
+    """The owner's CV identity and photo from the API, fetched once per run (spec 054).
 
-    "ceffu-senior-product-manager" → "Jerome_Ceyrac_CV_Ceffu_Senior_Product_Manager".
+    Raises ``IdentityUnavailable`` in plain words (naming the missing item, never a value).
+    The CV always carries the photo, so a missing photo is an error too.
+    """
+    if _ID_PIN["row"] is not None:
+        return _ID_PIN["row"], _ID_PIN["photo"]
+    try:
+        row = api.get_cv_identity()
+    except api.ApiError as e:
+        if e.kind == "not_found":
+            raise IdentityUnavailable("Import your CV identity first (no identity on the server yet; "
+                                      "see docs/cv-identity.md).") from None
+        raise IdentityUnavailable(f"could not read the CV identity from the API: {e}") from None
+    if not row.get("photo_sha256"):
+        raise IdentityUnavailable("Import your CV photo (the identity on the server has none; "
+                                  "see docs/cv-identity.md).")
+    try:
+        photo = api.get_cv_identity_photo()
+    except api.ApiError as e:
+        if e.kind == "not_found":
+            raise IdentityUnavailable("Import your CV photo (the server has none).") from None
+        raise IdentityUnavailable(f"could not read the CV photo from the API: {e}") from None
+    _ID_PIN["row"], _ID_PIN["photo"] = row, photo
+    return row, photo
+
+
+def require_identity():
+    """Start-of-run prerequisite (CLI): raise ``IdentityUnavailable`` unless the identity can
+    be used. A no-op for the legacy harness (it owns its details)."""
+    if legacy_harness():
+        return None
+    return pin_identity()
+
+
+def identity_version() -> int | None:
+    """The pinned identity version (``None`` before it is fetched or with the legacy harness)."""
+    return (_ID_PIN["row"] or {}).get("version")
+
+
+def _filename_from_slug(slug: str, full_name: str = "") -> str:
+    """Derive the deterministic .docx/.pdf basename from the ASCII slug and the identity name.
+
+    "ceffu-senior-product-manager" + "Alex Example" → "Alex_Example_CV_Ceffu_Senior_Product_Manager".
+    Without a name (legacy harness) → "CV_Ceffu_Senior_Product_Manager". Accents are folded.
     """
     name = slug.replace("-", " ").title().replace(" ", "_")
-    return f"Jerome_Ceyrac_CV_{name}"
+    who = unicodedata.normalize("NFKD", full_name or "").encode("ascii", "ignore").decode("ascii")
+    who = re.sub(r"[^A-Za-z0-9]+", "_", who).strip("_")
+    return f"{who}_CV_{name}" if who else f"CV_{name}"
 
 
 def _soffice() -> str:
@@ -303,11 +375,22 @@ def render_documents(cv_content: dict, proposed_profile: str, slug: str, job: di
         )
     master = load_master(master_version)
 
+    # The harness and the identity are checked BEFORE anything is written (spec 054).
+    render_js = os.path.join(harness_dir(), "render_cv.js")
+    if not os.path.isfile(render_js):
+        raise HarnessUnavailable(f"the render harness is missing (no render_cv.js in {harness_dir()}); "
+                                 "set HARNESS_DIR or restore render/")
+    legacy = legacy_harness()
+    id_row, id_photo = (None, None) if legacy else pin_identity()
+
     # Derived, deterministic fields — never LLM-controlled.
     contact = "CH" if proposed_profile == "swiss" else "FR"
-    filename = _filename_from_slug(slug)
+    filename = _filename_from_slug(slug, "" if id_row is None else id_row["content"].get("full_name", ""))
 
-    data: dict = {k: master.get(k, "") for k in _FIXED_FIELDS}
+    # With the generic harness the master's own `photo` (a Mac path) is ignored: the
+    # photo is the identity's. The legacy harness keeps the old fixed fields.
+    fixed = _FIXED_FIELDS if legacy else tuple(f for f in _FIXED_FIELDS if f != "photo")
+    data: dict = {k: master.get(k, "") for k in fixed}
     data["contact"] = contact
     data["filename"] = filename
     for key in _CONTENT_FIELDS:
@@ -326,12 +409,18 @@ def render_documents(cv_content: dict, proposed_profile: str, slug: str, job: di
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, "job_id"), "w", encoding="utf-8") as f:
         f.write((job.get("id") or "") + "\n")
+    if id_row is not None:
+        photo_path = os.path.join(outdir, "photo.png")
+        with open(photo_path, "wb") as f:
+            f.write(id_photo)
+        data["identity"] = id_row["content"]
+        data["contact_block"] = id_row["content"]["contacts"][proposed_profile]
+        data["photo"] = photo_path
     data_path = os.path.join(outdir, f"cv_data_{slug}.json")
     with open(data_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
     # 1) Deterministic .docx via the Node harness (node render_cv.js <data> <outdir>).
-    render_js = os.path.join(CV_PIPELINE_DIR, "render_cv.js")
     print("cv_agent:   building .docx (node harness)…", file=sys.stderr, flush=True)
     subprocess.run(
         ["node", render_js, data_path, outdir],

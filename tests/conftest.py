@@ -149,3 +149,13 @@ def _block_non_loopback_sockets(monkeypatch):
 
     monkeypatch.setattr(_socket, "socket", _GuardedSocket)
     yield
+
+
+@pytest.fixture
+def no_identity_prerequisite(monkeypatch):
+    """Graph-flow CLI tests stub the API and the graph; they are not about the CV identity.
+
+    The start-of-run identity check (spec 054, A2) is covered by tests/test_cv_agent_identity.py.
+    """
+    from core.cv_agent import cli
+    monkeypatch.setattr(cli, "_identity_prerequisite", lambda: None)

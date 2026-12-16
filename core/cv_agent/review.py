@@ -69,7 +69,8 @@ def write_review(state: dict) -> str:
                 cv = json.load(f)
         except Exception:
             cv = {}
-    cv = {k: v for k, v in cv.items() if k not in ("photo", "interests")}
+    # the owner's identity, contact block and photo path are personal data (spec 054): never in the bundle
+    cv = {k: v for k, v in cv.items() if k not in ("photo", "interests", "identity", "contact_block")}
 
     job = state.get("job") or {}
     requirements = state.get("requirements") or {}

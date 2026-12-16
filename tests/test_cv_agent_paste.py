@@ -20,6 +20,8 @@ from core.cv_agent.cli import parse_args, run, _paste_thread_id
 from core.cv_agent.renderer import _refuse_clobber
 from core.models import JobPosting
 
+pytestmark = pytest.mark.usefixtures("no_identity_prerequisite")  # not about the CV identity
+
 
 # ── 1. --paste --auto requires --title/--company (fail fast) ────────────────
 

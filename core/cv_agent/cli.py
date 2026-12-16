@@ -44,6 +44,7 @@ from langgraph.types import Command
 from core import llm
 from core import paths
 from core.cv_agent import api_client as api
+from core.cv_agent import renderer
 from core.cv_agent.graph import compile_graph
 from core.cv_agent.notes import split_notes
 
@@ -298,6 +299,19 @@ def run(args) -> int:
     return _run_fresh(args)
 
 
+def _identity_prerequisite() -> int | None:
+    """Stop at start, before anything is written, when the CV identity is not imported (spec 054, A2).
+
+    Returns an exit code (6) after printing one plain line, or ``None`` when the run may go on.
+    """
+    try:
+        renderer.require_identity()
+    except renderer.IdentityUnavailable as e:
+        print(f"CV_AGENT_RESULT error  {e}", file=sys.stderr)
+        return 6
+    return None
+
+
 def _run_fresh(args) -> int:
     if not args.paste and not args.reference:
         print("error: provide a job_id or URL (or --paste)", file=sys.stderr)
@@ -342,6 +356,10 @@ def _run_fresh(args) -> int:
     # The checkpoint thread key is the job's own id for a paste (derived from
     # --title/--company), else the id-entry/URL rule. Computed once so the
     # initial state and the checkpointer config can never disagree.
+    stop = _identity_prerequisite()
+    if stop is not None:
+        return stop
+
     thread_id = _paste_thread_id(title, company) if args.paste else _thread_id(reference)
 
     initial = {
@@ -411,6 +429,9 @@ def _run_fresh(args) -> int:
 
 def _run_resume(args) -> int:
     thread_id = args.resume
+    stop = _identity_prerequisite()
+    if stop is not None:
+        return stop
     try:
         with SqliteSaver.from_conn_string(_checkpoint_db_path()) as saver:
             app = compile_graph(checkpointer=saver)
