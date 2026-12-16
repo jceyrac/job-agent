@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from core import master_cv
+from core import cv_identity, master_cv
 from core.paths import DB_PATH
 from core.tasks import (
     EVENT_RETENTION_DAYS,
@@ -366,6 +366,20 @@ CREATE TABLE IF NOT EXISTS master_cv_versions (
     summary         TEXT NOT NULL,
     created_at      TEXT NOT NULL,
     PRIMARY KEY (user_id, version)
+);
+
+-- CV identity — the owner's contact details and photo (spec 054, user space, PO decision
+-- 2026-12-16: personal data lives in the DB, not on disk or in git). One current row per user.
+CREATE TABLE IF NOT EXISTS cv_identity (
+    user_id         TEXT PRIMARY KEY,
+    version         INTEGER NOT NULL,
+    content         TEXT NOT NULL,           -- canonical JSON (core.cv_identity)
+    photo           BLOB,                    -- PNG bytes, at most 1 MB, NULL allowed
+    photo_sha256    TEXT,
+    content_sha256  TEXT NOT NULL,
+    author          TEXT NOT NULL,           -- migration (the import script)
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen  ON jobs (last_seen DESC);
@@ -3669,6 +3683,53 @@ class JobStorage:
             summary = master_cv.summarize_diff(current["content"], new)
             return self._insert_master_version(conn, current["version"] + 1, based_on, new,
                                                author, summary), True
+
+    # ── CV identity (spec 054) — contact details and photo, user space ─────────
+
+    @staticmethod
+    def _identity_row(r) -> dict:
+        d = dict(r)
+        d.pop("photo", None)                       # bytes are served separately
+        d["content"] = json.loads(r["content"])
+        return d
+
+    def get_cv_identity(self) -> Optional[dict]:
+        """The current identity (without the photo bytes), or None."""
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM cv_identity WHERE user_id = ?", (self.user_id,)).fetchone()
+            return self._identity_row(row) if row else None
+
+    def get_cv_identity_photo(self) -> Optional[bytes]:
+        with self._conn() as conn:
+            row = conn.execute("SELECT photo FROM cv_identity WHERE user_id = ?", (self.user_id,)).fetchone()
+            return bytes(row["photo"]) if row and row["photo"] else None
+
+    def import_cv_identity(self, content: dict, photo: bytes | None, author: str = "migration") -> dict:
+        """Create (version 1) or replace (version + 1) the identity. Validates first and
+        writes nothing on failure. Never logs a value."""
+        errors = cv_identity.validate(content) + cv_identity.validate_photo(photo)
+        if errors:
+            raise cv_identity.IdentityInvalid(errors)
+        canon = cv_identity.canonical_dumps(content)
+        now = _now()
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute("SELECT version, created_at FROM cv_identity WHERE user_id = ?",
+                               (self.user_id,)).fetchone()
+            version = (cur["version"] + 1) if cur else 1
+            conn.execute(
+                """INSERT INTO cv_identity (user_id, version, content, photo, photo_sha256,
+                       content_sha256, author, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                       version = excluded.version, content = excluded.content, photo = excluded.photo,
+                       photo_sha256 = excluded.photo_sha256, content_sha256 = excluded.content_sha256,
+                       author = excluded.author, updated_at = excluded.updated_at""",
+                (self.user_id, version, canon, photo, cv_identity.photo_sha256(photo),
+                 cv_identity.content_sha256(content), author, cur["created_at"] if cur else now, now),
+            )
+            row = conn.execute("SELECT * FROM cv_identity WHERE user_id = ?", (self.user_id,)).fetchone()
+            return self._identity_row(row)
 
     def save_prepared_application(self, job_id: str, profile_id: str,
                                   cover_letter: str,
