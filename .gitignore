@@ -50,3 +50,6 @@ fill_orp_pdf.py
 # dans Nextcloud/Documents/01 Job/Job applications/, jamais dans le dépôt)
 offre_*.md
 offre_*.pdf
+
+# spec 054: local literal strings for tests/test_no_personal_strings.py (never committed)
+.personal_strings
