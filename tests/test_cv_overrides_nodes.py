@@ -83,6 +83,7 @@ def test_shorten_sets_an_explicit_limit_and_retries_once():
     assert status_of(out, "Shorten the profile to one line")["status"] == "applied"
     assert f"{ov.LINE_CHARS} characters" in calls[0][1]["content"]
     assert "over the limit" in calls[1][1]["content"].lower()
+    assert f"at most {int(ov.LINE_CHARS * 0.85)} characters" in calls[1][1]["content"]     # aims under the limit
     assert out["overrides"]["limits"]["profile"] == ov.LINE_CHARS
 
 

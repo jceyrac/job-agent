@@ -603,7 +603,7 @@ def tailor_cv(state: dict) -> dict:
     data = _write()
     over = {f: len((data.get(f) or "")) for f, n in limits.items() if not ov_mod.within_limit(data.get(f) or "", n)}
     if over:  # one retry with the overshoot named (R4)
-        data = _write("".join(f"Your {f} was {c} characters, over the limit of {limits[f]}. Shorten it.\n" for f, c in over.items())) or data
+        data = _write("".join(f"Your {f} was {c} characters, over the limit of {limits[f]}. Rewrite it in at most {int(limits[f] * 0.85)} characters (a margin under the limit).\n" for f, c in over.items())) or data
     title = ov_mod.scrub_text(data.get("title") or master.get("title"), " | ")
     profile = ov_mod.scrub_text(data.get("profile") or master.get("profile"), ", ")   # R5: deterministic, never shipped
     note_items = _settle_text_notes(note_items, text_intents, {"title": title, "profile": profile}, limits)
