@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Check, Circle, Loader2, AlertTriangle } from "lucide-react";
+import { Check } from "lucide-react";
+import { useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
-import { pollInterval, stepList, needsYouLabel } from "./preparation";
+import { CURRENT_STEP_HINT, LEAVE_NOTE, pollInterval, startedAgo, stepList } from "./preparation";
 import { FixPanel } from "./FixPanel";
+import { fixSubtitle } from "./fix";
+import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
 
-// Board S054-Progress: the run's steps, refreshed every 3 s while the runner is working.
-// Fix, review and ready screens arrive in the next phases; here a waiting run says what it waits for.
+// Boards S054-Progress and S054-Fix: the run's steps, refreshed every 3 s while the runner works;
+// a run waiting on missing details shows the Fix form in place of the steps.
 export function PreparePage() {
   const { id = "" } = useParams();
+  const job = useWorkspaceJob(id);
   const [prep, setPrep] = useState<Preparation | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -27,8 +30,11 @@ export function PreparePage() {
   }, [every, load]);
 
   const steps = stepList(run);
-  const waiting = run && run.gate?.kind !== "fix" ? needsYouLabel(run.status) : null;
   const working = run != null && (run.status === "queued" || run.status === "running");
+  const fixing = run != null && run.status === "needs_you" && run.gate?.kind === "fix";
+  const badge = run
+    ? { status: run.status, step: run.step, needs_you: run.status === "needs_you" || run.status === "awaiting_approval" }
+    : null;
 
   async function stop() {
     await api.decide(id, { kind: "stop" }).catch(() => null);
@@ -39,46 +45,58 @@ export function PreparePage() {
     load();
   }
 
+  const subtitle = fixing ? fixSubtitle(run.gate?.fields.length ?? 0) : run ? startedAgo(run.created_at) : undefined;
+
   return (
-    <div className="prepare">
-      <header className="feed__header">
-        <h1 className="feed__title">Preparing your CV</h1>
-      </header>
+    <WorkspaceShell
+      job={job}
+      subtitle={subtitle}
+      badge={badge}
+      bottom={
+        working ? (
+          <button type="button" className="ws__btn ws__btn--wide" onClick={stop}>Stop preparation</button>
+        ) : run?.status === "failed" ? (
+          <button type="button" className="ws__btn ws__btn--primary ws__btn--wide" onClick={retry}>Retry</button>
+        ) : undefined
+      }
+    >
       {failed && !prep && <p className="prepare__error" role="alert">Couldn't load the preparation.</p>}
-      {prep && prep.service === "down" && run && (run.status === "queued" || run.status === "running") && (
+      {prep && prep.service === "down" && working && (
         <p className="prepare__notice" role="status">
           The CV service isn't running right now. Your run will continue when it is back.
         </p>
       )}
       {prep && !run && <p className="prepare__hint">No preparation started for this job.</p>}
-      <ol className="steps" aria-label="Preparation steps">
-        {steps.map((s) => (
-          <li key={s.key} className={`steps__item steps__item--${s.state}`} aria-current={s.state === "current" ? "step" : undefined}>
-            <span className="steps__icon" aria-hidden>
-              {s.state === "done" && <Check size={18} />}
-              {s.state === "current" && <Loader2 size={18} className="steps__spin" />}
-              {s.state === "todo" && <Circle size={18} />}
-              {s.state === "failed" && <AlertTriangle size={18} />}
-            </span>
-            <span className="steps__label">{s.label}</span>
-            <span className="steps__state">
-              {s.state === "done" ? "Done" : s.state === "current" ? "In progress" : s.state === "failed" ? "Failed" : ""}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {run && run.status === "needs_you" && run.gate?.kind === "fix" && (
-        <FixPanel key={run.gate.seq} jobId={id} run={run} onChanged={load} />
+      {fixing && run ? (
+        <FixPanel key={run.gate?.seq} jobId={id} run={run} onChanged={load} />
+      ) : (
+        run && (
+          <>
+            <section className="ws__card">
+              <ol className="steps" aria-label="Preparation steps">
+                {steps.map((s) => (
+                  <li key={s.key} className={`steps__item steps__item--${s.state}`}
+                      aria-current={s.state === "current" ? "step" : undefined}>
+                    <span className="steps__dot" aria-hidden>
+                      {s.state === "done" && <Check size={14} />}
+                      {s.state === "current" && <span className="steps__core" />}
+                    </span>
+                    <span className="steps__text">
+                      <span className="steps__label">{s.label}</span>
+                      {s.state === "current" && s.key !== "approval" && run.status !== "failed" && (
+                        <span className="steps__hint">{CURRENT_STEP_HINT}</span>
+                      )}
+                      {s.state === "failed" && <span className="steps__hint">Failed</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+            {working && <p className="ws__note">{LEAVE_NOTE}</p>}
+            {run.status === "failed" && <p className="prepare__error" role="alert">{run.error || "The preparation failed."}</p>}
+          </>
+        )
       )}
-      {working && (
-        <p><button type="button" className="prepare__cancel" onClick={stop}>Stop preparation</button></p>
-      )}
-      {run?.status === "failed" && (
-        <p><button type="button" className="prepare__start" onClick={retry}>Retry</button></p>
-      )}
-      {waiting && <p className="prepare__notice" role="status">{waiting}. Open it from Applications when you are ready.</p>}
-      {run?.status === "failed" && <p className="prepare__error" role="alert">{run.error || "The preparation failed."}</p>}
-      <p><Link className="streamlit-link" to={`/jobs/${id}`}>Back to the job</Link></p>
-    </div>
+    </WorkspaceShell>
   );
 }

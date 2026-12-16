@@ -49,8 +49,11 @@ def run_model(run: dict) -> schemas.Run:
 def badge(run: dict | None) -> schemas.PreparationBadge | None:
     if not run:
         return None
-    return schemas.PreparationBadge(status=run["status"], step=run.get("step"),
-                                    needs_you=run["status"] in ("needs_you", "awaiting_approval"))
+    return schemas.PreparationBadge(
+        status=run["status"], step=run.get("step"),
+        needs_you=run["status"] in ("needs_you", "awaiting_approval"),
+        missing=len(run.get("gate_fields") or []) if run.get("gate_kind") == "fix" else 0,
+        updated_at=run.get("updated_at"))
 
 
 def sort_rank(run: dict | None) -> int:

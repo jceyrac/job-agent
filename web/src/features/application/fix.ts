@@ -19,10 +19,15 @@ const ORDER: FixField[] = [
 
 export const FIX_COPY = {
   continue: "Continue",
-  stop: "Stop preparation",
-  intro: "One detail is missing before the CV can be written.",
-  contactHint: "The job's country is unclear. Which contact details should the CV carry?",
+  stop: "Stop",
+  intro: "The agent could not read these from the job ad. Fill them in and it continues.",
+  contactHint: "The location is unclear, so please choose.",
+  required: "Required",
 } as const;
+
+export function fixSubtitle(n: number): string {
+  return `Stopped: ${n} detail${n === 1 ? "" : "s"} needed`;
+}
 
 export function fixFields(run: RunView | null): FixField[] {
   const asked = new Set(run?.gate?.fields ?? []);

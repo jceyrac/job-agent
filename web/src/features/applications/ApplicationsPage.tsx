@@ -98,6 +98,9 @@ export function ApplicationsPage() {
         (active === "prepare" ? orderByPreparation(jobs, badges) : jobs).map((j) => (
           <JobRow key={j.id} job={j} prep={active === "prepare" ? badgeFor(badges[j.id]) : null} />
         ))}
+      {!loading && active === "prepare" && Object.keys(badges).length > 0 && jobs.length > 0 && (
+        <p className="ws__note">Jobs waiting for you come first.</p>
+      )}
       {!loading && jobs.length === 0 && (
         <div className="empty" role="status">
           No jobs in this stage.

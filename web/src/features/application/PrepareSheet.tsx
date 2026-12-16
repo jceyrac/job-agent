@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { api, type PreparationRun } from "../../lib/api";
 
 const MAX = 2000;
@@ -38,30 +39,37 @@ export function PrepareSheet({ jobId, onStarted, onClose }: {
   return (
     <div className="isheet-backdrop">
       <button type="button" className="isheet-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div className="isheet" role="dialog" aria-modal="true" aria-labelledby="prepare-title">
+      <div className="isheet" role="dialog" aria-modal="true" aria-label="Prepare a CV">
+        <div className="isheet__handle" aria-hidden />
+        <div className="isheet__head">
+          <h2 className="isheet__title">Prepare a CV</h2>
+          <button type="button" className="job-topbar__icon" aria-label="Close" onClick={onClose}>
+            <X size={20} aria-hidden />
+          </button>
+        </div>
         <div className="isheet__body">
-          <h2 id="prepare-title" className="prepare__title">Prepare your CV</h2>
-          <p className="prepare__hint">
-            The agent adapts your master CV to this job. It only stops if something is missing.
-          </p>
           <label className="prepare__label" htmlFor="prepare-directions">
-            Directions for the agent <span className="prepare__optional">(optional)</span>
+            Directions for the agent (optional)
+            <textarea
+              id="prepare-directions"
+              ref={fieldRef}
+              className="prepare__field"
+              rows={3}
+              maxLength={MAX}
+              value={directions}
+              onChange={(e) => setDirections(e.target.value)}
+            />
+            <span className="fix__hint">For example: stress API onboarding, keep Web3 to one line.</span>
           </label>
-          <textarea
-            id="prepare-directions"
-            ref={fieldRef}
-            className="prepare__field"
-            rows={4}
-            maxLength={MAX}
-            value={directions}
-            onChange={(e) => setDirections(e.target.value)}
-            placeholder="For example: stress payments experience"
-          />
+          <p className="prepare__hint">
+            The agent picks from your master CV and writes the title and profile. You review the PDF before
+            anything is final. A cover letter can be added afterwards if the job needs one.
+          </p>
           {error && <p className="prepare__error" role="alert">{error}</p>}
         </div>
         <div className="isheet__footer">
-          <button type="button" className="prepare__cancel" onClick={onClose}>Cancel</button>
-          <button type="button" className="master__save prepare__start" disabled={pending} onClick={start}>
+          <button type="button" className="ws__btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="ws__btn ws__btn--primary prepare__start" disabled={pending} onClick={start}>
             {pending ? "Starting…" : "Start"}
           </button>
         </div>

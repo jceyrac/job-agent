@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIX_COPY, canContinue, decisionOutcome, fixBody, fixFields } from "./fix";
+import { FIX_COPY, canContinue, decisionOutcome, fixBody, fixFields, fixSubtitle } from "./fix";
 import type { RunView } from "./preparation";
 
 const run = (fields: string[], seq = 2): RunView => ({
@@ -35,7 +35,9 @@ describe("Fix screen view model (spec 054, board S054-Fix)", () => {
 
   it("has plain Continue and Stop copy", () => {
     expect(FIX_COPY.continue).toBe("Continue");
-    expect(FIX_COPY.stop).toBe("Stop preparation");
+    expect(FIX_COPY.stop).toBe("Stop");
+    expect(fixSubtitle(2)).toBe("Stopped: 2 details needed");
+    expect(fixSubtitle(1)).toBe("Stopped: 1 detail needed");
   });
 
   it("turns a 409 already_decided into the new state", () => {

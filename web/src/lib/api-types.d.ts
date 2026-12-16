@@ -1985,6 +1985,13 @@ export interface components {
             step?: string | null;
             /** Needs You */
             needs_you: boolean;
+            /**
+             * Missing
+             * @default 0
+             */
+            missing: number;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /**
          * PreparationDecision

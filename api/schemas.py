@@ -622,6 +622,8 @@ class PreparationBadge(ApiModel):
     status: str
     step: str | None = None
     needs_you: bool
+    missing: int = 0          # details the run asks for (the Fix gate's fields)
+    updated_at: str | None = None
 
 
 class ApplicationRow(Application):

@@ -161,7 +161,9 @@ def test_the_applications_list_carries_the_preparation_badge(ready):
     prep(ready)
     items = ready.client.get("/v1/me/applications", headers=hdr(ready)).json()["items"]
     by_job = {i["job_id"]: i for i in items}
-    assert by_job["job-2"]["preparation"] == {"status": "needs_you", "step": None, "needs_you": True}
+    p = by_job["job-2"]["preparation"]
+    assert (p["status"], p["step"], p["needs_you"], p["missing"]) == ("needs_you", None, True, 1)
+    assert p["updated_at"]
     assert by_job["job-1"]["preparation"] is None
 
 

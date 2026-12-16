@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   STEPS,
+  startedAgo,
   canPrepare,
   needsYouLabel,
   pollInterval,
@@ -21,7 +22,7 @@ const run = (over: Partial<RunView> = {}): RunView => ({
 describe("preparation view model (spec 054, boards S054-Progress)", () => {
   it("lists the five steps in order", () => {
     expect(STEPS.map((s) => s.label)).toEqual([
-      "Started", "Analysing", "Writing", "Rendering", "Your approval",
+      "Started", "Analysing the job", "Writing the CV", "Rendering PDF", "Your approval",
     ]);
   });
 
@@ -66,6 +67,15 @@ describe("preparation view model (spec 054, boards S054-Progress)", () => {
     expect(canPrepare({ webActionsEnabled: true, cvPrepareEnabled: true })).toBe(true);
     expect(canPrepare({ webActionsEnabled: true, cvPrepareEnabled: false })).toBe(false);
     expect(canPrepare({ webActionsEnabled: false, cvPrepareEnabled: true })).toBe(false);
+  });
+
+  it("says how long ago the run started", () => {
+    const now = Date.parse("2026-12-16T10:10:00Z");
+    expect(startedAgo("2026-12-16T10:09:30Z", now)).toBe("Started just now");
+    expect(startedAgo("2026-12-16T10:09:00Z", now)).toBe("Started 1 min ago");
+    expect(startedAgo("2026-12-16T08:00:00Z", now)).toBe("Started 2 h ago");
+    expect(startedAgo("2026-12-14T10:00:00Z", now)).toBe("Started 2 d ago");
+    expect(startedAgo("nope", now)).toBe("");
   });
 
   it("words the Needs you badge by what is needed", () => {

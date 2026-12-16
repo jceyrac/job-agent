@@ -11,6 +11,7 @@ export function FixPanel({ jobId, run, onChanged }: {
 }) {
   const fields = fixFields(run);
   const [values, setValues] = useState<FixValues>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -32,47 +33,53 @@ export function FixPanel({ jobId, run, onChanged }: {
   }
 
   return (
-    <section className="fix" aria-labelledby="fix-title">
-      <h2 id="fix-title" className="job-card__title">Needs you</h2>
-      <p className="prepare__hint">{FIX_COPY.intro}</p>
-      {fields.map((f) =>
-        f.kind === "text" ? (
-          <div key={f.key} className="fix__field">
-            <label className="prepare__label" htmlFor={`fix-${f.key}`}>{f.label}</label>
+    <section className="fix" aria-label="Missing details">
+      <p className="ws__note">{FIX_COPY.intro}</p>
+      {fields.map((f) => {
+        const empty = (values[f.key] ?? "").trim() === "";
+        const bad = touched[f.key] && empty;
+        return f.kind === "text" ? (
+          <label key={f.key} className="fix__field prepare__label" htmlFor={`fix-${f.key}`}>
+            {f.label}
             <input
               id={`fix-${f.key}`}
-              className="prepare__field"
+              className={`prepare__field fix__input${bad ? " fix__input--bad" : ""}`}
               value={values[f.key] ?? ""}
+              aria-invalid={bad || undefined}
+              onBlur={() => setTouched((t) => ({ ...t, [f.key]: true }))}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
             />
-          </div>
+            {bad && <span className="fix__required" role="alert">{FIX_COPY.required}</span>}
+          </label>
         ) : (
-          <div key={f.key} className="fix__field" role="group" aria-labelledby={`fix-${f.key}-l`}>
+          <div key={f.key} className="fix__field">
             <span className="prepare__label" id={`fix-${f.key}-l`}>{f.label}</span>
-            <p className="prepare__hint">{FIX_COPY.contactHint}</p>
-            <div className="isheet__seg">
+            <div className="seg" role="radiogroup" aria-labelledby={`fix-${f.key}-l`}>
               {f.options?.map((o) => (
                 <button
                   key={o.value}
                   type="button"
-                  className="chip"
-                  aria-pressed={values[f.key] === o.value}
+                  role="radio"
+                  aria-checked={values[f.key] === o.value}
+                  className="seg__item"
                   onClick={() => setValues((v) => ({ ...v, [f.key]: o.value }))}
                 >
                   {o.label}
                 </button>
               ))}
             </div>
+            <span className="fix__hint">{FIX_COPY.contactHint}</span>
           </div>
-        ),
-      )}
+        );
+      })}
       {message && <p className="prepare__error" role="status">{message}</p>}
-      <div className="fix__actions">
-        <button type="button" className="prepare__cancel" disabled={pending}
+      <div className="ws__bottom ws__bottom--inline">
+        <button type="button" className="ws__btn" disabled={pending}
                 onClick={() => send({ kind: "stop", gate_seq: run.gate?.seq ?? null })}>
           {FIX_COPY.stop}
         </button>
-        <button type="button" className="prepare__start" disabled={pending || !canContinue(fields, values)}
+        <span className="ws__spacer" />
+        <button type="button" className="ws__btn ws__btn--primary" disabled={pending || !canContinue(fields, values)}
                 onClick={() => send(fixBody(run, values))}>
           {FIX_COPY.continue}
         </button>

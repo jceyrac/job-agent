@@ -25,7 +25,7 @@ export function JobRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const startX = useRef<number | null>(null);
 
-  const meta = rowMeta(job);
+  const meta = prep ? [job.company, prep.line].filter(Boolean).join(" · ") : rowMeta(job);
 
   function onPointerDown(e: React.PointerEvent) {
     startX.current = e.clientX;
@@ -56,7 +56,6 @@ export function JobRow({
         {prep && (
           <span className="job-row__prep">
             <span className={`prep-badge prep-badge--${prep.tone}`}>{prep.text}</span>
-            {prep.detail && <span className="job-row__prep-detail">{prep.detail}</span>}
           </span>
         )}
         <span className="job-row__age">{ageOf(job.first_seen)}</span>

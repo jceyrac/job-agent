@@ -6,9 +6,9 @@ export type RunView = Pick<components["schemas"]["Run"], "id" | "job_id" | "stat
 
 export const STEPS = [
   { key: "started", label: "Started" },
-  { key: "analysing", label: "Analysing" },
-  { key: "writing", label: "Writing" },
-  { key: "rendering", label: "Rendering" },
+  { key: "analysing", label: "Analysing the job" },
+  { key: "writing", label: "Writing the CV" },
+  { key: "rendering", label: "Rendering PDF" },
   { key: "approval", label: "Your approval" },
 ] as const;
 
@@ -32,6 +32,21 @@ export function pollInterval(run: RunView | null): number | null {
 export function canPrepare(me: { webActionsEnabled: boolean; cvPrepareEnabled: boolean }): boolean {
   return me.webActionsEnabled && me.cvPrepareEnabled;
 }
+
+// "Started 1 min ago" (board S054-Progress). `now` is injectable for tests.
+export function startedAgo(iso: string, now: number = Date.now()): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const min = Math.max(0, Math.floor((now - t) / 60_000));
+  if (min < 1) return "Started just now";
+  if (min < 60) return `Started ${min} min ago`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `Started ${h} h ago` : `Started ${Math.floor(h / 24)} d ago`;
+}
+
+export const CURRENT_STEP_HINT = "Usually 2–4 minutes in all";
+export const LEAVE_NOTE =
+  "You can leave this screen. The job shows Needs you in Applications when the CV is ready for your approval.";
 
 export function needsYouLabel(status: string): string | null {
   if (status === "needs_you") return "Details missing";
