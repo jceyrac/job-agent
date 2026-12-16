@@ -40,6 +40,12 @@ USER_SPACE_METHODS = (
     "get_master_cv", "list_master_cv_versions", "import_master_cv", "save_master_cv",
     # cv_identity (spec 054)
     "get_cv_identity", "get_cv_identity_photo", "import_cv_identity",
+    # application workspace (spec 054)
+    "get_application_run", "get_active_application_run", "get_latest_application_run",
+    "create_application_run", "transition_application_run", "set_application_run_step",
+    "open_application_gate", "decide_application_gate", "add_application_version",
+    "next_application_version", "list_application_versions", "get_application_version",
+    "approve_application_version",
     # contacts
     "upsert_contact", "get_company_contacts", "get_contact", "get_all_contacts",
     "update_contact_fields", "bulk_mark_contacts_verified",
@@ -101,6 +107,8 @@ _USER_SPACE_TOKENS = (
 _DELEGATING_METHODS = {
     "get_lifecycle_summary", "get_score_result", "save_scored",
     "delete_scores_for_profile",
+    # spec 054: delegate the user binding to the user-scoped `_get_run` helper
+    "get_application_run",
 }
 
 

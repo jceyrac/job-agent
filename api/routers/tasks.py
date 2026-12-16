@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from core.storage import JobStorage
+from core.tasks import CV_TASK_TYPES
 
 from api.deps import AuthContext, get_current_user, get_user_db, require_scope
 from api.serializers import to_model, to_model_list
@@ -25,6 +26,12 @@ read_me = require_scope("read:me")
 _TERMINAL = {"succeeded", "failed", "cancelled"}
 _SSE_IDLE_SECONDS = 15.0   # heartbeat cadence (spec US3-3, ≤ 15 s)
 _SSE_POLL = 0.5            # event-read cadence
+
+
+def _user_task(db: JobStorage, task_id: str):
+    """The user's task, or None. The internal CV tasks (spec 054) are not part of this API."""
+    task = db.get_task(task_id)
+    return None if task is not None and task["type"] in CV_TASK_TYPES else task
 
 
 def _require_task_scopes(ttype: str, scopes: list[str]) -> None:
@@ -97,7 +104,8 @@ def list_tasks(
     db: JobStorage = Depends(get_user_db),
     _: AuthContext = Depends(read_me),
 ) -> schemas.TaskListEnvelope:
-    rows, total = db.list_tasks(status=status, type=type, limit=limit, offset=offset)
+    rows, total = db.list_tasks(status=status, type=type, limit=limit, offset=offset,
+                                exclude_types=CV_TASK_TYPES)
     return schemas.TaskListEnvelope(
         items=to_model_list(schemas.Task, rows),
         total=total, limit=limit, offset=offset,
@@ -110,7 +118,7 @@ def get_task(
     db: JobStorage = Depends(get_user_db),
     _: AuthContext = Depends(read_me),
 ) -> schemas.Task:
-    task = db.get_task(task_id)
+    task = _user_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return to_model(schemas.Task, task)
@@ -125,7 +133,7 @@ def task_events(
     db: JobStorage = Depends(get_user_db),
     _: AuthContext = Depends(read_me),
 ):
-    task = db.get_task(task_id)
+    task = _user_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
 
@@ -151,7 +159,7 @@ def cancel_task(
 ) -> schemas.Task:
     if "tasks:run" not in auth.scopes:
         raise HTTPException(status_code=403, detail="Insufficient scope")
-    task = db.get_task(task_id)
+    task = _user_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     status = task["status"]

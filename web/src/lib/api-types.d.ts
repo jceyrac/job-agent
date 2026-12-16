@@ -700,6 +700,8 @@ export interface components {
             created_at: unknown;
             /** Master Version */
             master_version?: number | null;
+            /** Approved Version */
+            approved_version?: number | null;
         };
         /** ApplicationEnvelope */
         ApplicationEnvelope: {

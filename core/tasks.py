@@ -17,7 +17,11 @@ from core.paths import data_path
 
 # Allow-listed task types (spec R2). ``core.main`` is deliberately NOT a task
 # type: its subprocess steps are cron's, not the queue's.
-TASK_TYPES = ("scrape", "scrape_monitored", "extract", "score", "score_job")
+# CV preparation (spec 054): consumed by the `cv-runner` container only, never by the
+# pipeline worker, and never enqueueable through the generic tasks API. Params are
+# `{"run_id"}` only: the run row holds the rest.
+CV_TASK_TYPES = ("cv_prepare", "cv_resume")
+TASK_TYPES = ("scrape", "scrape_monitored", "extract", "score", "score_job") + CV_TASK_TYPES
 
 # Per-type maximum duration in seconds (spec FR-002 / R2).
 TASK_TIMEOUTS = {
@@ -26,6 +30,8 @@ TASK_TIMEOUTS = {
     "extract": 45 * 60,
     "score": 60 * 60,
     "score_job": 600,
+    "cv_prepare": 20 * 60,
+    "cv_resume": 20 * 60,
 }
 
 # Bounded event storage + retention (spec R6): keep the last N events per
@@ -68,6 +74,10 @@ def command_for(task_type: str, params: dict | None = None) -> list[str]:
         job_id = (params or {}).get("job_id")
         profile_id = (params or {}).get("profile_id")
         return [sys.executable, "-u", "-m", "core.score", "--job", job_id, "--profile", profile_id]
+    if task_type in CV_TASK_TYPES:
+        run_id = (params or {}).get("run_id")
+        mode = "prepare" if task_type == "cv_prepare" else "resume"
+        return [sys.executable, "-u", "-m", "core.cv_agent.driver", "--run", run_id, "--mode", mode]
     raise ValueError(f"unknown task type: {task_type}")
 
 

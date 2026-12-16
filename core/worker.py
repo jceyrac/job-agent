@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from core.paths import DB_PATH
 from core.storage import JobStorage
-from core.tasks import TASK_TIMEOUTS, command_for, pipeline_lock
+from core.tasks import CV_TASK_TYPES, TASK_TIMEOUTS, TASK_TYPES, command_for, pipeline_lock
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,24 @@ PRUNE_INTERVAL = 3600.0    # retention tick (spec R6)
 _CANCEL_GRACE = 5.0        # SIGTERM → SIGKILL grace
 _EVENT_BATCH = 50          # flush events in small batches (spec R6)
 _ERROR_TAIL = 20           # output-tail lines recorded as `error` on failure
+
+
+def default_types() -> tuple[str, ...]:
+    """The pipeline worker's task types: everything except the CV tasks (spec 054)."""
+    return tuple(t for t in TASK_TYPES if t not in CV_TASK_TYPES)
+
+
+def parse_types(value: str) -> tuple[str, ...]:
+    """`--types a,b` -> a tuple of known task types (a typo is an error, not a silent no-op)."""
+    types = tuple(t.strip() for t in value.split(",") if t.strip())
+    unknown = [t for t in types if t not in TASK_TYPES]
+    if not types or unknown:
+        raise ValueError(f"unknown task types: {', '.join(unknown) or '(none)'}")
+    return types
+
+
+def _cv_only(types) -> bool:
+    return bool(types) and set(types) <= set(CV_TASK_TYPES)
 
 
 class _WorkerState:
@@ -55,7 +73,7 @@ def _terminate(proc: subprocess.Popen) -> None:
 
 def _run_task(db: JobStorage, task: dict, state: _WorkerState,
               argv: list[str] | None = None, timeout: float | None = None,
-              heartbeat_interval: float = HEARTBEAT_INTERVAL) -> None:
+              heartbeat_interval: float = HEARTBEAT_INTERVAL, beat=None) -> None:
     """Run one claimed task to completion, streaming lines into ``task_events``.
 
     The timeout deadline starts here, at claim time after the lock is held, so a
@@ -65,6 +83,7 @@ def _run_task(db: JobStorage, task: dict, state: _WorkerState,
     worker stays "alive" even while the subprocess prints nothing (FR-005).
     """
     task_id = task["id"]
+    beat = beat or db.set_worker_heartbeat
     if argv is None:
         argv = command_for(task["type"], task["params"])
     if timeout is None:
@@ -89,7 +108,7 @@ def _run_task(db: JobStorage, task: dict, state: _WorkerState,
     while proc.poll() is None:
         now = time.monotonic()
         if now - last_beat >= heartbeat_interval:
-            db.set_worker_heartbeat(_now())
+            beat(_now())
             last_beat = now
         try:
             ready, _, _ = select.select([fd], [], [], 0.25)
@@ -148,18 +167,27 @@ def _run_task(db: JobStorage, task: dict, state: _WorkerState,
 
 def _poll_once(db: JobStorage, state: _WorkerState,
                argv: list[str] | None = None, timeout: float | None = None,
-               heartbeat_interval: float = HEARTBEAT_INTERVAL):
+               heartbeat_interval: float = HEARTBEAT_INTERVAL, types=None):
     """One worker iteration: peek → lock → claim → run. The idle poll is a cheap
     read (no flock, no holder write), so an idle worker writes only its heartbeat.
     A task is still claimed under the lock, so it is never claimed while the cron
     holds the pipeline. While waiting for the lock (behind cron) or running a
     task, the heartbeat is refreshed so the worker always looks alive (FR-005)."""
-    if not db.has_queued_task():
+    types = types or default_types()
+    if not db.has_queued_task(types):
         return None
+    if _cv_only(types):
+        # CV tasks take no pipeline lock (spec 054): they neither read nor write the
+        # scrape/score files, and a 40-minute cron must not stall a preparation.
+        task = db.claim_next_task(types)
+        if task is not None:
+            _run_task(db, task, state, argv=argv, timeout=timeout,
+                      heartbeat_interval=heartbeat_interval, beat=db.set_cv_worker_heartbeat)
+        return task
     with pipeline_lock("worker", db,
                        heartbeat=lambda: db.set_worker_heartbeat(_now()),
                        heartbeat_interval=heartbeat_interval):
-        task = db.claim_next_task()
+        task = db.claim_next_task(types)
         if task is not None:
             _run_task(db, task, state, argv=argv, timeout=timeout,
                       heartbeat_interval=heartbeat_interval)
@@ -173,11 +201,15 @@ def _install_signal_handlers(state: _WorkerState) -> None:
     signal.signal(signal.SIGINT, _handler)
 
 
-def run_forever() -> None:
-    """Single-consumer loop (research R3)."""
+def run_forever(types=None) -> None:
+    """Single-consumer loop (research R3). ``types`` defaults to every non-CV type."""
+    types = types or default_types()
+    cv_only = _cv_only(types)
+    beat = (lambda db_: db_.set_cv_worker_heartbeat(_now())) if cv_only else (
+        lambda db_: db_.set_worker_heartbeat(_now()))
     db = JobStorage(DB_PATH)
-    db.recover_interrupted()
-    db.set_worker_heartbeat(_now())
+    db.recover_interrupted(types)
+    beat(db)
 
     state = _WorkerState()
     _install_signal_handlers(state)
@@ -188,13 +220,13 @@ def run_forever() -> None:
     while not state.stop:
         now = time.monotonic()
         if now - last_beat >= HEARTBEAT_INTERVAL:
-            db.set_worker_heartbeat(_now())
+            beat(db)
             last_beat = now
-        if now - last_prune >= PRUNE_INTERVAL:
+        if now - last_prune >= PRUNE_INTERVAL and not cv_only:
             db.prune_task_history()
             last_prune = now
 
-        _poll_once(db, state)
+        _poll_once(db, state, types=types)
 
         if not state.stop:
             time.sleep(POLL_INTERVAL)
@@ -203,5 +235,9 @@ def run_forever() -> None:
 
 
 if __name__ == "__main__":
+    import argparse
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    run_forever()
+    ap = argparse.ArgumentParser(prog="python -m core.worker")
+    ap.add_argument("--types", help="comma-separated task types to consume (default: all but cv_*)")
+    ns = ap.parse_args()
+    run_forever(parse_types(ns.types) if ns.types else None)

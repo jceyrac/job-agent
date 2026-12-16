@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 from core import cv_identity, master_cv
 from core.paths import DB_PATH
 from core.tasks import (
+    CV_TASK_TYPES,
     EVENT_RETENTION_DAYS,
     EVENT_WINDOW,
     TASK_RETENTION_DAYS,
@@ -349,6 +350,7 @@ CREATE TABLE IF NOT EXISTS job_applications (
     prepared_at          TEXT,
     created_at           TEXT,
     master_version       INTEGER,            -- master CV version the CV was built from (spec 052; NULL = before versioning)
+    approved_version     INTEGER,            -- the approved application version (spec 054; NULL = none)
     PRIMARY KEY (user_id, job_id)
 );
 
@@ -381,6 +383,58 @@ CREATE TABLE IF NOT EXISTS cv_identity (
     created_at      TEXT NOT NULL,
     updated_at      TEXT NOT NULL
 );
+
+-- Application workspace (spec 054, user space): one preparation run per checkpoint thread,
+-- and the immutable versions each run produces. Text columns hold the owner's own directions and
+-- plain-word errors, never document text.
+CREATE TABLE IF NOT EXISTS application_runs (
+    id            TEXT PRIMARY KEY,          -- uuid4 hex
+    user_id       TEXT NOT NULL,
+    job_id        TEXT NOT NULL,
+    thread_id     TEXT NOT NULL,             -- app-<id>: the checkpointer key
+    status        TEXT NOT NULL,             -- queued|running|needs_you|awaiting_approval|ready|failed|stopped
+    step          TEXT,                      -- display only
+    directions    TEXT,
+    gate_kind     TEXT,                      -- fix|approval|NULL
+    gate_seq      INTEGER NOT NULL DEFAULT 0,
+    gate_fields   TEXT,                      -- JSON list of field names the owner must fill
+    decision      TEXT,                      -- JSON: the owner's answer to the gate, read by the next segment
+    error         TEXT,
+    task_id       TEXT,
+    master_version INTEGER,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    finished_at   TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_one_active
+    ON application_runs (user_id, job_id)
+    WHERE status IN ('queued', 'running', 'needs_you', 'awaiting_approval');
+CREATE INDEX IF NOT EXISTS idx_runs_job ON application_runs (user_id, job_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS application_versions (
+    user_id             TEXT NOT NULL,
+    job_id              TEXT NOT NULL,
+    version             INTEGER NOT NULL,
+    run_id              TEXT NOT NULL,
+    trigger             TEXT NOT NULL,       -- first|revision
+    notes               TEXT,
+    master_version      INTEGER,
+    identity_version    INTEGER,
+    page_count          INTEGER NOT NULL DEFAULT 0,
+    rel_dir             TEXT NOT NULL,
+    pdf_sha256          TEXT NOT NULL,
+    docx_sha256         TEXT NOT NULL,
+    pdf_size            INTEGER NOT NULL,
+    docx_size           INTEGER NOT NULL,
+    lint_failed         TEXT,                -- JSON list of check ids
+    critique_unresolved INTEGER NOT NULL DEFAULT 0,
+    summary             TEXT NOT NULL,       -- JSON "What changed"
+    approved            INTEGER NOT NULL DEFAULT 0,
+    created_at          TEXT NOT NULL,
+    PRIMARY KEY (user_id, job_id, version)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_versions_one_approved
+    ON application_versions (user_id, job_id) WHERE approved = 1;
 
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen  ON jobs (last_seen DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_company_id ON jobs (company_id);
@@ -571,6 +625,44 @@ class ProfileNotFoundError(Exception):
     no row at all is *not* this error — those return empty results, so the app
     still works on a fresh install before any profile is seeded (Constitution IX).
     """
+
+
+class IllegalTransition(Exception):
+    """An application run cannot move between these two states (spec 054)."""
+
+
+class StaleGate(Exception):
+    """A decision names a gate that is no longer open (another device decided first)."""
+
+
+class ApplicationRunActive(Exception):
+    """The job already has an active preparation run; ``run`` is that run."""
+
+    def __init__(self, run: dict):
+        super().__init__("an application run is already active for this job")
+        self.run = run
+
+
+class VersionNotFound(Exception):
+    """No such application version for this user and job."""
+
+
+class AlreadyApproved(Exception):
+    """The job already has its one approved version (set once, never cleared)."""
+
+
+# Application run state machine (spec 054 data-model). `ready` and `stopped` are terminal;
+# `failed` is terminal until Retry. Every move is one storage method, one transaction.
+_RUN_TRANSITIONS = {
+    "queued": {"running", "failed"},
+    "running": {"needs_you", "awaiting_approval", "ready", "failed"},
+    "needs_you": {"queued", "stopped"},
+    "awaiting_approval": {"queued", "stopped"},
+    "failed": {"queued", "stopped"},
+    "ready": set(),
+    "stopped": set(),
+}
+_RUN_ACTIVE = ("queued", "running", "needs_you", "awaiting_approval")
 
 
 class JobNotFoundError(Exception):
@@ -1160,6 +1252,9 @@ class JobStorage:
             # ── Master CV — job_applications.master_version (spec 052) ──
             self._migrate_master_cv(conn)
 
+            # ── Application workspace — job_applications.approved_version (spec 054) ──
+            self._migrate_application_runs(conn)
+
             # ── Schema-drift guard (spec 049) — warn-and-serve, never crash ──
             if self.db_path != ":memory:":
                 self._guard_schema_drift(conn)
@@ -1205,6 +1300,17 @@ class JobStorage:
         if "master_version" not in cols:
             conn.execute("ALTER TABLE job_applications ADD COLUMN master_version INTEGER")
             logger.info("[Storage] Master CV: added job_applications.master_version")
+
+    def _migrate_application_runs(self, conn) -> None:
+        """Add `job_applications.approved_version` to databases created before spec 054.
+
+        Expand only and idempotent: the `application_runs` / `application_versions` tables
+        and their indexes come from SCHEMA (CREATE IF NOT EXISTS).
+        """
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(job_applications)").fetchall()}
+        if "approved_version" not in cols:
+            conn.execute("ALTER TABLE job_applications ADD COLUMN approved_version INTEGER")
+            logger.info("[Storage] Application workspace: added job_applications.approved_version")
 
     def _migrate_api_tokens(self, conn) -> None:
         """Record the api_tokens migration name (the table itself is idempotent in SCHEMA)."""
@@ -1871,6 +1977,8 @@ class JobStorage:
             raise ValueError("score requires a profile_id")
         if type == "score_job" and (not params.get("job_id") or not params.get("profile_id")):
             raise ValueError("score_job requires job_id and profile_id")
+        if type in CV_TASK_TYPES and (set(params) != {"run_id"} or not isinstance(params["run_id"], str)):
+            raise ValueError(f"{type} takes exactly one param, run_id")
         params_canonical = self._canonical_params(params)
         task_id = uuid.uuid4().hex
         with self._conn() as conn:
@@ -1880,6 +1988,10 @@ class JobStorage:
                 "SELECT 1 FROM jobs WHERE id = ?", (params["job_id"],)
             ).fetchone() is None:
                 raise JobNotFoundError(params["job_id"])
+            if type in CV_TASK_TYPES and conn.execute(
+                "SELECT 1 FROM application_runs WHERE id = ? AND user_id = ?", (params["run_id"], self.user_id)
+            ).fetchone() is None:
+                raise ValueError(f"{type}: no such application run")
             try:
                 conn.execute(
                     "INSERT INTO tasks (id, user_id, type, params, status, requested_by, created_at) "
@@ -1905,10 +2017,13 @@ class JobStorage:
         return self._task_row(row)
 
     def list_tasks(self, status: str | None = None, type: str | None = None,
-                   limit: int = 100, offset: int = 0):
+                   limit: int = 100, offset: int = 0, exclude_types: tuple = ()):
         """User-scoped, newest first. Returns ``(rows, total)``."""
         where = ["user_id = ?"]
         args = [self.user_id]
+        if exclude_types:
+            where.append("type NOT IN (%s)" % ",".join("?" * len(exclude_types)))
+            args.extend(exclude_types)
         if status is not None:
             where.append("status = ?")
             args.append(status)
@@ -1937,30 +2052,41 @@ class JobStorage:
             ).fetchone()
         return self._task_row(row)
 
-    def has_queued_task(self) -> bool:
+    @staticmethod
+    def _types_clause(types) -> tuple[str, list]:
+        """`AND type IN (...)` for a consumer's task types; empty when unfiltered (spec 054)."""
+        if not types:
+            return "", []
+        return " AND type IN (%s)" % ",".join("?" * len(types)), list(types)
+
+    def has_queued_task(self, types=None) -> bool:
         """Cheap read for the worker's idle poll — True when a task is waiting.
 
         Lets an idle worker skip the flock and the holder write entirely, so it
-        writes only its heartbeat between tasks.
+        writes only its heartbeat between tasks. ``types`` limits it to one consumer's types.
         """
+        clause, targs = self._types_clause(types)
         with self._conn() as conn:
             row = conn.execute(
-                "SELECT 1 FROM tasks WHERE status = 'queued' LIMIT 1"
+                f"SELECT 1 FROM tasks WHERE status = 'queued'{clause} LIMIT 1", targs
             ).fetchone()
         return row is not None
 
-    def claim_next_task(self) -> dict | None:
+    def claim_next_task(self, types=None) -> dict | None:
         """Atomically claim the oldest queued task (spec FR-003).
 
         Global across users: the worker is the single consumer for every user's
         queue. ``RETURNING`` (SQLite ≥ 3.35) makes claim + fetch one statement.
+        ``types`` (spec 054) restricts a consumer to its own task types: the pipeline worker
+        never takes ``cv_*`` and the CV runner takes only those; ``None`` = every type.
         """
+        clause, targs = self._types_clause(types)
         with self._conn() as conn:
             row = conn.execute(
                 "UPDATE tasks SET status = 'running', started_at = ?, cancel_requested = 0 "
-                "WHERE id = (SELECT id FROM tasks WHERE status = 'queued' "
+                f"WHERE id = (SELECT id FROM tasks WHERE status = 'queued'{clause} "
                 "ORDER BY created_at, id LIMIT 1) RETURNING *",
-                (_now(),),
+                [_now()] + targs,
             ).fetchone()
         return self._task_row(row)
 
@@ -2031,13 +2157,18 @@ class JobStorage:
             ).fetchone()
         return bool(row and row["cancel_requested"])
 
-    def recover_interrupted(self) -> None:
-        """``running`` → ``failed`` (``error="interrupted"``) at worker startup (US1-6)."""
+    def recover_interrupted(self, types=None) -> None:
+        """``running`` → ``failed`` (``error="interrupted"``) at worker startup (US1-6).
+
+        ``types`` limits it to the restarting consumer's own task types, so a restart of one
+        consumer never fails the other's running task (spec 054).
+        """
+        clause, targs = self._types_clause(types)
         with self._conn() as conn:
             conn.execute(
                 "UPDATE tasks SET status = 'failed', error = 'interrupted', finished_at = ? "
-                "WHERE status = 'running'",
-                (_now(),),
+                f"WHERE status = 'running'{clause}",
+                [_now()] + targs,
             )
 
     def get_worker_heartbeat(self) -> str | None:
@@ -2045,6 +2176,13 @@ class JobStorage:
 
     def set_worker_heartbeat(self, ts: str) -> None:
         self.set_config("worker.heartbeat", ts)
+
+    def get_cv_worker_heartbeat(self) -> str | None:
+        """The CV runner's liveness beat (spec 054); separate from the pipeline worker's."""
+        return self.get_config("cv_worker_heartbeat")
+
+    def set_cv_worker_heartbeat(self, ts: str) -> None:
+        self.set_config("cv_worker_heartbeat", ts)
 
     def get_pipeline_lock_holder(self) -> str | None:
         return self.get_config("pipeline.lock_holder")
@@ -3683,6 +3821,227 @@ class JobStorage:
             summary = master_cv.summarize_diff(current["content"], new)
             return self._insert_master_version(conn, current["version"] + 1, based_on, new,
                                                author, summary), True
+
+    # ── Application workspace (spec 054) — preparation runs and versions, user space ──
+
+    @staticmethod
+    def _run_row(r) -> dict:
+        d = dict(r)
+        d["gate_fields"] = json.loads(r["gate_fields"]) if r["gate_fields"] else []
+        d["decision"] = json.loads(r["decision"]) if r["decision"] else None
+        return d
+
+    def _get_run(self, conn, run_id: str):
+        return conn.execute("SELECT * FROM application_runs WHERE id = ? AND user_id = ?",
+                            (run_id, self.user_id)).fetchone()
+
+    def get_application_run(self, run_id: str) -> Optional[dict]:
+        with self._conn() as conn:
+            row = self._get_run(conn, run_id)
+            return self._run_row(row) if row else None
+
+    def get_active_application_run(self, job_id: str) -> Optional[dict]:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM application_runs WHERE user_id = ? AND job_id = ? "
+                f"AND status IN ({','.join('?' * len(_RUN_ACTIVE))})",
+                (self.user_id, job_id, *_RUN_ACTIVE)).fetchone()
+            return self._run_row(row) if row else None
+
+    def get_latest_application_run(self, job_id: str) -> Optional[dict]:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM application_runs WHERE user_id = ? AND job_id = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1", (self.user_id, job_id)).fetchone()
+            return self._run_row(row) if row else None
+
+    def create_application_run(self, job_id: str, directions: str = "", status: str = "queued",
+                               gate_fields: list | None = None,
+                               master_version: int | None = None) -> dict:
+        """Create a run. One active run per job: a second raises ``ApplicationRunActive``
+        (BEGIN IMMEDIATE plus the partial unique index). ``status="needs_you"`` opens gate 1
+        straight away (a blank title or company, no task)."""
+        if status not in ("queued", "needs_you"):
+            raise ValueError("a run starts queued or needs_you")
+        run_id, now = uuid.uuid4().hex, _now()
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            active = conn.execute(
+                "SELECT * FROM application_runs WHERE user_id = ? AND job_id = ? "
+                f"AND status IN ({','.join('?' * len(_RUN_ACTIVE))})",
+                (self.user_id, job_id, *_RUN_ACTIVE)).fetchone()
+            if active:
+                raise ApplicationRunActive(self._run_row(active))
+            gate = status == "needs_you"
+            try:
+                conn.execute(
+                    """INSERT INTO application_runs (id, user_id, job_id, thread_id, status, directions,
+                           gate_kind, gate_seq, gate_fields, master_version, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (run_id, self.user_id, job_id, f"app-{run_id}", status, directions or None,
+                     "fix" if gate else None, 1 if gate else 0,
+                     json.dumps(list(gate_fields or [])) if gate else None, master_version, now, now))
+            except sqlite3.IntegrityError:
+                raise ApplicationRunActive(self._run_row(conn.execute(
+                    "SELECT * FROM application_runs WHERE user_id = ? AND job_id = ? "
+                    f"AND status IN ({','.join('?' * len(_RUN_ACTIVE))})",
+                    (self.user_id, job_id, *_RUN_ACTIVE)).fetchone())) from None
+            return self._run_row(self._get_run(conn, run_id))
+
+    def transition_application_run(self, run_id: str, to: str, *, step: str | None = None,
+                                   error: str | None = None, task_id: str | None = None,
+                                   master_version: int | None = None) -> dict:
+        """Move a run along the state machine; an illegal move raises ``IllegalTransition``."""
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._get_run(conn, run_id)
+            if row is None:
+                raise IllegalTransition("no such run")
+            if to not in _RUN_TRANSITIONS.get(row["status"], set()):
+                raise IllegalTransition(f"{row['status']} -> {to}")
+            now = _now()
+            sets = ["status = ?", "updated_at = ?"]
+            args: list = [to, now]
+            if to in ("ready", "stopped", "failed"):
+                sets.append("finished_at = ?")
+                args.append(now)
+            else:
+                sets.append("finished_at = NULL")
+            if to == "failed":
+                sets.append("error = ?")
+                args.append(error)
+            elif to in ("queued", "running", "ready"):
+                sets.append("error = NULL")
+            if to in ("queued", "running", "ready", "stopped", "failed"):
+                sets.append("gate_kind = NULL")
+                sets.append("gate_fields = NULL")
+            if step is not None:
+                sets.append("step = ?")
+                args.append(step)
+            if task_id is not None:
+                sets.append("task_id = ?")
+                args.append(task_id)
+            if master_version is not None:
+                sets.append("master_version = ?")
+                args.append(master_version)
+            conn.execute(f"UPDATE application_runs SET {', '.join(sets)} WHERE id = ? AND user_id = ?",
+                         args + [run_id, self.user_id])
+            return self._run_row(self._get_run(conn, run_id))
+
+    def set_application_run_step(self, run_id: str, step: str) -> None:
+        with self._conn() as conn:
+            conn.execute("UPDATE application_runs SET step = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                         (step, _now(), run_id, self.user_id))
+
+    def open_application_gate(self, run_id: str, kind: str, fields: list | None = None) -> dict:
+        """running -> needs_you (kind ``fix``) or awaiting_approval (kind ``approval``); bumps ``gate_seq``."""
+        to = {"fix": "needs_you", "approval": "awaiting_approval"}.get(kind)
+        if to is None:
+            raise ValueError("gate kind must be fix or approval")
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._get_run(conn, run_id)
+            if row is None or to not in _RUN_TRANSITIONS.get(row["status"], set()):
+                raise IllegalTransition(f"{row['status'] if row else 'no run'} -> {to}")
+            conn.execute(
+                "UPDATE application_runs SET status = ?, gate_kind = ?, gate_seq = gate_seq + 1, "
+                "gate_fields = ?, decision = NULL, step = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                (to, kind, json.dumps(list(fields or [])), "approval" if kind == "approval" else row["step"],
+                 _now(), run_id, self.user_id))
+            return self._run_row(self._get_run(conn, run_id))
+
+    def decide_application_gate(self, run_id: str, gate_seq: int, decision: dict | None = None) -> dict:
+        """The owner answers the open gate: needs_you/awaiting_approval -> queued, with the answer
+        kept for the next segment. A decision for a gate that is not the open one (already decided,
+        stale ``gate_seq``) raises ``StaleGate`` (the API's 409)."""
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._get_run(conn, run_id)
+            if row is None or row["status"] not in ("needs_you", "awaiting_approval") \
+                    or row["gate_seq"] != gate_seq:
+                raise StaleGate("the gate is no longer open")
+            conn.execute(
+                "UPDATE application_runs SET status = 'queued', gate_kind = NULL, gate_fields = NULL, "
+                "decision = ?, finished_at = NULL, error = NULL, updated_at = ? WHERE id = ? AND user_id = ?",
+                (json.dumps(decision, ensure_ascii=False) if decision is not None else None,
+                 _now(), run_id, self.user_id))
+            return self._run_row(self._get_run(conn, run_id))
+
+    # ---- versions ----
+
+    @staticmethod
+    def _version_row(r) -> dict:
+        d = dict(r)
+        d["lint_failed"] = json.loads(r["lint_failed"]) if r["lint_failed"] else []
+        d["summary"] = json.loads(r["summary"]) if r["summary"] else {}
+        d["critique_unresolved"] = bool(r["critique_unresolved"])
+        return d
+
+    def add_application_version(self, job_id: str, *, run_id: str, trigger: str, notes: str | None,
+                                master_version: int | None, identity_version: int | None,
+                                page_count: int, rel_dir: str, pdf_sha256: str, docx_sha256: str,
+                                pdf_size: int, docx_size: int, lint_failed: list,
+                                critique_unresolved: bool, summary: dict) -> dict:
+        """Append the next immutable version for the job (1, 2, ...). There is no update method."""
+        if trigger not in ("first", "revision"):
+            raise ValueError("trigger must be first or revision")
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            nxt = conn.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM application_versions "
+                               "WHERE user_id = ? AND job_id = ?", (self.user_id, job_id)).fetchone()[0]
+            conn.execute(
+                """INSERT INTO application_versions (user_id, job_id, version, run_id, trigger, notes,
+                       master_version, identity_version, page_count, rel_dir, pdf_sha256, docx_sha256,
+                       pdf_size, docx_size, lint_failed, critique_unresolved, summary, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (self.user_id, job_id, nxt, run_id, trigger, notes, master_version, identity_version,
+                 page_count, rel_dir, pdf_sha256, docx_sha256, pdf_size, docx_size,
+                 json.dumps(list(lint_failed or [])), 1 if critique_unresolved else 0,
+                 json.dumps(summary, ensure_ascii=False), _now()))
+            return self._version_row(conn.execute(
+                "SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? AND version = ?",
+                (self.user_id, job_id, nxt)).fetchone())
+
+    def next_application_version(self, job_id: str) -> int:
+        """The number the next version will get (one active run per job keeps this race-free)."""
+        with self._conn() as conn:
+            return conn.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM application_versions "
+                                "WHERE user_id = ? AND job_id = ?", (self.user_id, job_id)).fetchone()[0]
+
+    def list_application_versions(self, job_id: str) -> list[dict]:
+        with self._conn() as conn:
+            rows = conn.execute("SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? "
+                                "ORDER BY version DESC", (self.user_id, job_id)).fetchall()
+            return [self._version_row(r) for r in rows]
+
+    def get_application_version(self, job_id: str, version: int) -> Optional[dict]:
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? "
+                               "AND version = ?", (self.user_id, job_id, version)).fetchone()
+            return self._version_row(row) if row else None
+
+    def approve_application_version(self, job_id: str, version: int) -> dict:
+        """Mark the job's one approved version (set once, never cleared) and record it on the
+        application. A second approval, even of the same version, raises ``AlreadyApproved``."""
+        with self._conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? "
+                               "AND version = ?", (self.user_id, job_id, version)).fetchone()
+            if row is None:
+                raise VersionNotFound(f"v{version}")
+            if conn.execute("SELECT 1 FROM application_versions WHERE user_id = ? AND job_id = ? "
+                            "AND approved = 1", (self.user_id, job_id)).fetchone():
+                raise AlreadyApproved(job_id)
+            conn.execute("UPDATE application_versions SET approved = 1 WHERE user_id = ? AND job_id = ? "
+                         "AND version = ?", (self.user_id, job_id, version))
+            conn.execute(
+                """INSERT INTO job_applications (user_id, job_id, created_at, approved_version)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(user_id, job_id) DO UPDATE SET approved_version = excluded.approved_version""",
+                (self.user_id, job_id, _now(), version))
+            return self._version_row(conn.execute(
+                "SELECT * FROM application_versions WHERE user_id = ? AND job_id = ? AND version = ?",
+                (self.user_id, job_id, version)).fetchone())
 
     # ── CV identity (spec 054) — contact details and photo, user space ─────────
 

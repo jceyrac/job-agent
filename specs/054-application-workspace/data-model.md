@@ -18,6 +18,7 @@ One preparation run (one checkpoint thread). Text columns hold only the PO's own
 | `gate_kind` | TEXT | `fix` (analysis) · `approval` · NULL |
 | `gate_seq` | INTEGER NOT NULL DEFAULT 0 | bumped each time a gate opens; a decision must carry it (409 if stale) |
 | `gate_fields` | TEXT | JSON list of field names the PO must fill, e.g. `["company","contact_profile"]`; names only |
+| `decision` | TEXT | JSON: the PO's answer to the open gate (his own fix values, approve, or revision notes), stored when he decides and read by the next segment; cleared when the next gate opens (added at T021: params carry only `run_id`, so the answer needs a home) |
 | `error` | TEXT | plain words, no document text |
 | `task_id` | TEXT | the current segment's task |
 | `master_version` | INTEGER | pinned master version of the run (spec 052) |

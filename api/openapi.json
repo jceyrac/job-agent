@@ -2819,6 +2819,17 @@
               }
             ],
             "title": "Master Version"
+          },
+          "approved_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Version"
           }
         },
         "additionalProperties": false,
