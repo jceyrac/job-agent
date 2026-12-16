@@ -30,6 +30,10 @@ MODEL     = os.getenv("LLM_MODEL",     "deepseek-chat")
 BASE_URL  = os.getenv("LLM_BASE_URL",  "https://api.deepseek.com/v1")
 API_KEY   = os.getenv("LLM_API_KEY")   or os.getenv("DEEPSEEK_API_KEY")
 
+# Every environment variable this module reads. A sandboxed subprocess that needs the LLM (the CV
+# agent driver, spec 054) is given exactly these and nothing else, so no other file names a provider.
+ENV_NAMES = ("LLM_PROVIDER", "LLM_MODEL", "LLM_API_KEY", "LLM_BASE_URL", "DEEPSEEK_API_KEY")
+
 _client: OpenAI | None = None
 if API_KEY:
     _client = OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=120.0)

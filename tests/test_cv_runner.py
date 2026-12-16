@@ -146,6 +146,13 @@ def test_a_token_file_becomes_the_drivers_token_and_the_path_is_not_passed_on(tm
     assert "JOB_AGENT_API_TOKEN" not in cv_runner.scrubbed_env({"JOB_AGENT_API_TOKEN_FILE": str(tmp_path / "none")})
 
 
+def test_every_llm_variable_reaches_the_driver_whatever_its_name():
+    """Prod keeps the key under its legacy name; the first staging run failed on it (LLM not configured)."""
+    from core import llm
+    env = {n: "v" for n in llm.ENV_NAMES}
+    assert set(cv_runner.scrubbed_env({**env, "OTHER_KEY": "x"})) == set(llm.ENV_NAMES)
+
+
 def test_the_allow_list_is_the_documented_one():
     assert set(cv_runner.ENV_ALLOW) >= {"JOB_AGENT_API_URL", "JOB_AGENT_API_TOKEN", "PATH", "HOME", "LANG", "NODE_PATH"}
     assert set(cv_runner.ENV_ALLOW_PREFIXES) == {"LLM_", "CV_"}

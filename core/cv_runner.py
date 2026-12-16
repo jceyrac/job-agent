@@ -29,14 +29,14 @@ import subprocess
 import time
 from datetime import datetime, timezone
 
-from core import cv_summary, master_cv
+from core import cv_summary, llm, master_cv
 from core import paths
 from core.storage import AlreadyApproved, JobStorage
 from core.tasks import TASK_TIMEOUTS, command_for
 
 # cto C2: the driver gets these variables and nothing else (the runner's own env_file holds more).
 ENV_ALLOW = ("JOB_AGENT_API_URL", "JOB_AGENT_API_TOKEN", "JOB_AGENT_DATA_DIR",
-             "PATH", "HOME", "LANG", "LC_ALL", "NODE_PATH")
+             "PATH", "HOME", "LANG", "LC_ALL", "NODE_PATH") + llm.ENV_NAMES
 ENV_ALLOW_PREFIXES = ("LLM_", "CV_")
 
 _CV_EVENT = "CV_EVENT "
