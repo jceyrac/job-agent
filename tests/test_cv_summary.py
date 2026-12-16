@@ -93,3 +93,30 @@ def test_building_a_summary_logs_nothing(caplog):
     m = master()
     cv_summary.build_summary(review_for(m), 1, m)
     assert caplog.records == []
+
+
+def test_every_note_is_listed_with_who_raised_it_and_a_plain_status():
+    """CTO R6: the owner's notes and the reviewer's notes, none silent."""
+    r = review_for(master())
+    r["notes_checklist"] = [
+        {"text": "Delete the Beta experience", "status": "applied", "source": "reject",
+         "result": {"status": "applied", "reason": ""}},
+        {"text": "Delete the PM experience", "status": "ambiguous", "source": "reject",
+         "result": {"status": "ambiguous", "reason": "More than one item matches.", "candidates": ["A PM", "B PM"]}},
+        {"text": "Shorten the profile to one line", "status": "not_applied", "source": "reject",
+         "result": {"status": "not_applied", "reason": "The profile is 250 characters, over the limit of 100."}},
+        {"text": "make it sound more confident", "status": "unverified", "source": "reject"},
+        {"text": 'remove "synergy"', "status": "open", "source": "critique"},
+        {"text": 'remove "leverage"', "status": "applied", "source": "critique"},
+    ]
+    notes = cv_summary.build_summary(r, 2, master())["notes"]
+    assert [(n["by"], n["status"]) for n in notes] == [
+        ("you", "applied"), ("you", "ambiguous"), ("you", "not_applied"), ("you", "not_checked"),
+        ("reviewer", "not_applied"), ("reviewer", "applied")]
+    assert notes[1]["candidates"] == ["A PM", "B PM"]
+    assert "250 characters" in notes[2]["reason"]
+    assert notes[0]["text"] == "Delete the Beta experience"
+
+
+def test_a_review_without_notes_has_an_empty_list():
+    assert cv_summary.build_summary(review_for(master()), 2, master())["notes"] == []

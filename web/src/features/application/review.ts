@@ -12,6 +12,11 @@ export interface SummaryView {
   not_claimed?: string[];
   fit?: { recap?: string | null; angle?: string | null; gaps?: string[] };
   revision_diff?: unknown[];
+  notes?: NoteIn[];
+}
+
+export interface NoteIn {
+  text: string; by: "you" | "reviewer"; status: string; reason: string; candidates?: string[];
 }
 
 const CHECK_TEXT: Record<string, string> = {
@@ -78,6 +83,29 @@ export function decisionRows(s: SummaryView): DecisionRow[] {
     rows.push({ area: "Contact", text: s.contact_profile === "swiss" ? "Swiss details" : "French details", by: "Rule" });
   }
   return rows;
+}
+
+const NOTE_LABEL: Record<string, string> = {
+  applied: "Applied", not_applied: "Not applied", ambiguous: "Which one?", not_found: "Not found",
+  not_understood: "Not understood", not_checked: "Sent to the writer, not checked",
+};
+
+// Every note, the owner's and the reviewer's, with its status (nothing is silently ignored).
+export function notesRows(s: SummaryView) {
+  return (s.notes ?? []).map((n) => ({
+    text: n.text,
+    by: n.by === "you" ? "You" : "Reviewer",
+    label: NOTE_LABEL[n.status] ?? "Not applied",
+    detail: n.candidates?.length ? n.candidates.join(", ") : n.reason,
+    ok: n.status === "applied",
+  }));
+}
+
+export function notesLine(s: SummaryView): string | null {
+  const notes = s.notes ?? [];
+  const bad = notes.filter((n) => n.status !== "applied" && n.status !== "not_checked").length;
+  if (!bad) return null;
+  return `${bad} of ${notes.length} note${notes.length === 1 ? "" : "s"} not applied. See What changed.`;
 }
 
 const MAX_NOTES = 4000;

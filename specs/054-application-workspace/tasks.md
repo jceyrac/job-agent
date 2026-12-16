@@ -4,7 +4,7 @@
 
 **Rules for every task**
 - Tests first. A task that is red by design is ticked but committed together with the task that makes it green. Commit at every green point (`ruff check .` and `python -m pytest tests/`; web changes also `npm run lint`, `typecheck`, `vitest`, `build`); run `git branch --show-current` before each commit; stage explicit paths only; trailer `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
-- `core/cv_agent/lint.py`, `select.py`, `graph.py`, `nodes.py` have **no diff**. `core/storage.py` and `core/cv_agent/*` change only as listed here.
+- `core/cv_agent/lint.py` and `graph.py` have **no diff**. `select.py` (one optional argument, re-pinned in `tests/test_master_cv_purity.py`) and `nodes.py` (tailor step) changed on purpose for the revision-notes addition (PO go 2026-12-16, CTO R1-R6, `revision-notes-plan.md`). `core/storage.py` and `core/cv_agent/*` change only as listed here.
 - **Document text, contact details and the photo never appear in logs, task events, task errors, API errors, test output or commits** (ids, sizes, versions, counts, hashes, PASS/FAIL only). Fixtures are synthetic with a sentinel string. The real master, identity and photo are never committed, printed or copied to verva.
 - **Agents never write the live prod DB.** The prod identity and master imports are run by the PO. Staging is built from the newest prod backup and `scraper.linkedin.enabled=false` is set before any probe (LinkedIn is on in prod since 2026-12-15; staging must not scrape it).
 - OpenAPI snapshot and `web/src/lib/api-types.d.ts` regenerate in the same commit (`cd web && npm run generate:api`).
@@ -139,3 +139,11 @@
 ## Implementation strategy
 
 Spike first and stop. Then Phase 2 with no behaviour change, US1 as the MVP (a run reaches approval on staging), then the PO's phone check after US3, then download and versions, then the release stops. The CLI path and the Mac harness keep working throughout; `cv_prepare_enabled` off or the container stopped is the rollback without redeploy.
+
+## Addition: revision notes become overrides (PO go 2026-12-16; plan in `revision-notes-plan.md`, CTO R1-R6)
+
+- [X] TA01 Tests first: `tests/test_cv_overrides.py` (golden parity without overrides, EN/FR rules, resolution unique/ambiguous/none, current role guard, undo, facts only, closed classifier, limits, em dash scrub) and `tests/test_cv_overrides_nodes.py` (tailor step: applied/not applied/ambiguous, accumulation, classifier call, explicit limit with one retry, persistence, em dash never shipped).
+- [X] TA02 `core/cv_agent/overrides.py`, `select_cv(overrides=)`, tailor step, closed classifier prompt, writer prompt (no long dash, owner limits win), lint node keeps override statuses, state key `overrides`. `lint.py` and `graph.py` untouched: the length check lives in the tailor step (check, one retry, honest status).
+- [X] TA03 Summary `notes` (owner's and reviewer's, plain statuses) and the Review screen: "Notes" list in What changed, count line above the pages.
+- [ ] TA04 Staging: replay on the Bitpanda job (delete a role, shorten the profile), then the PO retests.
+

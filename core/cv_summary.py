@@ -49,4 +49,22 @@ def build_summary(review: dict, master_version: int | None, master: dict | None 
         "not_claimed": gaps,
         "fit": {"recap": fit.get("fit_recap"), "angle": fit.get("angle"), "gaps": gaps},
         "revision_diff": list(review.get("revision_diff") or []),
+        "notes": _notes(review),
     }
+
+
+_STATUS = {"applied": "applied", "open": "not_applied", "unverified": "not_checked"}
+
+
+def _notes(review: dict) -> list:
+    """Every checklist note, the owner's and the reviewer's, with a plain status (CTO R6: none silent)."""
+    out = []
+    for it in review.get("notes_checklist") or []:
+        res = it.get("result") or {}
+        status = res.get("status") or _STATUS.get(it.get("status"), "not_checked")
+        row = {"text": it.get("text"), "by": "you" if it.get("source") == "reject" else "reviewer",
+               "status": status, "reason": res.get("reason") or ""}
+        if res.get("candidates"):
+            row["candidates"] = list(res["candidates"])
+        out.append(row)
+    return out

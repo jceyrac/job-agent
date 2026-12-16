@@ -851,3 +851,5 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
 .decisions__text { flex: 1; min-width: 0; font-size: var(--fs-body-sm); line-height: var(--lh-body-sm); color: var(--text); }
 .decisions__by { flex: none; padding: 1px var(--space-2); border-radius: var(--radius-full); font-size: var(--fs-micro); font-weight: 600; background: var(--status-active-bg); color: var(--status-active-fg); }
 .decisions__by--rule { background: var(--status-neutral-bg); color: var(--status-neutral-fg); }
+.decisions__sub { display: block; color: var(--text-3); font-size: var(--fs-label); margin-top: 2px; }
+.decisions__row--stack { align-items: flex-start; }

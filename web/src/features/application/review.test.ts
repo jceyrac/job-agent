@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canSendRevision, decisionRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
+  canSendRevision, decisionRows, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
 } from "./review";
 
 const summary: SummaryView = {
@@ -75,6 +75,34 @@ describe("Review view model (spec 054, boards S054-Review / S054-Changes / S054-
 
   it("builds page image URLs from ids only", () => {
     expect(pageUrl("job-1", 2, 1)).toBe("/api/v1/me/jobs/job-1/versions/2/pages/1");
+  });
+
+  it("lists every note with who raised it and a plain status", () => {
+    const rows = notesRows({
+      notes: [
+        { text: "Delete the Beta experience", by: "you", status: "applied", reason: "" },
+        { text: "Delete the PM experience", by: "you", status: "ambiguous", reason: "More than one item matches.", candidates: ["A PM", "B PM"] },
+        { text: "Shorten the profile to one line", by: "you", status: "not_applied", reason: "The profile is 250 characters, over the limit of 100." },
+        { text: "sound confident", by: "you", status: "not_checked", reason: "" },
+        { text: 'remove "synergy"', by: "reviewer", status: "not_applied", reason: "" },
+      ],
+    });
+    expect(rows.map((r) => [r.by, r.label])).toEqual([
+      ["You", "Applied"], ["You", "Which one?"], ["You", "Not applied"], ["You", "Sent to the writer, not checked"], ["Reviewer", "Not applied"],
+    ]);
+    expect(rows[1].detail).toBe("A PM, B PM");
+    expect(rows[2].detail).toContain("250 characters");
+    expect(rows.map((r) => r.ok)).toEqual([true, false, false, false, false]);
+  });
+
+  it("counts the notes that need a look, and says nothing when all went well", () => {
+    expect(notesLine({ notes: [] })).toBeNull();
+    expect(notesLine({ notes: [{ text: "a", by: "you", status: "applied", reason: "" }] })).toBeNull();
+    expect(notesLine({ notes: [
+      { text: "a", by: "you", status: "applied", reason: "" },
+      { text: "b", by: "you", status: "not_found", reason: "" },
+      { text: "c", by: "you", status: "ambiguous", reason: "" },
+    ] })).toBe("2 of 3 notes not applied. See What changed.");
   });
 
   it("sends the owner to the timeline while the agent works and back to the review when a version waits", () => {

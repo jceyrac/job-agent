@@ -3,7 +3,7 @@ import { Check, AlertTriangle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
 import { decisionOutcome } from "./fix";
-import { decisionRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
+import { decisionRows, notesLine, notesRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
 import { ReviseSheet } from "./ReviseSheet";
 import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
 
@@ -110,6 +110,9 @@ export function ReviewPage() {
           {warn && (
             <div className="ws__warn" role="status"><AlertTriangle size={16} aria-hidden /><span>{warn}</span></div>
           )}
+          {summary && notesLine(summary) && (
+            <div className="ws__warn" role="status"><AlertTriangle size={16} aria-hidden /><span>{notesLine(summary)}</span></div>
+          )}
           <div className="pages">
             {pages.map((p) => (
               <img key={p} className="pages__img" src={pageUrl(id, latest.version, p)}
@@ -137,6 +140,23 @@ export function ReviewPage() {
               ))}
             </ul>
           </section>
+          {summary && notesRows(summary).length > 0 && (
+            <section className="ws__card" aria-label="Your notes">
+              <h2 className="job-card__title">Notes</h2>
+              <ul className="decisions">
+                {notesRows(summary).map((n, i) => (
+                  <li key={i} className="decisions__row decisions__row--stack">
+                    <span className="decisions__area">{n.by}</span>
+                    <span className="decisions__text">
+                      {n.text}
+                      {n.detail && <span className="decisions__sub">{n.detail}</span>}
+                    </span>
+                    <span className={`decisions__by decisions__by--${n.ok ? "agent" : "rule"}`}>{n.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p className="ws__note">
             Agent: chosen by the AI for this job. Rule: fixed by your settings. Everything else comes from your master CV as is. To change one, tap Revise.
           </p>
