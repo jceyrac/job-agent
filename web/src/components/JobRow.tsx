@@ -5,6 +5,7 @@ import { FeedJob } from "../lib/api";
 import { rowMeta } from "../lib/jobMeta";
 import { ageOf } from "../lib/format";
 import { ScoreBadge } from "./ScoreBadge";
+import type { BadgeView } from "../features/applications/applicationsOrder";
 
 const SWIPE_THRESHOLD = 60;
 
@@ -14,8 +15,10 @@ export function JobRow({
   job,
   onArchive,
   onQueue,
+  prep,
 }: {
   job: FeedJob;
+  prep?: BadgeView | null;
   onArchive?: () => void;
   onQueue?: () => void;
 }) {
@@ -42,7 +45,7 @@ export function JobRow({
       onPointerUp={onPointerUp}
       onPointerCancel={() => (startX.current = null)}
     >
-      <Link to={`/jobs/${job.id}`} className="job-row__main">
+      <Link to={prep ? `/jobs/${job.id}/prepare` : `/jobs/${job.id}`} className="job-row__main">
         <span className="job-row__score">
           <ScoreBadge score={job.score} />
         </span>
@@ -50,6 +53,12 @@ export function JobRow({
           <span className="job-row__title">{job.title}</span>
           <span className="job-row__meta">{meta}</span>
         </span>
+        {prep && (
+          <span className="job-row__prep">
+            <span className={`prep-badge prep-badge--${prep.tone}`}>{prep.text}</span>
+            {prep.detail && <span className="job-row__prep-detail">{prep.detail}</span>}
+          </span>
+        )}
         <span className="job-row__age">{ageOf(job.first_seen)}</span>
       </Link>
       {(onArchive || onQueue) && (

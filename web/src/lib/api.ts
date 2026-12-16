@@ -11,6 +11,14 @@ export type FeedItem = components["schemas"]["FeedItem"];
 export type JobDetailResponse = components["schemas"]["JobDetailResponse"];
 export type MeResponse = components["schemas"]["MeResponse"];
 export type MasterCVVersionList = components["schemas"]["MasterCVVersionList"];
+export type Preparation = components["schemas"]["Preparation"];
+export type PreparationRun = components["schemas"]["Run"];
+export type ApplicationRow = components["schemas"]["ApplicationRow"];
+
+// Starting a preparation: 202/200 give the run; a 409 carries a plain-words reason (spec 054).
+export type PrepareOutcome =
+  | { ok: true; run: PreparationRun; alreadyRunning: boolean }
+  | { ok: false; message: string };
 
 const API_BASE = "/api";
 
@@ -248,6 +256,22 @@ export const api = {
     }),
   undo: (id: string, undo: UndoPayload) =>
     send<{ status: string }>("POST", `/v1/me/jobs/${id}/undo`, undo),
+  applications: () => get<{ items: ApplicationRow[] }>("/v1/me/applications?limit=500"),
+  preparation: (id: string) => get<Preparation>(`/v1/me/jobs/${id}/preparation`),
+  prepare: async (id: string, directions: string): Promise<PrepareOutcome> => {
+    const res = await fetch(`${API_BASE}/v1/me/jobs/${id}/prepare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ directions }),
+    });
+    if (res.status === 401) throw new UnauthorizedError();
+    let body: { run?: PreparationRun; already_running?: boolean; message?: string } = {};
+    try { body = await res.json(); } catch { body = {}; }
+    if ((res.status === 200 || res.status === 202) && body.run) {
+      return { ok: true, run: body.run, alreadyRunning: body.already_running === true };
+    }
+    return { ok: false, message: body.message || "Couldn't start the preparation. Try again." };
+  },
   setNote: (id: string, note: string) =>
     send<{ notes: string | null }>("PUT", `/v1/me/jobs/${id}/note`, { note }),
 };

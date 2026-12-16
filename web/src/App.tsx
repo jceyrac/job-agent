@@ -7,6 +7,7 @@ import { BottomNav } from "./components/BottomNav";
 import { FeedPage } from "./features/feed/FeedPage";
 import { JobPage } from "./features/feed/JobPage";
 import { ApplicationsPage } from "./features/applications/ApplicationsPage";
+import { PreparePage } from "./features/application/PreparePage";
 import { MasterCvPage } from "./features/master-cv/MasterCvPage";
 import { EditRolePage } from "./features/master-cv/EditRolePage";
 import { EditTextPage } from "./features/master-cv/EditTextPage";
@@ -37,6 +38,7 @@ export function App() {
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [webActionsEnabled, setWebActionsEnabled] = useState(false);
+  const [cvPrepareEnabled, setCvPrepareEnabled] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -51,6 +53,7 @@ export function App() {
           typeof r.active_profile_id === "string" ? r.active_profile_id : null,
         );
         setWebActionsEnabled(r.web_actions_enabled === true);
+        setCvPrepareEnabled(r.cv_prepare_enabled === true);
         setLoading(false);
       })
       .catch((e) => {
@@ -73,7 +76,7 @@ export function App() {
   }
 
   return (
-    <MeContext.Provider value={{ displayName, activeProfileId, webActionsEnabled }}>
+    <MeContext.Provider value={{ displayName, activeProfileId, webActionsEnabled, cvPrepareEnabled }}>
       <div className="shell">
         <BottomNav className="rail" />
 
@@ -81,6 +84,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<FeedPage />} />
             <Route path="/jobs/:id" element={<JobPage />} />
+            <Route path="/jobs/:id/prepare" element={<PreparePage />} />
             <Route path="/applications" element={<ApplicationsPage />} />
             <Route
               path="/network"

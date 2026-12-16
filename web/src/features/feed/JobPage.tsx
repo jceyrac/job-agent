@@ -13,6 +13,8 @@ import { ScoreBadge } from "../../components/ScoreBadge";
 import { StatusPill } from "../../components/StatusPill";
 import { AttrPill } from "../../components/AttrPill";
 import { ActionBar } from "../job/ActionBar";
+import { PrepareEntry } from "../application/PrepareEntry";
+import { canPrepare } from "../application/preparation";
 import { NoteEditor } from "../job/NoteEditor";
 import { statusChangeOutcome } from "./jobPageState";
 import {
@@ -55,7 +57,7 @@ function eventDate(e: LifecycleEventView): string {
 export function JobPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { activeProfileId, webActionsEnabled } = useMe();
+  const { activeProfileId, webActionsEnabled, cvPrepareEnabled } = useMe();
   const [job, setJob] = useState<FeedJob | null>(null);
   const [events, setEvents] = useState<LifecycleEventView[]>([]);
   const [error, setError] = useState(false);
@@ -340,6 +342,11 @@ export function JobPage() {
             </button>
           </section>
         )
+      )}
+
+      {/* 054 — prepare the CV in the app (only for jobs not yet acted on beyond the queue) */}
+      {canPrepare({ webActionsEnabled, cvPrepareEnabled }) && (job.status === "new" || job.status === "queued" || job.status == null) && (
+        <PrepareEntry jobId={job.id} />
       )}
 
       {/* J7 — sticky action bar (re-keyed after a change so next-statuses refetch) */}

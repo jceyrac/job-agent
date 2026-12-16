@@ -4,6 +4,7 @@ export interface MeState {
   displayName: string;
   activeProfileId: string | null;
   webActionsEnabled: boolean;
+  cvPrepareEnabled: boolean;
 }
 
 export const MeContext = createContext<MeState | null>(null);

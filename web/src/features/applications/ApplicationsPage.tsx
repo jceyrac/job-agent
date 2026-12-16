@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, FeedJob, toFeedJob } from "../../lib/api";
 import { JobRow } from "../../components/JobRow";
+import { badgeFor, orderByPreparation, type Badge } from "./applicationsOrder";
 
 const BUCKETS = [
   { key: "prepare", label: "To prepare", statuses: ["queued", "ready"] },
@@ -24,6 +25,7 @@ export function ApplicationsPage() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<FeedJob[]>([]);
   const [loading, setLoading] = useState(false);
+  const [badges, setBadges] = useState<Record<string, Badge>>({});
 
   useEffect(() => {
     for (const b of BUCKETS) {
@@ -32,6 +34,18 @@ export function ApplicationsPage() {
         .then((r) => setCounts((c) => ({ ...c, [b.key]: r.total })))
         .catch(() => {});
     }
+  }, []);
+
+  // 054: the newest preparation run of each job drives the badge and the "Needs you first" order.
+  useEffect(() => {
+    api
+      .applications()
+      .then((r) => {
+        const m: Record<string, Badge> = {};
+        for (const a of r.items) if (a.preparation && typeof a.job_id === "string") m[a.job_id] = a.preparation;
+        setBadges(m);
+      })
+      .catch(() => setBadges({}));
   }, []);
 
   useEffect(() => {
@@ -80,7 +94,10 @@ export function ApplicationsPage() {
         </div>
       )}
       {loading && <div className="loading-row">Loading…</div>}
-      {!loading && jobs.map((j) => <JobRow key={j.id} job={j} />)}
+      {!loading &&
+        (active === "prepare" ? orderByPreparation(jobs, badges) : jobs).map((j) => (
+          <JobRow key={j.id} job={j} prep={active === "prepare" ? badgeFor(badges[j.id]) : null} />
+        ))}
       {!loading && jobs.length === 0 && (
         <div className="empty" role="status">
           No jobs in this stage.
