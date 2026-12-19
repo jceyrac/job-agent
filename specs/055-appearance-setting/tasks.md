@@ -1,0 +1,30 @@
+# Tasks: Appearance setting (spec 055)
+
+**Input**: `spec.md`, `plan.md`. Branch `055-appearance-setting`, worktree `/Users/jeanclaudevd/AI-Suite/job_agent-055` (never the 048 checkout).
+
+**Rules**: tests first; a task that is red by design is ticked but committed with the task that makes it green; commit at every green point (web: `cd web && npm run lint && npm run typecheck && npx vitest run && npm run build`; Python is untouched, but `ruff check .` and `python -m pytest tests/` stay green); `git branch --show-current` before each commit; stage explicit paths; trailer `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Tokens only, no new colours. Nothing here touches the API, the database or `core/`.
+
+## Phase 1: Gates (nothing below starts before both are done)
+
+- [ ] T001 Mockup of More with the Appearance row and the Appearance page (phone, light and dark, selected and focus states), as `specs/055-appearance-setting/mockups/` HTML. **STOP** for the PO's approval (CLAUDE.md: web specs need an approved mockup).
+- [ ] T002 Evals gate on spec, plan, tasks and mockup (UI spec). **STOP** if it returns findings; fold them in.
+
+## Phase 2: Tests first (red by design)
+
+- [ ] T003 [P] `web/src/lib/appearance.test.ts`: `parseAppearance` (three valid values, junk, null, wrong case); `readAppearance` with a `getStorage` that throws and with a `getItem` that throws; `saveAppearance` returns false when `setItem` throws; `applyAppearance` sets `data-theme` for light and dark, removes it for system, and updates the two `theme-color` metas (restores the defaults for system); `watchSystem` follows a simulated change and unsubscribes.
+- [ ] T004 [P] `web/src/lib/themeInit.test.ts`: `web/public/theme-init.js` uses the same key and the same three values as `appearance.ts`; run against a stub root it yields the same attribute as `applyAppearance` for every mode and for a throwing storage; `web/index.html` loads it in `<head>`, synchronously (no `defer`/`async`/`type=module`), before `/src/main.tsx`.
+- [ ] T005 [P] `web/src/features/more/AppearancePage.test.ts` (`renderToString`): `fieldset` with `legend`, exactly three radios each with a `label`, System checked by default, the stored choice checked when present; the More row shows the current value.
+- [ ] T006 [P] CSS guard in `web/src/lib/guard.test.ts`: the appearance rules use `var(--hit)` for row height, define `:focus-visible`, contain no hex/rgb/hsl literal (SC-004).
+
+## Phase 3: Implementation
+
+- [ ] T007 `web/src/lib/appearance.ts` (plan, design 1) to make T003 green.
+- [ ] T008 `web/public/theme-init.js` and the `<script>` tag in `web/index.html` to make T004 green.
+- [ ] T009 `web/src/features/more/AppearancePage.tsx`, its CSS in `web/src/styles/app.css` (tokens only, rows at `--hit`, visible focus, check icon on the selected row), the `/more/appearance` route and the Appearance row on More in `web/src/App.tsx` to make T005 and T006 green.
+- [ ] T010 `web/src/main.tsx`: apply once at boot and start `watchSystem`.
+- [ ] T011 Full local check: lint, typecheck, vitest, build, `ruff`, `pytest`; push the branch; CI green on the exact SHA.
+
+## Phase 4: Verify and release
+
+- [ ] T012 Staging on the exact SHA (from the newest prod backup, LinkedIn off first). Checks for the PO on an iPhone and a desktop: each of the three choices; reload with Dark saved on a light device shows no light frame; System follows the device live; a private window with storage blocked still opens and works in System. **STOP** for the PO's go.
+- [ ] T013 Merge approval then ff-only merge onto `main` of the exact green SHA; **STOP** with the deploy plan. Deploy only on the PO's explicit go (`scripts/deploy.sh`, SHA and health checks).
