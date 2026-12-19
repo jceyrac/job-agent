@@ -96,7 +96,7 @@
 - [X] T046 [US3] Implement the version, pages, approve and revise routes and the runner resume paths; regenerate OpenAPI and types in the same commit. Makes T045 green.
 - [X] T047 [US3] [P] Write web tests (RED): Review view-model (warning line above the pages when lint failed or critique is unresolved; Approve and Revise states), What changed tab rendering from a synthetic summary (from your master CV; written for this job), Revise sheet requires at least one non-empty line.
 - [X] T048 [US3] Implement the Review screen with tabs CV, What changed, Versions (`S054-Review`, `S054-Changes`, `S054-Revise`): page images in a scroll, warning line, Revise and Approve. Makes T047 green.
-- [ ] T049 [US3] **STOP for the PO's phone check on staging**: the new web SHA on staging (newest prod backup, LinkedIn off), Lighthouse accessibility 100 on the new screens (light/dark, mobile/desktop; SC-005), then the PO checks Prepare, Fix, Review (page legibility on the phone), Revise and Approve. Do not continue until the PO answers.
+- [x] T049 [US3] (SKIPPED by PO decision 2026-12-19: Lighthouse not run, no browser on verva; accessibility is covered by the vitest a11y tests and the PO's phone check, PASS on 8a2c298) **STOP for the PO's phone check on staging**: the new web SHA on staging (newest prod backup, LinkedIn off), Lighthouse accessibility 100 on the new screens (light/dark, mobile/desktop; SC-005), then the PO checks Prepare, Fix, Review (page legibility on the phone), Revise and Approve. Do not continue until the PO answers.
 
 ## Phase 6: User Story 4 - Download and send (P1)
 
