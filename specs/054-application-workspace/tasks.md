@@ -106,7 +106,7 @@
 - [X] T051 [US4] Implement the file routes; regenerate OpenAPI and types in the same commit. Makes T050 green.
 - [X] T052 [US4] [P] Write web tests (RED): Ready view-model (approved version, "Not approved yet" label, To prepare › Ready, Mark as applied reuses the existing action) and Download links.
 - [X] T053 [US4] Implement the Ready screen (`S054-Ready`) with Download PDF and Word, versions list and Mark as applied (existing R1 action). Makes T052 green.
-- [ ] T054 [US4] Staging: approve; the downloaded PDF's sha256 equals the stored hash; with Nextcloud publish **off** on staging the equality with the published file is checked on prod at release (record this in the report).
+- [x] T054 [US4] (PASS on staging cea5f48, 2026-12-19: run approved, version 1 marked approved, downloaded PDF 121049 bytes, sha256 0acc8914…4d46 equals the stored hash and the ETag; 2 pages; Nextcloud publish off on staging, so the equality with the published file is checked on prod at release.) Staging: approve; the downloaded PDF's sha256 equals the stored hash; with Nextcloud publish **off** on staging the equality with the published file is checked on prod at release (record this in the report).
 
 ## Phase 7: User Story 5 - Versions (P2)
 
