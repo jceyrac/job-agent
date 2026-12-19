@@ -173,3 +173,16 @@ export function versionsRows(vs: VersionRowIn[]) {
     master_version: v.master_version ?? null,
   }));
 }
+
+// Full-screen CV viewer. The page shown in the indicator is the one most in view.
+export function visiblePage(ratios: number[]): number {
+  let best = 0;
+  ratios.forEach((r, i) => { if (r > ratios[best]) best = i; });
+  return best + 1;
+}
+
+export const ZOOMS = [1, 1.5, 2, 3];
+export function stepZoom(zoom: number, dir: 1 | -1): number {
+  const i = Math.max(0, ZOOMS.indexOf(zoom));
+  return ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + dir))];
+}

@@ -23,3 +23,16 @@ describe("Principle IV guard (T027)", () => {
     expect(files["../features/job/ActionBar.tsx"]).not.toContain("allowedFrom");
   });
 });
+
+describe("job page stays fresh after the CV is approved (staging feedback)", () => {
+  it("re-reads next-statuses when the job's status changes and when the page becomes visible again", () => {
+    const src = files["../features/feed/JobPage.tsx"];
+    expect(src).toMatch(/statusVersion, job\?\.status\]/);
+    expect(src).toContain("visibilitychange");
+  });
+  it("secondary buttons are never styled as disabled unless they are", () => {
+    expect(files["../features/job/ActionBar.tsx"]).toContain("disabled={pending}");
+    expect(files["../features/job/ActionBar.tsx"]).not.toMatch(/disabled=\{true\}/);
+  });
+});
+

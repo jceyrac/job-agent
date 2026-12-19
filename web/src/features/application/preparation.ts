@@ -2,7 +2,9 @@
 // Pure: the run comes from GET /jobs/{id}/preparation, nothing here talks to the server.
 import type { components } from "../../lib/api-types";
 
-export type RunView = Pick<components["schemas"]["Run"], "id" | "job_id" | "status" | "step" | "gate" | "error">;
+export type RunView = Pick<components["schemas"]["Run"], "id" | "job_id" | "status" | "step" | "gate" | "error"> & {
+  updated_at?: string;      // set when the step last changed: the step's elapsed time counts from it
+};
 
 export const STEPS = [
   { key: "started", label: "Started" },
@@ -42,6 +44,27 @@ export function startedAgo(iso: string, now: number = Date.now()): string {
   if (min < 60) return `Started ${min} min ago`;
   const h = Math.floor(min / 60);
   return h < 24 ? `Started ${h} h ago` : `Started ${Math.floor(h / 24)} d ago`;
+}
+
+// Seconds a step usually takes (measured on staging runs); past it the screen says so.
+export const STEP_USUAL_S: Record<string, number> = { started: 20, analysing: 60, writing: 120, rendering: 60 };
+export const SLOW_TEXT = "Taking longer than usual, still working";
+
+export function stepSeconds(run: RunView | null, now: number = Date.now()): number | null {
+  const t = run?.updated_at ? Date.parse(run.updated_at) : NaN;
+  return Number.isNaN(t) ? null : Math.max(0, Math.floor((now - t) / 1000));
+}
+
+export function elapsedLabel(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const m = Math.floor(seconds / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+export function isSlow(run: RunView | null, now: number = Date.now()): boolean {
+  const s = stepSeconds(run, now);
+  const usual = run?.step ? STEP_USUAL_S[run.step] : undefined;
+  return s != null && usual != null && s > usual;
 }
 
 export const CURRENT_STEP_HINT = "Usually 2–4 minutes in all";

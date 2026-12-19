@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
 import { decisionOutcome } from "./fix";
 import { decisionRows, findingCards, findingsLine, notesLine, notesRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
+import { PagesViewer } from "./PagesViewer";
 import { ReviseSheet } from "./ReviseSheet";
 import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
 
@@ -23,6 +24,7 @@ export function ReviewPage() {
   const [revise, setRevise] = useState<string | null>(null);   // null = closed, else the prefilled note
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<number | null>(null);   // page the full-screen view opens at
 
   const load = useCallback(() => {
     api.preparation(id).then(setPrep).catch(() => setPrep(null));
@@ -124,13 +126,21 @@ export function ReviewPage() {
           )}
           <div className="pages">
             {pages.map((p) => (
-              <img key={p} className="pages__img" src={pageUrl(id, latest.version, p)}
-                   alt={`CV page ${p} of ${latest.page_count}`} loading="lazy" />
+              <img key={p} id={`cv-page-${p}`} className="pages__img" src={pageUrl(id, latest.version, p)}
+                   alt={`CV page ${p} of ${latest.page_count}`} loading="lazy" onClick={() => setViewer(p)} />
             ))}
           </div>
           <div className="pages__meta">
+            <span className="pages__chips" role="group" aria-label="Pages">
+              {pages.map((p) => (
+                <button key={p} type="button" className="pages__chip" aria-label={`Page ${p} of ${pages.length}`}
+                        onClick={() => document.getElementById(`cv-page-${p}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" })}>
+                  {p}
+                </button>
+              ))}
+            </span>
             <span>{latest.page_count} page{latest.page_count === 1 ? "" : "s"}</span>
-            <a className="streamlit-link" href={pageUrl(id, latest.version, 1)} target="_blank" rel="noreferrer">Open full screen</a>
+            <button type="button" className="streamlit-link" onClick={() => setViewer(1)}>Open full screen</button>
           </div>
         </>
       )}
@@ -207,6 +217,10 @@ export function ReviewPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {viewer !== null && latest && (
+        <PagesViewer pages={pages} startAt={viewer} urlOf={(p) => pageUrl(id, latest.version, p)} onClose={() => setViewer(null)} />
       )}
 
       {revise !== null && run?.gate && (

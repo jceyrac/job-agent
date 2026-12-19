@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { PagesViewer } from "./PagesViewer";
 import {
-  canSendRevision, decisionRows, findingCards, findingsLine, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
+  canSendRevision, stepZoom, visiblePage, decisionRows, findingCards, findingsLine, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
 } from "./review";
 
 const summary: SummaryView = {
@@ -160,5 +163,24 @@ describe("Review view model (spec 054, boards S054-Review / S054-Changes / S054-
     expect(rows.map((r) => r.version)).toEqual([2, 1]);
     expect(rows[0]).toMatchObject({ label: "Revision: Shorten", approved: true });
     expect(rows[1]).toMatchObject({ label: "First version", approved: false });
+  });
+});
+
+describe("full-screen viewer (two-page CV)", () => {
+  it("indicates the page most in view", () => {
+    expect(visiblePage([1, 0])).toBe(1);
+    expect(visiblePage([0.2, 0.8])).toBe(2);
+    expect(visiblePage([0, 0])).toBe(1);
+  });
+  it("steps the zoom within its bounds", () => {
+    expect(stepZoom(1, -1)).toBe(1);
+    expect(stepZoom(1, 1)).toBe(1.5);
+    expect(stepZoom(3, 1)).toBe(3);
+  });
+  it("renders every page of a 2-page version, starting on the requested one", () => {
+    const html = renderToString(createElement(PagesViewer, { pages: [1, 2], urlOf: (p: number) => `/p/${p}`, startAt: 2, onClose: () => {} }));
+    expect(html).toContain("CV page 1 of 2");
+    expect(html).toContain("CV page 2 of 2");
+    expect(html).toContain("Page 2 of 2");
   });
 });

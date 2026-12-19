@@ -124,7 +124,14 @@ export function JobPage() {
   useEffect(() => {
     if (!id || !webActionsEnabled) return;
     api.nextStatuses(id).then((r) => setTransitions(r.allowed)).catch(() => setTransitions([]));
-  }, [id, webActionsEnabled, statusVersion]);
+  }, [id, webActionsEnabled, statusVersion, job?.status]);
+
+  // Coming back to this page (another tab, the CV approved elsewhere) refreshes what the buttons offer.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") { load(); setStatusVersion((v) => v + 1); api.preparation(id!).then(setPrep).catch(() => null); } };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [load, id]);
 
   useEffect(() => {
     if (!id || !canPrepare({ webActionsEnabled, cvPrepareEnabled })) return;

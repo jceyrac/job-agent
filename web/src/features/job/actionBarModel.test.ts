@@ -33,3 +33,12 @@ describe("job page action bar (spec 054, staging feedback)", () => {
     expect(m.secondary.map((x) => x.label)).toEqual(["Applied", "Withdrawn", "Archive", "Back to new"]);
   });
 });
+
+describe("after the CV is approved (job is ready) Applied must be offered and enabled", () => {
+  const READY = [t("applied", "Applied", { requires_date: true }), t("archived", "Archive", { requires_reason: true }), t("queued", "To prepare")];
+  it("keeps Applied in the secondary buttons next to the primary View CV", () => {
+    const m = barModel(READY, true);
+    expect(m.primary).toBe("prepare");
+    expect(m.secondary.map((x) => x.status)).toEqual(["applied", "archived"]);
+  });
+});

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import css from "../../styles/app.css?raw";
 import {
+  SLOW_TEXT, elapsedLabel, isSlow, stepSeconds,
   STEPS,
   startedAgo,
   canPrepare,
@@ -114,5 +116,40 @@ describe("job page action (spec 054, staging feedback)", () => {
     expect(cardStatus(run("ready"))).toBe("The CV is approved and ready.");
     expect(cardStatus(run("stopped"))).toBe("Preparation was stopped.");
     expect(cardStatus(run("failed"))).toBe("Preparation failed.");
+  });
+});
+
+describe("step timing (staging feedback: spinner, elapsed time, slow notice)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const run = (step: string, updated_at: string): RunView =>
+    ({ id: "r", job_id: "j", status: "running", step, gate: null, error: null, updated_at } as RunView);
+
+  it("counts the elapsed seconds from the last step change", () => {
+    expect(stepSeconds(run("writing", "2026-12-19T10:00:00Z"), at("2026-12-19T10:01:05Z"))).toBe(65);
+    expect(stepSeconds(null)).toBeNull();
+    expect(stepSeconds({ ...run("writing", "x") }, 0)).toBeNull();
+  });
+
+  it("formats seconds, minutes and hours", () => {
+    expect(elapsedLabel(7)).toBe("7 s");
+    expect(elapsedLabel(60)).toBe("1 min");
+    expect(elapsedLabel(185)).toBe("3 min");
+    expect(elapsedLabel(3700)).toBe("1 h 1 min");
+  });
+
+  it("flags a step past its usual duration, per step", () => {
+    const start = "2026-12-19T10:00:00Z";
+    expect(isSlow(run("writing", start), at("2026-12-19T10:01:59Z"))).toBe(false);
+    expect(isSlow(run("writing", start), at("2026-12-19T10:02:01Z"))).toBe(true);
+    expect(isSlow(run("analysing", start), at("2026-12-19T10:01:01Z"))).toBe(true);
+    expect(isSlow(run("approval", start), at("2026-12-19T12:00:00Z"))).toBe(false);   // waiting for the owner is not slow
+    expect(SLOW_TEXT).toBe("Taking longer than usual, still working");
+  });
+
+  it("stops the spinner animation under prefers-reduced-motion", () => {
+    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(block).toContain(".steps__spinner");
+    expect(block).toMatch(/animation:\s*none/);
+    expect(css).toMatch(/\.steps__spinner\s*\{[^}]*animation:\s*steps-spin/);
   });
 });

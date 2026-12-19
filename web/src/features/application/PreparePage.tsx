@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { screenFor } from "./review";
 import { api, type Preparation } from "../../lib/api";
-import { CURRENT_STEP_HINT, LEAVE_NOTE, pollInterval, startedAgo, stepList } from "./preparation";
+import { CURRENT_STEP_HINT, LEAVE_NOTE, SLOW_TEXT, elapsedLabel, isSlow, pollInterval, startedAgo, stepList, stepSeconds } from "./preparation";
 import { FixPanel } from "./FixPanel";
 import { fixSubtitle } from "./fix";
 import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
@@ -16,6 +16,7 @@ export function PreparePage() {
   const job = useWorkspaceJob(id);
   const [prep, setPrep] = useState<Preparation | null>(null);
   const [failed, setFailed] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(() => {
     api.preparation(id).then((p) => { setPrep(p); setFailed(false); }).catch(() => setFailed(true));
@@ -36,6 +37,13 @@ export function PreparePage() {
 
   const steps = stepList(run);
   const working = run != null && (run.status === "queued" || run.status === "running");
+  useEffect(() => {                       // the elapsed time ticks once a second while the runner works
+    if (!working) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [working]);
+  const secs = working ? stepSeconds(run, now) : null;
+  const slow = working && isSlow(run, now);
   const fixing = run != null && run.status === "needs_you" && run.gate?.kind === "fix";
   const badge = run
     ? { status: run.status, step: run.step, needs_you: run.status === "needs_you" || run.status === "awaiting_approval" }
@@ -84,10 +92,16 @@ export function PreparePage() {
                       aria-current={s.state === "current" ? "step" : undefined}>
                     <span className="steps__dot" aria-hidden>
                       {s.state === "done" && <Check size={14} />}
-                      {s.state === "current" && <span className="steps__core" />}
+                      {s.state === "current" && (working ? <span className="steps__spinner" /> : <span className="steps__core" />)}
                     </span>
                     <span className="steps__text">
-                      <span className="steps__label">{s.label}</span>
+                      <span className="steps__label">
+                        {s.label}{s.state === "current" && working && s.key !== "approval" ? "…" : ""}
+                        {s.state === "current" && working && secs != null && s.key !== "approval" && (
+                          <span className="steps__elapsed"> {elapsedLabel(secs)}</span>
+                        )}
+                      </span>
+                      {s.state === "current" && slow && <span className="steps__slow" role="status">{SLOW_TEXT}</span>}
                       {s.state === "current" && s.key !== "approval" && run.status !== "failed" && (
                         <span className="steps__hint">{CURRENT_STEP_HINT}</span>
                       )}
