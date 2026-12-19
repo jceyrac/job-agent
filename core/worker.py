@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from core import cv_runner
 from core.paths import DB_PATH
-from core.storage import JobStorage
+from core.storage import JobStorage, swallow_busy
 from core.tasks import CV_TASK_TYPES, TASK_TIMEOUTS, TASK_TYPES, command_for, pipeline_lock
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,8 @@ def _run_task(db: JobStorage, task: dict, state: _WorkerState,
     worker stays "alive" even while the subprocess prints nothing (FR-005).
     """
     task_id = task["id"]
-    beat = beat or db.set_worker_heartbeat
+    raw_beat = beat or db.set_worker_heartbeat
+    beat = lambda ts: swallow_busy("heartbeat", lambda: raw_beat(ts))   # noqa: E731  never fatal
     if argv is None:
         argv = command_for(task["type"], task["params"])
     if timeout is None:
@@ -186,7 +187,7 @@ def _poll_once(db: JobStorage, state: _WorkerState,
                                heartbeat_interval=heartbeat_interval)
         return task
     with pipeline_lock("worker", db,
-                       heartbeat=lambda: db.set_worker_heartbeat(_now()),
+                       heartbeat=lambda: swallow_busy("heartbeat", lambda: db.set_worker_heartbeat(_now())),
                        heartbeat_interval=heartbeat_interval):
         task = db.claim_next_task(types)
         if task is not None:
@@ -209,8 +210,8 @@ def run_forever(types=None) -> None:
     beat = (lambda db_: db_.set_cv_worker_heartbeat(_now())) if cv_only else (
         lambda db_: db_.set_worker_heartbeat(_now()))
     db = JobStorage(DB_PATH)
-    db.recover_interrupted(types)
-    beat(db)
+    swallow_busy("recover interrupted tasks", lambda: db.recover_interrupted(types))
+    swallow_busy("heartbeat", lambda: beat(db))
 
     state = _WorkerState()
     _install_signal_handlers(state)
@@ -221,13 +222,13 @@ def run_forever(types=None) -> None:
     while not state.stop:
         now = time.monotonic()
         if now - last_beat >= HEARTBEAT_INTERVAL:
-            beat(db)
-            last_beat = now
+            if swallow_busy("heartbeat", lambda: beat(db)):
+                last_beat = now                       # a locked write is retried on the next pass
         if now - last_prune >= PRUNE_INTERVAL and not cv_only:
-            db.prune_task_history()
-            last_prune = now
+            if swallow_busy("task history prune", db.prune_task_history):
+                last_prune = now
 
-        _poll_once(db, state, types=types)
+        swallow_busy("poll", lambda: _poll_once(db, state, types=types))
 
         if not state.stop:
             time.sleep(POLL_INTERVAL)

@@ -617,6 +617,20 @@ def _declared_schema() -> dict:
 # JobStorage
 # ---------------------------------------------------------------------------
 
+def swallow_busy(label: str, fn) -> bool:
+    """Run ``fn``; a locked or busy database is logged and reported as ``False``, never raised.
+
+    A heartbeat or an idle poll is a liveness signal, not a reason for a worker to die: the next
+    iteration retries. Any other error still propagates (it is a bug, not contention).
+    """
+    try:
+        fn()
+        return True
+    except sqlite3.OperationalError as exc:
+        logger.warning("[worker] %s skipped, database busy (%s); will retry", label, exc)
+        return False
+
+
 class ProfileNotFoundError(Exception):
     """A ``profile_id`` belongs to another user (spec 041 isolation).
 
@@ -1923,7 +1937,7 @@ class JobStorage:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA foreign_keys=ON")
-            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA busy_timeout=30000")
             try:
                 yield conn
                 conn.commit()

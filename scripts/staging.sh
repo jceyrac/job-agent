@@ -284,6 +284,7 @@ up() {
   #     no capabilities, no new privileges, memory cap, tmpfs, no published port. Publishing to
   #     Nextcloud is OFF and outputs/checkpoints live in the staging volume only.
   docker run -d --name "$CV_CONTAINER" \
+    --restart unless-stopped \
     --network "$NETWORK" \
     --add-host host.docker.internal:host-gateway \
     --read-only --cap-drop ALL --security-opt no-new-privileges:true \

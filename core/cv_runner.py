@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 
 from core import cv_summary, llm, master_cv
 from core import paths
-from core.storage import AlreadyApproved, JobStorage
+from core.storage import AlreadyApproved, JobStorage, swallow_busy
 from core.tasks import TASK_TIMEOUTS, command_for
 
 # cto C2: the driver gets these variables and nothing else (the runner's own env_file holds more).
@@ -296,13 +296,13 @@ def run_task(db: JobStorage, task: dict, state, *, argv: list[str] | None = None
             flush()
 
     last_beat = time.monotonic()
-    db.set_cv_worker_heartbeat(_now())
+    swallow_busy("heartbeat", lambda: db.set_cv_worker_heartbeat(_now()))
     reason = None
     while proc.poll() is None:
         now = time.monotonic()
         if now - last_beat >= heartbeat_interval:
-            db.set_cv_worker_heartbeat(_now())
-            last_beat = now
+            if swallow_busy("heartbeat", lambda: db.set_cv_worker_heartbeat(_now())):
+                last_beat = now
         try:
             ready, _, _ = select.select([fd], [], [], 0.25)
         except (ValueError, OSError):
