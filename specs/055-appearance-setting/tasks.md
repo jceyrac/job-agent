@@ -22,7 +22,7 @@
 - [X] T008 `web/public/theme-init.js` and the `<script>` tag in `web/index.html` to make T004 green.
 - [X] T009 `web/src/features/more/AppearancePage.tsx`, its CSS in `web/src/styles/app.css` (tokens only, rows at `--hit`, visible focus, check icon on the selected row), the `/more/appearance` route and the Appearance row on More in `web/src/App.tsx` to make T005 and T006 green.
 - [X] T010 `web/src/main.tsx`: apply once at boot (no `watchSystem`, E4). The page keeps the choice in React state so blocked storage does not snap back to System.
-- [ ] T011 Full local check: lint, typecheck, vitest, build, `ruff`, `pytest`; push the branch; CI green on the exact SHA.
+- [X] T011 Full local check: lint, typecheck, vitest, build, `ruff`, `pytest`; push the branch; CI green on the exact SHA.
 
 ## Phase 4: Verify and release
 
