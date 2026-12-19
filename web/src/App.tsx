@@ -12,6 +12,7 @@ import { EditRolePage } from "./features/master-cv/EditRolePage";
 import { EditTextPage } from "./features/master-cv/EditTextPage";
 import { EditListPage } from "./features/master-cv/EditListPage";
 import { HistoryPage } from "./features/master-cv/HistoryPage";
+import { AppearancePage, AppearanceRow } from "./features/more/AppearancePage";
 
 function Placeholder({
   title,
@@ -106,9 +107,11 @@ export function App() {
                       Master CV →
                     </Link>
                   </p>
+                  <section className="mcard"><AppearanceRow /></section>
                 </>
               }
             />
+            <Route path="/more/appearance" element={<AppearancePage />} />
             <Route path="/more/master-cv" element={<MasterCvPage />} />
             <Route path="/more/master-cv/roles/:roleId" element={<EditRolePage />} />
             <Route path="/more/master-cv/edit/:section" element={<EditTextPage />} />

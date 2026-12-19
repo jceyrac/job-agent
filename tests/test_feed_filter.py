@@ -1,4 +1,5 @@
 """T004 — the Feed filter (FR-018/019/020, Principle IX, S6)."""
+from datetime import datetime, timedelta, timezone
 from core.feed_filter import FeedFilter, apply, facet_counts
 
 
@@ -48,10 +49,12 @@ def test_status_and_min_score():
 
 
 def test_posted_within_falls_back_to_first_seen():
-    rows = [_row(posted_date="2026-12-01", first_seen="2026-12-01"),
+    # relative dates: a fixed date goes stale as the calendar moves (failed on 2026-12-16)
+    recent = (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%d")
+    rows = [_row(posted_date=recent, first_seen=recent),
             _row(posted_date=None, first_seen="2020-01-01")]  # unparseable → first_seen old
     out = apply(rows, FeedFilter(posted_within=14))
-    assert len(out) == 1 and out[0]["posted_date"] == "2026-12-01"
+    assert len(out) == 1 and out[0]["posted_date"] == recent
 
 
 def test_monitored_only():
