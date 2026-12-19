@@ -162,6 +162,17 @@ additive and harmless to the previous image. The pre-rebuild backup taken by
 
 ---
 
+## Spec 054 — cv-runner checks
+
+- [ ] `docker compose ps cv-runner` is Up with `restart: unless-stopped`; `tasks` has no stuck `running` `cv_*` row.
+- [ ] `cv_worker_heartbeat` is fresh (under 60 s) and `GET /v1/me/jobs/<id>/preparation` reports `service: ok`.
+- [ ] `cv_prepare_enabled` and `web_actions_enabled` are set as intended (the Prepare CV button follows them).
+- [ ] The master CV and CV identity exist for the user (imports run by the owner; agents do not write prod).
+- [ ] One end-to-end run: Prepare, review, approve; the downloaded PDF's sha256 equals the stored one and the published Nextcloud file.
+- [ ] `docker stats` memory under the 2 GB limit during a render; no cv-runner restart loop in `docker logs`.
+
+---
+
 ## Notes
 
 - A schema-touching step also follows **expand / contract**: add + backfill, keep the

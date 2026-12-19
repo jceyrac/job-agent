@@ -3,7 +3,7 @@ import { Check, AlertTriangle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Preparation } from "../../lib/api";
 import { decisionOutcome } from "./fix";
-import { decisionRows, findingCards, findingsLine, notesLine, notesRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
+import { decisionRows, documentsModel, fileUrl, findingCards, findingsLine, notesLine, notesRows, pageUrl, reviewState, screenFor, versionsRows, warningLine, type SummaryView } from "./review";
 import { PagesViewer } from "./PagesViewer";
 import { ReviseSheet } from "./ReviseSheet";
 import { WorkspaceShell, useWorkspaceJob } from "./WorkspaceShell";
@@ -24,7 +24,7 @@ export function ReviewPage() {
   const [revise, setRevise] = useState<string | null>(null);   // null = closed, else the prefilled note
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<number | null>(null);   // page the full-screen view opens at
+  const [viewer, setViewer] = useState<{ version: number; page: number } | null>(null);   // what the full-screen view shows
 
   const load = useCallback(() => {
     api.preparation(id).then(setPrep).catch(() => setPrep(null));
@@ -71,7 +71,9 @@ export function ReviewPage() {
 
   // Findings (term, field, actions) when the version has them; the plain check line for older versions.
   const warn = latest ? (summary?.findings ? findingsLine(summary) : warningLine(latest)) : null;
-  const pages = latest ? Array.from({ length: latest.page_count }, (_, i) => i + 1) : [];
+  const docs = documentsModel(run?.status ?? "", prep?.approved_version ?? null, latest?.version ?? null);
+  const pagesOf = (n: number) => Array.from({ length: prep?.versions.find((v) => v.version === n)?.page_count ?? 0 }, (_, i) => i + 1);
+  const pages = latest ? pagesOf(latest.version) : [];
   const subtitle = latest
     ? tab === "changes" ? `Version ${latest.version} · built from master CV v${latest.master_version ?? "?"}` : `Version ${latest.version}`
     : undefined;
@@ -100,19 +102,24 @@ export function ReviewPage() {
       </div>
       {message && <p className="prepare__error" role="status">{message}</p>}
 
-      {run?.status === "ready" && prep?.approved_version != null && (
+      {docs.show && docs.version != null && (
         <section className="ws__card" aria-label="Documents">
-          <h2 className="job-card__title">Documents</h2>
+          <h2 className="job-card__title">{docs.heading}</h2>
           <ul className="decisions">
-            {(["pdf", "docx"] as const).map((k) => (
-              <li key={k} className="decisions__row">
-                <a className="streamlit-link" href={`/api/v1/me/jobs/${encodeURIComponent(id)}/versions/${prep.approved_version}/file/${k}`}>
-                  {k === "pdf" ? "CV · PDF" : "CV · Word"}
-                </a>
+            {docs.downloads.map((d) => (
+              <li key={d.kind} className="decisions__row">
+                <a className="streamlit-link" href={fileUrl(id, docs.version!, d.kind)}>{d.label}</a>
               </li>
             ))}
           </ul>
-          <p className="ws__note">Send it yourself, then mark the job as applied from the job page.</p>
+          {docs.markApplied ? (
+            <>
+              <p className="ws__note">Send it yourself, then mark the job as applied.</p>
+              <button type="button" className="ws__btn ws__btn--primary" onClick={() => navigate(`/jobs/${id}`)}>Mark as applied</button>
+            </>
+          ) : (
+            <p className="ws__note">Approve the version first to confirm it as the one you send.</p>
+          )}
         </section>
       )}
 
@@ -127,7 +134,7 @@ export function ReviewPage() {
           <div className="pages">
             {pages.map((p) => (
               <img key={p} id={`cv-page-${p}`} className="pages__img" src={pageUrl(id, latest.version, p)}
-                   alt={`CV page ${p} of ${latest.page_count}`} loading="lazy" onClick={() => setViewer(p)} />
+                   alt={`CV page ${p} of ${latest.page_count}`} loading="lazy" onClick={() => setViewer({ version: latest.version, page: p })} />
             ))}
           </div>
           <div className="pages__meta">
@@ -140,7 +147,7 @@ export function ReviewPage() {
               ))}
             </span>
             <span>{latest.page_count} page{latest.page_count === 1 ? "" : "s"}</span>
-            <button type="button" className="streamlit-link" onClick={() => setViewer(1)}>Open full screen</button>
+            <button type="button" className="streamlit-link" onClick={() => setViewer({ version: latest.version, page: 1 })}>Open full screen</button>
           </div>
         </>
       )}
@@ -211,16 +218,22 @@ export function ReviewPage() {
         <ul className="decisions">
           {versionsRows(prep?.versions ?? []).map((v) => (
             <li key={v.version} className="decisions__row">
-              <span className="decisions__area">v{v.version}</span>
-              <span className="decisions__text">{v.label}</span>
-              {v.approved && <span className="decisions__by decisions__by--rule">Approved</span>}
+              <button type="button" className="versions__open" aria-label={`Open version ${v.version}`}
+                      onClick={() => setViewer({ version: v.version, page: 1 })}>
+                <span className="decisions__area">v{v.version}</span>
+                <span className="decisions__text">
+                  {v.label}
+                  <span className="decisions__sub">{v.date}{v.detail ? ` · ${v.detail}` : ""}</span>
+                </span>
+                {v.approved && <span className="decisions__by decisions__by--rule">Approved</span>}
+              </button>
             </li>
           ))}
         </ul>
       )}
 
-      {viewer !== null && latest && (
-        <PagesViewer pages={pages} startAt={viewer} urlOf={(p) => pageUrl(id, latest.version, p)} onClose={() => setViewer(null)} />
+      {viewer !== null && (
+        <PagesViewer pages={pagesOf(viewer.version)} startAt={viewer.page} urlOf={(p) => pageUrl(id, viewer.version, p)} onClose={() => setViewer(null)} />
       )}
 
       {revise !== null && run?.gate && (

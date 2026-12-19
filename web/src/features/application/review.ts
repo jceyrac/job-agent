@@ -161,7 +161,7 @@ export function pageUrl(jobId: string, version: number, page: number): string {
 
 export interface VersionRowIn {
   version: number; trigger: string; notes?: string | null; approved: boolean;
-  created_at: string; master_version?: number | null;
+  created_at: string; master_version?: number | null; identity_version?: number | null; page_count?: number;
 }
 
 export function versionsRows(vs: VersionRowIn[]) {
@@ -170,8 +170,35 @@ export function versionsRows(vs: VersionRowIn[]) {
     label: v.trigger === "revision" ? `Revision: ${v.notes ?? ""}`.trim() : "First version",
     approved: v.approved,
     created_at: v.created_at,
+    date: v.created_at.slice(0, 10),
     master_version: v.master_version ?? null,
+    identity_version: v.identity_version ?? null,
+    page_count: v.page_count ?? 0,
+    detail: [
+      v.master_version != null ? `Master v${v.master_version}` : null,
+      v.identity_version != null ? `Identity v${v.identity_version}` : null,
+      v.page_count ? `${v.page_count} page${v.page_count === 1 ? "" : "s"}` : null,
+    ].filter(Boolean).join(" · "),
   }));
+}
+
+export function fileUrl(jobId: string, version: number, kind: "pdf" | "docx"): string {
+  return `/api/v1/me/jobs/${encodeURIComponent(jobId)}/versions/${version}/file/${kind}`;
+}
+
+// The Documents card (board S054-Ready): the approved version's files and Mark as applied; while the CV waits
+// for approval the latest version's files are offered, plainly marked as not approved yet.
+export function documentsModel(runStatus: string, approvedVersion: number | null, latestVersion: number | null) {
+  const approved = runStatus === "ready" && approvedVersion != null;
+  const version = approved ? approvedVersion : latestVersion;
+  return {
+    show: version != null,
+    approved,
+    version,
+    heading: approved ? "Documents" : "Documents · Not approved yet",
+    markApplied: approved,
+    downloads: [{ kind: "pdf" as const, label: "CV · PDF" }, { kind: "docx" as const, label: "CV · Word" }],
+  };
 }
 
 // Full-screen CV viewer. The page shown in the indicator is the one most in view.

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PagesViewer } from "./PagesViewer";
 import {
-  canSendRevision, stepZoom, visiblePage, decisionRows, findingCards, findingsLine, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
+  canSendRevision, documentsModel, fileUrl, stepZoom, visiblePage, decisionRows, findingCards, findingsLine, notesLine, notesRows, screenFor, pageUrl, reviewState, reviseBody, versionsRows, warningLine, type SummaryView,
 } from "./review";
 
 const summary: SummaryView = {
@@ -182,5 +182,39 @@ describe("full-screen viewer (two-page CV)", () => {
     expect(html).toContain("CV page 1 of 2");
     expect(html).toContain("CV page 2 of 2");
     expect(html).toContain("Page 2 of 2");
+  });
+});
+
+
+describe("Ready and Versions (T052, T055)", () => {
+  it("approved: the approved version's documents and Mark as applied", () => {
+    const d = documentsModel("ready", 2, 3);
+    expect(d).toMatchObject({ show: true, approved: true, version: 2, heading: "Documents", markApplied: true });
+    expect(d.downloads.map((x) => x.label)).toEqual(["CV · PDF", "CV · Word"]);
+  });
+  it("waiting for approval: the latest version's files, marked Not approved yet, no Mark as applied", () => {
+    expect(documentsModel("awaiting_approval", null, 3)).toMatchObject({
+      show: true, approved: false, version: 3, heading: "Documents · Not approved yet", markApplied: false,
+    });
+  });
+  it("nothing to download without a version", () => {
+    expect(documentsModel("running", null, null).show).toBe(false);
+  });
+  it("builds the download URL from ids the server gave, encoding the job id", () => {
+    expect(fileUrl("a b", 2, "pdf")).toBe("/api/v1/me/jobs/a%20b/versions/2/file/pdf");
+  });
+  it("a version row carries its date, trigger, master and identity versions, page count and approved flag", () => {
+    const [row] = versionsRows([
+      { version: 2, trigger: "revision", notes: "Shorten", approved: true, created_at: "2026-12-16T10:00:00Z", master_version: 3, identity_version: 1, page_count: 2 },
+    ]);
+    expect(row).toMatchObject({ date: "2026-12-16", approved: true, identity_version: 1, page_count: 2 });
+    expect(row.detail).toBe("Master v3 · Identity v1 · 2 pages");
+  });
+  it("at most one version is shown as approved", () => {
+    const rows = versionsRows([
+      { version: 1, trigger: "first", approved: true, created_at: "2026-12-16T09:00:00Z" },
+      { version: 2, trigger: "revision", approved: false, created_at: "2026-12-16T10:00:00Z" },
+    ]);
+    expect(rows.filter((r) => r.approved)).toHaveLength(1);
   });
 });
