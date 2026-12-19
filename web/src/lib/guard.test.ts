@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
+import css from "../styles/app.css?raw";
 
 // The transition graph lives in core/transitions.py. The frontend must read
 // /next-statuses, never re-declare a status→edges map (Principle IV, T027).
@@ -36,3 +37,8 @@ describe("job page stays fresh after the CV is approved (staging feedback)", () 
   });
 });
 
+describe("secondary action buttons look enabled (staging feedback: Applied looked greyed out)", () => {
+  it("draw their outline with a token that has text-level contrast, not the hairline border", () => {
+    expect(css).toMatch(/\.action-bar button \{ border-color: var\(--text-3\)/);
+  });
+});

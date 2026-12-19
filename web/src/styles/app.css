@@ -885,5 +885,6 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
 .pages__chip { min-height: var(--hit); min-width: var(--hit); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: var(--fs-label); }
 .pages__chip[aria-current="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .pages__img { cursor: zoom-in; }
-.action-bar button { border-color: var(--border-strong); }
+/* Applied/Archive are filled-less buttons: a 1.2:1 hairline read as disabled. --text-3 on white is 4.8:1. */
+.action-bar button { border-color: var(--text-3); font-weight: 600; }
 .action-bar button:disabled { opacity: .55; cursor: default; }

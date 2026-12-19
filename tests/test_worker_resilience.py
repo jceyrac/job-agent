@@ -79,3 +79,10 @@ def test_the_cv_runner_container_restarts_on_failure():
     block = compose[compose.index("  cv-runner:"):]
     block = block.split("\n  ", 1)[0] if False else block
     assert "restart: unless-stopped" in block.split("\nvolumes:")[0].split("\n  agent:")[0]
+
+
+def test_the_staging_worker_restarts_on_failure_too():
+    import pathlib
+    staging = (pathlib.Path(__file__).resolve().parent.parent / "scripts" / "staging.sh").read_text()
+    block = staging[staging.index('docker run -d --name "$WORKER_CONTAINER"'):].split("python -m core.worker")[0]
+    assert "--restart unless-stopped" in block

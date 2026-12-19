@@ -264,6 +264,7 @@ up() {
   #    bridge and runs with ingest_via_api=on + the staging token file, so a
   #    `scrape`/`scrape_monitored` task goes through the API (spec 045, US4).
   docker run -d --name "$WORKER_CONTAINER" \
+    --restart unless-stopped \
     --network "$NETWORK" \
     --add-host host.docker.internal:host-gateway \
     --env-file "$ENV_FILE" \
