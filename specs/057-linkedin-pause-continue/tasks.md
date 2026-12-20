@@ -46,7 +46,7 @@ Format: `- [ ] Txxx [P?] [US?] description with file path`. Stories: US1 retry (
 
 ## Phase 8: Release
 
-- [ ] T019 **STOP: post-implementation evals gate** (agent `evals`): acceptance criteria and definition of done; record in `reviews/evals-final.md`; fix findings.
+- [X] T019 **STOP: post-implementation evals gate** (agent `evals`): acceptance criteria and definition of done; record in `reviews/evals-final.md`; fix findings.
 - [ ] T020 Release candidate: commit, push the branch, CI green on **both workflows for the exact SHA** (`gh run view`, not `gh run watch`; web runs because the types change).
 - [ ] T021 Staging on that exact SHA from the newest prod backup (`scripts/staging.sh up <full-sha>` or the branch's copy), LinkedIn off before any probe; run quickstart steps 1 to 4; report counts and PASS/FAIL only.
 - [ ] T022 **STOP: the PO's go for the staging probe** (real LinkedIn requests from the staging container, 3 searches and 5 descriptions, through `python -m scripts.linkedin_probe --staging`; the runner builds the scraper directly and writes nothing, so the staging LinkedIn switch stays off). On the go: run quickstart step 5, report counts only (requests, refusals, retries, pause_seconds, descriptions) plus the per-request table (kind, HTTP status, retry number, pause before it; E1).
