@@ -503,6 +503,8 @@ CREATE TABLE IF NOT EXISTS interactions (
     notes             TEXT,
     source            TEXT,
     source_ref        TEXT,
+    interview_type    TEXT,
+    interview_round   INTEGER,
     FOREIGN KEY (company_id) REFERENCES companies(id),
     FOREIGN KEY (contact_id) REFERENCES contacts(id),
     FOREIGN KEY (job_id)     REFERENCES jobs(id)
@@ -512,6 +514,35 @@ CREATE INDEX IF NOT EXISTS idx_interactions_contact  ON interactions (contact_id
 CREATE INDEX IF NOT EXISTS idx_interactions_job      ON interactions (job_id);
 CREATE INDEX IF NOT EXISTS idx_interactions_followup ON interactions (follow_up_due_at)
     WHERE follow_up_due_at IS NOT NULL;
+-- Batch status updates (spec 058): one row per batch and one per job, so one Undo
+-- restores every job exactly. User space (Constitution X).
+CREATE TABLE IF NOT EXISTS status_batches (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    outcome     TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    undone_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_status_batches_user ON status_batches (user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS status_batch_items (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id         TEXT NOT NULL,
+    user_id          TEXT NOT NULL,
+    job_id           TEXT NOT NULL,
+    result           TEXT NOT NULL,
+    reason           TEXT,
+    new_status       TEXT,
+    history_id       INTEGER,
+    interaction_id   INTEGER,
+    touched_tracking INTEGER NOT NULL DEFAULT 1,
+    prev_status      TEXT,
+    prev_notes       TEXT,
+    prev_changed_at  TEXT,
+    had_row          INTEGER,
+    FOREIGN KEY (batch_id) REFERENCES status_batches(id)
+);
+CREATE INDEX IF NOT EXISTS idx_status_batch_items_batch ON status_batch_items (batch_id);
 -- idx_interactions_user (user_id) is created in _rebuild_per_user_indexes after
 -- the user_id column exists (legacy DBs add it during migration).
 -- idx_interactions_source_ref is created in _migrate_application_lifecycle after
@@ -1380,6 +1411,11 @@ class JobStorage:
         for col in ("notes", "source", "source_ref"):
             if col not in cols:
                 conn.execute(f"ALTER TABLE interactions ADD COLUMN {col} TEXT")
+                logger.info(f"[Storage] Lifecycle migration: added {col} to interactions")
+        # Spec 058: interview details, nullable, additive.
+        for col, decl in (("interview_type", "TEXT"), ("interview_round", "INTEGER")):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE interactions ADD COLUMN {col} {decl}")
                 logger.info(f"[Storage] Lifecycle migration: added {col} to interactions")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_interactions_source_ref "
@@ -3067,6 +3103,10 @@ class JobStorage:
         "application_submitted", "interview_invited", "interview",
         "decision_received", "withdrawn",
     })
+    # Spec 058: a "checked, no news" mark. Never status-bearing: written only by
+    # record_checked_mark and invisible to the stage derivation and the CRM readers.
+    CHECKED_EVENT = "checked"
+    INTERVIEW_TYPES = ("phone", "video", "onsite")
 
     _LIFECYCLE_DIRECTION = {
         "application_submitted": "outbound",
@@ -3157,9 +3197,36 @@ class JobStorage:
             if term_date and d > term_date:
                 raise ValueError(f"Interview date {d} is after the terminal event date {term_date}")
 
+    @classmethod
+    def _check_interview_details(cls, event, interview_type, interview_round) -> None:
+        """Spec 058 FR-002: type and round belong to `interview` events only."""
+        if interview_type is None and interview_round is None:
+            return
+        if event != "interview":
+            raise ValueError("interview_type and interview_round are only valid on interview events")
+        if interview_type is not None and interview_type not in cls.INTERVIEW_TYPES:
+            raise ValueError(f"Invalid interview_type: {interview_type!r}. Valid: {list(cls.INTERVIEW_TYPES)}")
+        if interview_round is not None and (
+                isinstance(interview_round, bool) or not isinstance(interview_round, int) or interview_round < 1):
+            raise ValueError(f"Invalid interview_round: {interview_round!r} (integer >= 1)")
+
+    def _record_batch_item(self, conn, batch_id, job_id, *, new_status, history_id, interaction_id,
+                           touched_tracking, prev) -> None:
+        """Spec 058 C2: the undo record, written inside the job's own transaction."""
+        conn.execute(
+            """INSERT INTO status_batch_items
+               (batch_id, user_id, job_id, result, new_status, history_id, interaction_id,
+                touched_tracking, prev_status, prev_notes, prev_changed_at, had_row)
+               VALUES (?, ?, ?, 'updated', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (batch_id, self.user_id, job_id, new_status, history_id, interaction_id,
+             1 if touched_tracking else 0, prev["status"], prev["notes"], prev["changed_at"],
+             1 if prev["had_row"] else 0),
+        )
+
     def record_lifecycle_event(self, job_id, *, event, occurred_at, new_status,
                                outcome=None, notes=None, source="manual",
-                               source_ref=None) -> None:
+                               source_ref=None, interview_type=None, interview_round=None,
+                               batch_id=None) -> None:
         """Record one lifecycle event and update the job's tracking status atomically.
 
         This is the single write path for the application lifecycle (FR-006). It is
@@ -3200,6 +3267,7 @@ class JobStorage:
                 )
         else:
             outcome = None
+        self._check_interview_details(event, interview_type, interview_round)
 
         direction = self._LIFECYCLE_DIRECTION[event]
         now = _now()
@@ -3219,10 +3287,12 @@ class JobStorage:
 
         with self._conn() as conn:
             row = conn.execute(
-                "SELECT status FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                "SELECT status, notes, changed_at FROM job_tracking WHERE job_id = ? AND user_id = ?",
                 (job_id, self.user_id),
             ).fetchone()
             current_status = row["status"] if row else None
+            prev = {"status": row["status"] if row else "new", "notes": row["notes"] if row else None,
+                    "changed_at": row["changed_at"] if row else None, "had_row": row is not None}
 
             if new_status != current_status:
                 allowed = self._LIFECYCLE_TRANSITIONS.get(current_status, set())
@@ -3238,20 +3308,24 @@ class JobStorage:
 
             self._validate_lifecycle_date(conn, job_id, event, occurred_at)
 
-            conn.execute(
+            cur = conn.execute(
                 """INSERT INTO interactions
                    (user_id, company_id, job_id, type, direction, outcome,
-                    occurred_at, created_at, notes, source, source_ref)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    occurred_at, created_at, notes, source, source_ref,
+                    interview_type, interview_round)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (self.user_id, company_id, job_id, event, direction, outcome,
-                 occurred_at, now, notes, source, source_ref),
+                 occurred_at, now, notes, source, source_ref, interview_type, interview_round),
             )
+            interaction_id = cur.lastrowid
 
+            history_id = None
             if current_status != new_status:
-                conn.execute(
+                hcur = conn.execute(
                     "INSERT INTO status_history (user_id, job_id, status, changed_at) VALUES (?, ?, ?, ?)",
                     (self.user_id, job_id, new_status, now),
                 )
+                history_id = hcur.lastrowid
             conn.execute(
                 """INSERT INTO job_tracking (user_id, job_id, status, changed_at)
                    VALUES (?, ?, ?, ?)
@@ -3259,19 +3333,60 @@ class JobStorage:
                        status = excluded.status, changed_at = excluded.changed_at""",
                 (self.user_id, job_id, new_status, now),
             )
+            if batch_id is not None:
+                self._record_batch_item(conn, batch_id, job_id, new_status=new_status,
+                                        history_id=history_id, interaction_id=interaction_id,
+                                        touched_tracking=True, prev=prev)
 
-    def get_lifecycle_events(self, job_id: str) -> list[dict]:
-        """Return the job's lifecycle events in chronological order (FR-014)."""
+    def record_checked_mark(self, job_id, *, occurred_at, notes=None, source="manual",
+                            batch_id=None) -> int:
+        """Record "checked, no news" on an application (spec 058 FR-008): one `checked`
+        interaction dated `occurred_at`; the status, history and tracking row are not touched.
+        Same date rules as other events (not in the future, not before the application
+        date). Returns the interaction id. Raises ``ValueError`` on a refused write."""
+        company_id = self._resolve_job_company_id(job_id)
+        now = _now()
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT status, notes, changed_at FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                (job_id, self.user_id),
+            ).fetchone()
+            if row is None:
+                raise ValueError("not an application: the job has no tracking status")
+            self._validate_lifecycle_date(conn, job_id, self.CHECKED_EVENT, occurred_at)
+            cur = conn.execute(
+                """INSERT INTO interactions
+                   (user_id, company_id, job_id, type, direction, occurred_at, created_at, notes, source)
+                   VALUES (?, ?, ?, 'checked', 'none', ?, ?, ?, ?)""",
+                (self.user_id, company_id, job_id, occurred_at, now, notes, source),
+            )
+            if batch_id is not None:
+                prev = {"status": row["status"], "notes": row["notes"],
+                        "changed_at": row["changed_at"], "had_row": True}
+                self._record_batch_item(conn, batch_id, job_id, new_status=row["status"],
+                                        history_id=None, interaction_id=cur.lastrowid,
+                                        touched_tracking=False, prev=prev)
+            return cur.lastrowid
+
+    def get_lifecycle_events(self, job_id: str, include_checked: bool = False) -> list[dict]:
+        """Return the job's lifecycle events in chronological order (FR-014).
+
+        `checked` marks (spec 058) are returned only with `include_checked=True`
+        (the web timeline); the stage derivation and every other reader stay blind to them."""
+        types = ["application_submitted", "interview_invited", "interview",
+                 "decision_received", "withdrawn"]
+        if include_checked:
+            types.append(self.CHECKED_EVENT)
+        marks = ",".join("?" for _ in types)
         with self._conn() as conn:
             rows = conn.execute(
-                """SELECT id, type, direction, outcome, occurred_at, created_at,
-                          notes, source, source_ref
+                f"""SELECT id, type, direction, outcome, occurred_at, created_at,
+                          notes, source, source_ref, interview_type, interview_round
                    FROM interactions
                    WHERE job_id = ? AND user_id = ?
-                     AND type IN ('application_submitted','interview_invited',
-                                  'interview','decision_received','withdrawn')
+                     AND type IN ({marks})
                    ORDER BY occurred_at ASC, id ASC""",
-                (job_id, self.user_id),
+                (job_id, self.user_id, *types),
             ).fetchall()
             return [dict(r) for r in rows]
 
@@ -3374,7 +3489,7 @@ class JobStorage:
         }
 
     def update_lifecycle_event(self, event_id, *, occurred_at=None, notes=None,
-                               source="manual") -> None:
+                               source="manual", interview_type=None, interview_round=None) -> None:
         """Edit a lifecycle event's date and/or notes (manual timeline edit — FR-015).
 
         FR-031: a non-manual caller may not edit a manual event; a manual edit of an
@@ -3393,6 +3508,7 @@ class JobStorage:
                 )
                 raise ValueError(f"Cannot modify manual event {event_id} from source {source!r}")
 
+            self._check_interview_details(row["type"], interview_type, interview_round)
             if occurred_at is not None:
                 self._validate_lifecycle_date(
                     conn, row["job_id"], row["type"], occurred_at, exclude_id=event_id
@@ -3407,6 +3523,12 @@ class JobStorage:
             if notes is not None:
                 sets.append("notes = ?")
                 params.append(notes)
+            if interview_type is not None:
+                sets.append("interview_type = ?")
+                params.append(interview_type)
+            if interview_round is not None:
+                sets.append("interview_round = ?")
+                params.append(interview_round)
             params.append(event_id)
             conn.execute(
                 f"UPDATE interactions SET {', '.join(sets)} WHERE id = ? AND user_id = ?",
@@ -3467,6 +3589,247 @@ class JobStorage:
                 (new_status, now, job_id, self.user_id),
             )
         return new_status
+
+    # ------------------------------------------------------------------
+    # Applications tracking read + batch status update (spec 058)
+    # ------------------------------------------------------------------
+
+    BATCH_OUTCOMES = ("interviewing", "offer", "rejected", "no_reply", "withdrawn", "no_change")
+    BATCH_MAX_ITEMS = 100
+    BATCH_UNDO_WINDOW_SECONDS = 60 * 60
+
+    # outcome -> (event, new_status, decision outcome)
+    _BATCH_MAPPING = {
+        "interviewing": ("interview_invited", "interviewing", None),
+        "offer": ("decision_received", "offer", "positive"),
+        "rejected": ("decision_received", "rejected", "negative"),
+        "no_reply": ("decision_received", "rejected", "negative"),
+        "withdrawn": ("withdrawn", "withdrawn", None),
+    }
+
+    def get_tracked_applications(self, statuses=None, applied_from=None, applied_to=None,
+                                 last_news_before=None, sort="last_news") -> list[dict]:
+        """Tracked applications with `applied_at` and `last_news_at` (spec 058 FR-004).
+
+        `applied_at` = date of the earliest `application_submitted` event, else of the
+        first `applied` status_history row. `last_news_at` = date of the newest lifecycle
+        event or `checked` mark, else `applied_at`. Date filters compare YYYY-MM-DD strings:
+        `applied_from/applied_to` inclusive, `last_news_before` exclusive; a row without the
+        compared date never matches `applied_*` and always matches `last_news_before`.
+        `sort`: `last_news` (oldest first, undated first) or `applied` (oldest first).
+        """
+        statuses = list(statuses) if statuses else ["applied", "interviewing", "offer"]
+        marks = ",".join("?" for _ in statuses)
+        with self._conn() as conn:
+            rows = conn.execute(
+                f"""SELECT t.job_id, j.title, j.company, j.location, t.status,
+                           t.changed_at AS status_changed_at,
+                       (SELECT MIN(occurred_at) FROM interactions
+                         WHERE job_id = t.job_id AND user_id = t.user_id
+                           AND type = 'application_submitted') AS submitted_at,
+                       (SELECT MIN(changed_at) FROM status_history
+                         WHERE job_id = t.job_id AND user_id = t.user_id
+                           AND status = 'applied') AS first_applied,
+                       (SELECT MAX(occurred_at) FROM interactions
+                         WHERE job_id = t.job_id AND user_id = t.user_id
+                           AND type IN ('application_submitted','interview_invited','interview',
+                                        'decision_received','withdrawn','checked')) AS last_event,
+                       (SELECT interview_round FROM interactions
+                         WHERE job_id = t.job_id AND user_id = t.user_id AND type = 'interview'
+                         ORDER BY occurred_at DESC, id DESC LIMIT 1) AS stored_round,
+                       (SELECT COUNT(*) FROM interactions
+                         WHERE job_id = t.job_id AND user_id = t.user_id
+                           AND type = 'interview') AS interview_count
+                    FROM job_tracking t
+                    JOIN jobs j ON j.id = t.job_id
+                    WHERE t.user_id = ? AND t.status IN ({marks})""",
+                (self.user_id, *statuses),
+            ).fetchall()
+        out = []
+        for r in rows:
+            applied_at = _date_prefix(r["submitted_at"]) or _date_prefix(r["first_applied"]) or None
+            last_news = _date_prefix(r["last_event"]) or applied_at
+            if applied_from and not (applied_at and applied_at >= applied_from):
+                continue
+            if applied_to and not (applied_at and applied_at <= applied_to):
+                continue
+            if last_news_before and last_news and not (last_news < last_news_before):
+                continue
+            out.append({
+                "job_id": r["job_id"], "title": r["title"], "company": r["company"],
+                "location": r["location"], "status": r["status"],
+                "status_changed_at": r["status_changed_at"], "applied_at": applied_at,
+                "last_news_at": last_news,
+                "interview_round": (r["stored_round"] or r["interview_count"]) or None,
+            })
+        key = "applied_at" if sort == "applied" else "last_news_at"
+        out.sort(key=lambda x: (x[key] is not None, x[key] or "", x["job_id"]))
+        return out
+
+    @staticmethod
+    def _batch_skip_reason(exc: Exception, current_status: str | None) -> str:
+        """Plain words for the PO (evals note): never an API code."""
+        text = str(exc)
+        if "Disallowed transition" in text:
+            cur = current_status or "new"
+            if cur in ("rejected", "withdrawn"):
+                return f"already {cur}"
+            if cur == "offer":
+                return "an offer was already received"
+            if cur in ("archived", "expired"):
+                return f"{cur}, not an open application"
+            return "not applied yet"
+        if "in the future" in text:
+            return "date is in the future"
+        if "before the application date" in text:
+            return "date before the application date"
+        if "not an application" in text:
+            return "not an application"
+        return text[:120]
+
+    def apply_status_batch(self, outcome: str, occurred_at: str, items: list[dict],
+                           notes: str | None = None) -> dict:
+        """Apply one outcome to many jobs (spec 058 FR-006, FR-008).
+
+        `items` = `[{"job_id", "occurred_at"?}]`. Per job exactly what the single-job path
+        does, in one transaction that also writes the undo record (CTO C2); a job that
+        cannot take the outcome is skipped with a plain reason and nothing else is
+        affected. Raises ``ValueError`` (nothing written) for a bad outcome, a missing or
+        invalid date, or an empty / oversized list.
+        """
+        if outcome not in self.BATCH_OUTCOMES:
+            raise ValueError(f"Unknown outcome: {outcome!r}")
+        if not items or len(items) > self.BATCH_MAX_ITEMS:
+            raise ValueError(f"items must hold 1 to {self.BATCH_MAX_ITEMS} jobs")
+
+        def _valid_date(value) -> str:
+            try:
+                return date.fromisoformat(str(value)[:10]).isoformat()
+            except (ValueError, TypeError):
+                raise ValueError(f"Invalid date: {value!r}") from None
+
+        default_date = _valid_date(occurred_at)
+        dated = [(it["job_id"], _valid_date(it.get("occurred_at") or default_date)) for it in items]
+        now = _now()
+        batch_id = uuid.uuid4().hex
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO status_batches (id, user_id, outcome, occurred_at, created_at) VALUES (?, ?, ?, ?, ?)",
+                (batch_id, self.user_id, outcome, default_date, now),
+            )
+        results, updated, skipped = [], 0, 0
+        seen = set()
+        for job_id, when in dated:
+            if job_id in seen:
+                continue
+            seen.add(job_id)
+            with self._conn() as conn:
+                tracked = conn.execute(
+                    "SELECT t.status FROM jobs j LEFT JOIN job_tracking t "
+                    "ON t.job_id = j.id AND t.user_id = ? WHERE j.id = ?",
+                    (self.user_id, job_id),
+                ).fetchone()
+            reason = None
+            if tracked is None:
+                reason = "job not found"
+            else:
+                current = tracked["status"]
+                try:
+                    if outcome == "no_change":
+                        self.record_checked_mark(job_id, occurred_at=when, notes=notes, batch_id=batch_id)
+                        new_status = current
+                    else:
+                        event, new_status, decision = self._BATCH_MAPPING[outcome]
+                        note = (f"No reply: {notes}" if notes else "No reply") if outcome == "no_reply" else notes
+                        self.record_lifecycle_event(
+                            job_id, event=event, occurred_at=when, new_status=new_status,
+                            outcome=decision, notes=note, batch_id=batch_id)
+                except ValueError as exc:
+                    reason = self._batch_skip_reason(exc, current)
+            if reason is None:
+                updated += 1
+                results.append({"job_id": job_id, "result": "updated", "reason": None, "new_status": new_status})
+            else:
+                skipped += 1
+                results.append({"job_id": job_id, "result": "skipped", "reason": reason, "new_status": None})
+                with self._conn() as conn:
+                    conn.execute(
+                        "INSERT INTO status_batch_items (batch_id, user_id, job_id, result, reason) "
+                        "VALUES (?, ?, ?, 'skipped', ?)", (batch_id, self.user_id, job_id, reason))
+        until = (datetime.fromisoformat(now) + timedelta(seconds=self.BATCH_UNDO_WINDOW_SECONDS)).isoformat(timespec="seconds")
+        return {"batch_id": batch_id, "outcome": outcome, "results": results,
+                "updated": updated, "skipped": skipped, "undo_until": until}
+
+    def undo_status_batch(self, batch_id: str) -> dict:
+        """Revert every job a batch changed (spec 058 FR-007, SC-002).
+
+        Only the user's newest non-undone batch, within 60 minutes. Per item, in one
+        transaction: the job must be unchanged since the batch (newest status_history row
+        is the item's, or for a status-unchanged item the event still exists and the status
+        is the same); then the history row and the event are deleted and the tracking row is
+        restored exactly. A job changed elsewhere is skipped and reported, never overwritten.
+        Raises ``LookupError`` (unknown batch) or ``ValueError`` (not undoable now).
+        """
+        with self._conn() as conn:
+            batch = conn.execute(
+                "SELECT id, created_at, undone_at FROM status_batches WHERE id = ? AND user_id = ?",
+                (batch_id, self.user_id),
+            ).fetchone()
+            if batch is None:
+                raise LookupError("unknown batch")
+            if batch["undone_at"]:
+                raise ValueError("already undone")
+            newest = conn.execute(
+                "SELECT id FROM status_batches WHERE user_id = ? AND undone_at IS NULL "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1", (self.user_id,)).fetchone()
+            if newest is None or newest["id"] != batch_id:
+                raise ValueError("not the newest batch")
+            if _older_than(batch["created_at"], self.BATCH_UNDO_WINDOW_SECONDS):
+                raise ValueError("undo window passed")
+            items = conn.execute(
+                "SELECT * FROM status_batch_items WHERE batch_id = ? AND user_id = ? AND result = 'updated' "
+                "ORDER BY id DESC", (batch_id, self.user_id)).fetchall()
+        restored, skipped = 0, []
+        for it in items:
+            try:
+                with self._conn() as conn:
+                    job_id = it["job_id"]
+                    if it["interaction_id"] is None or conn.execute(
+                            "SELECT 1 FROM interactions WHERE id = ? AND user_id = ?",
+                            (it["interaction_id"], self.user_id)).fetchone() is None:
+                        raise ValueError("changed since")
+                    if it["touched_tracking"]:
+                        cur = conn.execute(
+                            "SELECT status FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                            (job_id, self.user_id)).fetchone()
+                        if cur is None or cur["status"] != it["new_status"]:
+                            raise ValueError("changed since")
+                        if it["history_id"] is not None:
+                            latest = conn.execute(
+                                "SELECT id FROM status_history WHERE job_id = ? AND user_id = ? "
+                                "ORDER BY id DESC LIMIT 1", (job_id, self.user_id)).fetchone()
+                            if latest is None or latest["id"] != it["history_id"]:
+                                raise ValueError("changed since")
+                            conn.execute("DELETE FROM status_history WHERE id = ?", (it["history_id"],))
+                        conn.execute("DELETE FROM interactions WHERE id = ? AND user_id = ?",
+                                     (it["interaction_id"], self.user_id))
+                        if it["had_row"]:
+                            conn.execute(
+                                "UPDATE job_tracking SET status = ?, notes = ?, changed_at = ? "
+                                "WHERE job_id = ? AND user_id = ?",
+                                (it["prev_status"], it["prev_notes"], it["prev_changed_at"], job_id, self.user_id))
+                        else:
+                            conn.execute("DELETE FROM job_tracking WHERE job_id = ? AND user_id = ?",
+                                         (job_id, self.user_id))
+                    else:
+                        conn.execute("DELETE FROM interactions WHERE id = ? AND user_id = ?",
+                                     (it["interaction_id"], self.user_id))
+                restored += 1
+            except ValueError as exc:
+                skipped.append({"job_id": it["job_id"], "reason": str(exc)})
+        with self._conn() as conn:
+            conn.execute("UPDATE status_batches SET undone_at = ? WHERE id = ?", (_now(), batch_id))
+        return {"batch_id": batch_id, "restored": restored, "skipped": skipped}
 
     def _get_job_basics(self, job_id: str) -> dict | None:
         with self._conn() as conn:
@@ -5342,7 +5705,7 @@ class JobStorage:
 
             last_int = conn.execute(
                 """SELECT occurred_at FROM interactions
-                   WHERE company_id = ? AND user_id = ?
+                   WHERE company_id = ? AND user_id = ? AND type != 'checked'
                    ORDER BY occurred_at DESC LIMIT 1""",
                 (company_id, self.user_id),
             ).fetchone()
@@ -5376,7 +5739,7 @@ class JobStorage:
         with self._conn() as conn:
             rows = conn.execute(
                 """SELECT * FROM interactions
-                   WHERE company_id = ? AND user_id = ?
+                   WHERE company_id = ? AND user_id = ? AND type != 'checked'
                    ORDER BY occurred_at DESC LIMIT ?""",
                 (company_id, self.user_id, limit),
             ).fetchall()
@@ -5494,11 +5857,11 @@ class JobStorage:
             ) ctcnt ON ctcnt.company_id = c.id
             LEFT JOIN (
                 SELECT company_id, COUNT(*) AS cnt
-                FROM interactions WHERE user_id = ? GROUP BY company_id
+                FROM interactions WHERE user_id = ? AND type != 'checked' GROUP BY company_id
             ) ixcnt ON ixcnt.company_id = c.id
             LEFT JOIN (
                 SELECT company_id, MAX(occurred_at) AS occurred_at
-                FROM interactions WHERE user_id = ? GROUP BY company_id
+                FROM interactions WHERE user_id = ? AND type != 'checked' GROUP BY company_id
             ) last_ix ON last_ix.company_id = c.id
             {where}
             ) sub
@@ -5544,11 +5907,11 @@ class JobStorage:
             ) ctcnt ON ctcnt.company_id = c.id
             LEFT JOIN (
                 SELECT company_id, COUNT(*) AS cnt
-                FROM interactions WHERE user_id = ? GROUP BY company_id
+                FROM interactions WHERE user_id = ? AND type != 'checked' GROUP BY company_id
             ) ixcnt ON ixcnt.company_id = c.id
             LEFT JOIN (
                 SELECT company_id, MAX(occurred_at) AS occurred_at
-                FROM interactions WHERE user_id = ? GROUP BY company_id
+                FROM interactions WHERE user_id = ? AND type != 'checked' GROUP BY company_id
             ) last_ix ON last_ix.company_id = c.id
             WHERE c.id = ?
         """
@@ -5918,7 +6281,7 @@ class JobStorage:
                        LEFT JOIN user_companies uc ON uc.company_id = c.id AND uc.user_id = ?
                        LEFT JOIN (
                            SELECT company_id, MAX(occurred_at) AS last_at
-                           FROM interactions WHERE user_id = ? GROUP BY company_id
+                           FROM interactions WHERE user_id = ? AND type != 'checked' GROUP BY company_id
                        ) last_ix ON last_ix.company_id = c.id
                        WHERE COALESCE(uc.status, 'prospect') = 'active_outreach'
                          AND (last_ix.last_at IS NULL
@@ -6041,7 +6404,7 @@ class JobStorage:
                 (self.user_id,),
             ).fetchone()[0]
             total_interactions = conn.execute(
-                "SELECT COUNT(*) FROM interactions WHERE user_id = ?", (self.user_id,)
+                "SELECT COUNT(*) FROM interactions WHERE user_id = ? AND type != 'checked'", (self.user_id,)
             ).fetchone()[0]
         return {
             "total_jobs": total_jobs,

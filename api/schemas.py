@@ -40,6 +40,7 @@ class LifecycleEventType(str, Enum):
     interview = "interview"
     decision_received = "decision_received"
     withdrawn = "withdrawn"
+    checked = "checked"          # spec 058: "checked, no news" (never changes status)
 
 
 class InteractionType(str, Enum):
@@ -55,6 +56,7 @@ class InteractionType(str, Enum):
     interview = "interview"
     decision_received = "decision_received"
     withdrawn = "withdrawn"
+    checked = "checked"
     note = "note"
 
 
@@ -101,22 +103,33 @@ class StatusUpdate(ApiModel):
         return self
 
 
+class InterviewType(str, Enum):
+    phone = "phone"
+    video = "video"
+    onsite = "onsite"
+
+
 class LifecycleEventCreate(ApiModel):
     event: LifecycleEventType
     occurred_at: str
     new_status: JobStatus
     outcome: InteractionOutcome | None = None
     notes: str | None = None
+    interview_type: InterviewType | None = None       # spec 058, interview events only
+    interview_round: int | None = Field(default=None, ge=1)
 
 
 class LifecycleEventUpdate(ApiModel):
     occurred_at: str | None = None
     notes: str | None = None
+    interview_type: InterviewType | None = None
+    interview_round: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _at_least_one(self):
-        if self.occurred_at is None and self.notes is None:
-            raise ValueError("provide at least one of occurred_at or notes")
+        if (self.occurred_at is None and self.notes is None
+                and self.interview_type is None and self.interview_round is None):
+            raise ValueError("provide at least one of occurred_at, notes, interview_type or interview_round")
         return self
 
 
@@ -604,6 +617,8 @@ class LifecycleEvent(ApiModel):
     notes: Any
     source: Any
     source_ref: Any
+    interview_type: Any = None     # spec 058
+    interview_round: Any = None
 
 
 class Application(ApiModel):
@@ -634,6 +649,75 @@ class PreparationBadge(ApiModel):
 class ApplicationRow(Application):
     """A row of the Applications list: the application plus its newest preparation run (spec 054)."""
     preparation: PreparationBadge | None = None
+
+
+class TrackedApplication(ApiModel):
+    """A tracked application with its dates (spec 058): `GET /v1/me/applications/tracking`."""
+    job_id: str
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    status: str
+    status_changed_at: str | None = None
+    applied_at: str | None = None
+    last_news_at: str | None = None
+    interview_round: int | None = None
+
+
+class TrackedApplicationEnvelope(ApiModel):
+    items: list[TrackedApplication]
+    total: int
+    limit: int
+    offset: int
+
+
+class BatchOutcome(str, Enum):
+    interviewing = "interviewing"
+    offer = "offer"
+    rejected = "rejected"
+    no_reply = "no_reply"
+    withdrawn = "withdrawn"
+    no_change = "no_change"
+
+
+class BatchItem(ApiModel):
+    job_id: str
+    occurred_at: str | None = None      # per-job override of the batch date
+
+
+class BatchStatusRequest(ApiModel):
+    """Spec 058 FR-006: one outcome, one required date, up to 100 jobs."""
+    outcome: BatchOutcome
+    occurred_at: str                     # required, never defaulted to today
+    notes: str | None = None
+    items: list[BatchItem] = Field(min_length=1, max_length=100)
+
+
+class BatchItemResult(ApiModel):
+    job_id: str
+    result: Literal["updated", "skipped"]
+    reason: str | None = None
+    new_status: str | None = None
+
+
+class BatchStatusResponse(ApiModel):
+    batch_id: str
+    outcome: BatchOutcome
+    results: list[BatchItemResult]
+    updated: int
+    skipped: int
+    undo_until: str
+
+
+class BatchUndoSkip(ApiModel):
+    job_id: str
+    reason: str
+
+
+class BatchUndoResponse(ApiModel):
+    batch_id: str
+    restored: int
+    skipped: list[BatchUndoSkip]
 
 
 class ApplicationUpdate(ApiModel):
@@ -868,6 +952,8 @@ class Interaction(ApiModel):
     notes: Any
     source: Any
     source_ref: Any
+    interview_type: Any = None     # spec 058
+    interview_round: Any = None
 
 
 # ── tasks (spec 043) ──────────────────────────────────────────────────────────

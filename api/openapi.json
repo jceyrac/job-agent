@@ -1078,6 +1078,149 @@
         }
       }
     },
+    "/v1/me/applications/tracking": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Applications Tracking",
+        "description": "Tracked applications with `applied_at` / `last_news_at` and the month-end filters (spec 058).",
+        "operationId": "applications_tracking_v1_me_applications_tracking_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "applied_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Applied From"
+            }
+          },
+          {
+            "name": "applied_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Applied To"
+            }
+          },
+          {
+            "name": "last_news_before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last News Before"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "last_news",
+                "applied"
+              ],
+              "type": "string",
+              "default": "last_news",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedApplicationEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/companies": {
       "get": {
         "tags": [
@@ -1887,6 +2030,100 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/applications/batch-status": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Batch Status",
+        "description": "One outcome for many applications (spec 058): per-job transactions, per-job results.",
+        "operationId": "batch_status_v1_me_applications_batch_status_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/applications/batches/{batch_id}/undo": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Undo Batch",
+        "operationId": "undo_batch_v1_me_applications_batches__batch_id__undo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchUndoResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -3566,13 +3803,66 @@
         ],
         "title": "ApplicationVersion"
       },
-      "BatchOutcome": {
+      "BatchItem": {
         "properties": {
           "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id"
+        ],
+        "title": "BatchItem"
+      },
+      "BatchItemResult": {
+        "properties": {
+          "job_id": {
+            "type": "string",
             "title": "Job Id"
           },
           "result": {
+            "type": "string",
+            "enum": [
+              "updated",
+              "skipped"
+            ],
             "title": "Result"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "new_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Status"
           }
         },
         "additionalProperties": false,
@@ -3580,6 +3870,18 @@
         "required": [
           "job_id",
           "result"
+        ],
+        "title": "BatchItemResult"
+      },
+      "BatchOutcome-Input": {
+        "type": "string",
+        "enum": [
+          "interviewing",
+          "offer",
+          "rejected",
+          "no_reply",
+          "withdrawn",
+          "no_change"
         ],
         "title": "BatchOutcome"
       },
@@ -3682,6 +3984,133 @@
         "type": "object",
         "title": "BatchPosting",
         "description": "One posting in a batch — the `JobPosting` field set the orchestrator\ncollected, minus the computed/dedup fields (id/canonical/norm). Unlike the\nsingle `JobCreate`, a posting with no URL and an empty title/company is NOT\nrejected here: `ingest_batch` reports it per-posting and keeps going."
+      },
+      "BatchStatusRequest": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/BatchOutcome-Input"
+          },
+          "occurred_at": {
+            "type": "string",
+            "title": "Occurred At"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "occurred_at",
+          "items"
+        ],
+        "title": "BatchStatusRequest",
+        "description": "Spec 058 FR-006: one outcome, one required date, up to 100 jobs."
+      },
+      "BatchStatusResponse": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/api__schemas__BatchOutcome__1"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItemResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "undo_until": {
+            "type": "string",
+            "title": "Undo Until"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "batch_id",
+          "outcome",
+          "results",
+          "updated",
+          "skipped",
+          "undo_until"
+        ],
+        "title": "BatchStatusResponse"
+      },
+      "BatchUndoResponse": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "restored": {
+            "type": "integer",
+            "title": "Restored"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/BatchUndoSkip"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "batch_id",
+          "restored",
+          "skipped"
+        ],
+        "title": "BatchUndoResponse"
+      },
+      "BatchUndoSkip": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "reason"
+        ],
+        "title": "BatchUndoSkip"
       },
       "BoardSlugs": {
         "properties": {
@@ -5247,7 +5676,7 @@
           },
           "outcomes": {
             "items": {
-              "$ref": "#/components/schemas/BatchOutcome"
+              "$ref": "#/components/schemas/api__schemas__BatchOutcome__2"
             },
             "type": "array",
             "title": "Outcomes"
@@ -5424,6 +5853,12 @@
           },
           "source_ref": {
             "title": "Source Ref"
+          },
+          "interview_type": {
+            "title": "Interview Type"
+          },
+          "interview_round": {
+            "title": "Interview Round"
           }
         },
         "additionalProperties": false,
@@ -5573,9 +6008,19 @@
           "interview",
           "decision_received",
           "withdrawn",
+          "checked",
           "note"
         ],
         "title": "InteractionType"
+      },
+      "InterviewType": {
+        "type": "string",
+        "enum": [
+          "phone",
+          "video",
+          "onsite"
+        ],
+        "title": "InterviewType"
       },
       "JobCreate": {
         "properties": {
@@ -6094,6 +6539,12 @@
           },
           "source_ref": {
             "title": "Source Ref"
+          },
+          "interview_type": {
+            "title": "Interview Type"
+          },
+          "interview_round": {
+            "title": "Interview Round"
           }
         },
         "additionalProperties": false,
@@ -6143,6 +6594,28 @@
               }
             ],
             "title": "Notes"
+          },
+          "interview_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interview_round": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Round"
           }
         },
         "additionalProperties": false,
@@ -6161,7 +6634,8 @@
           "interview_invited",
           "interview",
           "decision_received",
-          "withdrawn"
+          "withdrawn",
+          "checked"
         ],
         "title": "LifecycleEventType"
       },
@@ -6188,6 +6662,28 @@
               }
             ],
             "title": "Notes"
+          },
+          "interview_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interview_round": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Round"
           }
         },
         "additionalProperties": false,
@@ -7443,6 +7939,135 @@
         ],
         "title": "TaskType"
       },
+      "TrackedApplication": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "status_changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Changed At"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "last_news_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last News At"
+          },
+          "interview_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Round"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "TrackedApplication",
+        "description": "A tracked application with its dates (spec 058): `GET /v1/me/applications/tracking`."
+      },
+      "TrackedApplicationEnvelope": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedApplication"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "TrackedApplicationEnvelope"
+      },
       "UndoPayload": {
         "properties": {
           "history_id": {
@@ -7713,6 +8338,35 @@
           "page_count"
         ],
         "title": "VersionDetail"
+      },
+      "api__schemas__BatchOutcome__1": {
+        "type": "string",
+        "enum": [
+          "interviewing",
+          "offer",
+          "rejected",
+          "no_reply",
+          "withdrawn",
+          "no_change"
+        ],
+        "title": "BatchOutcome"
+      },
+      "api__schemas__BatchOutcome__2": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id"
+          },
+          "result": {
+            "title": "Result"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "result"
+        ],
+        "title": "BatchOutcome"
       }
     },
     "securitySchemes": {

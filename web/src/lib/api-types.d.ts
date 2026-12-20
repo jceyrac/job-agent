@@ -193,6 +193,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/applications/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Applications Tracking
+         * @description Tracked applications with `applied_at` / `last_news_at` and the month-end filters (spec 058).
+         */
+        get: operations["applications_tracking_v1_me_applications_tracking_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/companies": {
         parameters: {
             query?: never;
@@ -382,6 +402,43 @@ export interface paths {
         head?: never;
         /** Edit Lifecycle Event */
         patch: operations["edit_lifecycle_event_v1_me_jobs__job_id__events__event_id__patch"];
+        trace?: never;
+    };
+    "/v1/me/applications/batch-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Status
+         * @description One outcome for many applications (spec 058): per-job transactions, per-job results.
+         */
+        post: operations["batch_status_v1_me_applications_batch_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/applications/batches/{batch_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Batch */
+        post: operations["undo_batch_v1_me_applications_batches__batch_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/me/contacts/{contact_id}/interactions": {
@@ -932,13 +989,32 @@ export interface components {
             /** Page Count */
             page_count: number;
         };
-        /** BatchOutcome */
-        BatchOutcome: {
+        /** BatchItem */
+        BatchItem: {
             /** Job Id */
-            job_id: unknown;
-            /** Result */
-            result: unknown;
+            job_id: string;
+            /** Occurred At */
+            occurred_at?: string | null;
         };
+        /** BatchItemResult */
+        BatchItemResult: {
+            /** Job Id */
+            job_id: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "updated" | "skipped";
+            /** Reason */
+            reason?: string | null;
+            /** New Status */
+            new_status?: string | null;
+        };
+        /**
+         * BatchOutcome
+         * @enum {string}
+         */
+        "BatchOutcome-Input": "interviewing" | "offer" | "rejected" | "no_reply" | "withdrawn" | "no_change";
         /**
          * BatchPosting
          * @description One posting in a batch — the `JobPosting` field set the orchestrator
@@ -976,6 +1052,49 @@ export interface components {
             posted_date?: string | null;
             /** Monitored Company Id */
             monitored_company_id?: number | null;
+        };
+        /**
+         * BatchStatusRequest
+         * @description Spec 058 FR-006: one outcome, one required date, up to 100 jobs.
+         */
+        BatchStatusRequest: {
+            outcome: components["schemas"]["BatchOutcome-Input"];
+            /** Occurred At */
+            occurred_at: string;
+            /** Notes */
+            notes?: string | null;
+            /** Items */
+            items: components["schemas"]["BatchItem"][];
+        };
+        /** BatchStatusResponse */
+        BatchStatusResponse: {
+            /** Batch Id */
+            batch_id: string;
+            outcome: components["schemas"]["api__schemas__BatchOutcome__1"];
+            /** Results */
+            results: components["schemas"]["BatchItemResult"][];
+            /** Updated */
+            updated: number;
+            /** Skipped */
+            skipped: number;
+            /** Undo Until */
+            undo_until: string;
+        };
+        /** BatchUndoResponse */
+        BatchUndoResponse: {
+            /** Batch Id */
+            batch_id: string;
+            /** Restored */
+            restored: number;
+            /** Skipped */
+            skipped: components["schemas"]["BatchUndoSkip"][];
+        };
+        /** BatchUndoSkip */
+        BatchUndoSkip: {
+            /** Job Id */
+            job_id: string;
+            /** Reason */
+            reason: string;
         };
         /** BoardSlugs */
         BoardSlugs: {
@@ -1582,7 +1701,7 @@ export interface components {
             /** Dropped Engaged */
             dropped_engaged: number;
             /** Outcomes */
-            outcomes: components["schemas"]["BatchOutcome"][];
+            outcomes: components["schemas"]["api__schemas__BatchOutcome__2"][];
         };
         /** IngestEventResponse */
         IngestEventResponse: {
@@ -1663,6 +1782,10 @@ export interface components {
             source: unknown;
             /** Source Ref */
             source_ref: unknown;
+            /** Interview Type */
+            interview_type?: unknown;
+            /** Interview Round */
+            interview_round?: unknown;
         };
         /** InteractionCreate */
         InteractionCreate: {
@@ -1697,7 +1820,12 @@ export interface components {
          * InteractionType
          * @enum {string}
          */
-        InteractionType: "discovered_on_posting" | "discovered_manual" | "outreach_sent" | "reply_received" | "intro_received" | "call" | "meeting" | "application_submitted" | "interview_invited" | "interview" | "decision_received" | "withdrawn" | "note";
+        InteractionType: "discovered_on_posting" | "discovered_manual" | "outreach_sent" | "reply_received" | "intro_received" | "call" | "meeting" | "application_submitted" | "interview_invited" | "interview" | "decision_received" | "withdrawn" | "checked" | "note";
+        /**
+         * InterviewType
+         * @enum {string}
+         */
+        InterviewType: "phone" | "video" | "onsite";
         /** JobCreate */
         JobCreate: {
             /**
@@ -1883,6 +2011,10 @@ export interface components {
             source: unknown;
             /** Source Ref */
             source_ref: unknown;
+            /** Interview Type */
+            interview_type?: unknown;
+            /** Interview Round */
+            interview_round?: unknown;
         };
         /** LifecycleEventCreate */
         LifecycleEventCreate: {
@@ -1893,18 +2025,24 @@ export interface components {
             outcome?: components["schemas"]["InteractionOutcome"] | null;
             /** Notes */
             notes?: string | null;
+            interview_type?: components["schemas"]["InterviewType"] | null;
+            /** Interview Round */
+            interview_round?: number | null;
         };
         /**
          * LifecycleEventType
          * @enum {string}
          */
-        LifecycleEventType: "application_submitted" | "interview_invited" | "interview" | "decision_received" | "withdrawn";
+        LifecycleEventType: "application_submitted" | "interview_invited" | "interview" | "decision_received" | "withdrawn" | "checked";
         /** LifecycleEventUpdate */
         LifecycleEventUpdate: {
             /** Occurred At */
             occurred_at?: string | null;
             /** Notes */
             notes?: string | null;
+            interview_type?: components["schemas"]["InterviewType"] | null;
+            /** Interview Round */
+            interview_round?: number | null;
         };
         /** LifecycleSummary */
         LifecycleSummary: {
@@ -2446,6 +2584,41 @@ export interface components {
          * @enum {string}
          */
         TaskType: "scrape" | "scrape_monitored" | "extract" | "score" | "score_job";
+        /**
+         * TrackedApplication
+         * @description A tracked application with its dates (spec 058): `GET /v1/me/applications/tracking`.
+         */
+        TrackedApplication: {
+            /** Job Id */
+            job_id: string;
+            /** Title */
+            title?: string | null;
+            /** Company */
+            company?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Status */
+            status: string;
+            /** Status Changed At */
+            status_changed_at?: string | null;
+            /** Applied At */
+            applied_at?: string | null;
+            /** Last News At */
+            last_news_at?: string | null;
+            /** Interview Round */
+            interview_round?: number | null;
+        };
+        /** TrackedApplicationEnvelope */
+        TrackedApplicationEnvelope: {
+            /** Items */
+            items: components["schemas"]["TrackedApplication"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** UndoPayload */
         UndoPayload: {
             /** History Id */
@@ -2535,6 +2708,18 @@ export interface components {
             summary: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * BatchOutcome
+         * @enum {string}
+         */
+        api__schemas__BatchOutcome__1: "interviewing" | "offer" | "rejected" | "no_reply" | "withdrawn" | "no_change";
+        /** BatchOutcome */
+        api__schemas__BatchOutcome__2: {
+            /** Job Id */
+            job_id: unknown;
+            /** Result */
+            result: unknown;
         };
     };
     responses: never;
@@ -2929,6 +3114,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    applications_tracking_v1_me_applications_tracking_get: {
+        parameters: {
+            query?: {
+                status?: string[] | null;
+                applied_from?: string | null;
+                applied_to?: string | null;
+                last_news_before?: string | null;
+                sort?: "last_news" | "applied";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedApplicationEnvelope"];
                 };
             };
             /** @description Validation Error */
@@ -3430,6 +3652,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LifecycleEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_status_v1_me_applications_batch_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_batch_v1_me_applications_batches__batch_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchUndoResponse"];
                 };
             };
             /** @description Validation Error */

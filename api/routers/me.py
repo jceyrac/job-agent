@@ -4,6 +4,9 @@
 user comes from the token, never a parameter. Scores are user-scoped in
 `JobStorage` (`get_user_scores_for_job`) — never filtered in the API (spec 039).
 """
+from datetime import date
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from core.profiles import SearchProfile
@@ -160,7 +163,7 @@ def job_detail(
         job=to_model(schemas.JobPrepare, job),
         scores=to_model_list(schemas.Score, db.get_user_scores_for_job(job_id)),
         lifecycle=to_model(schemas.LifecycleSummary, db.get_lifecycle_summary(job_id)),
-        events=to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id)),
+        events=to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id, include_checked=True)),
         application=to_model(schemas.Application, db.get_application(job_id)),
         sections=schemas.JobSections(**sections) if sections else None,
         key_facts=schemas.KeyFacts(**key_facts) if key_facts is not None else None,
@@ -224,6 +227,42 @@ def applications(
         item.preparation = preparation.badge(runs.get(item.job_id))
     return schemas.ApplicationEnvelope(
         items=items,
+        total=total, limit=limit, offset=offset,
+    )
+
+
+def _iso_date(value: str | None, name: str) -> str | None:
+    if value in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"{name} must be YYYY-MM-DD") from None
+
+
+@router.get("/applications/tracking", response_model=schemas.TrackedApplicationEnvelope)
+def applications_tracking(
+    status: list[str] | None = Query(None),
+    applied_from: str | None = None,
+    applied_to: str | None = None,
+    last_news_before: str | None = None,
+    sort: Literal["last_news", "applied"] = "last_news",
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: JobStorage = Depends(get_user_db),
+    _: AuthContext = Depends(read_me),
+) -> schemas.TrackedApplicationEnvelope:
+    """Tracked applications with `applied_at` / `last_news_at` and the month-end filters (spec 058)."""
+    rows = db.get_tracked_applications(
+        statuses=_csv_list(status) or None,
+        applied_from=_iso_date(applied_from, "applied_from"),
+        applied_to=_iso_date(applied_to, "applied_to"),
+        last_news_before=_iso_date(last_news_before, "last_news_before"),
+        sort=sort,
+    )
+    page, total = _page(rows, limit, offset)
+    return schemas.TrackedApplicationEnvelope(
+        items=to_model_list(schemas.TrackedApplication, page),
         total=total, limit=limit, offset=offset,
     )
 
@@ -311,7 +350,7 @@ def _require_event(db: JobStorage, job_id: str, event_id: int) -> None:
     from `get_lifecycle_events(job_id)`, so it maps to 404 here and
     reconciliation never runs on the wrong job.
     """
-    if event_id not in {e["id"] for e in db.get_lifecycle_events(job_id)}:
+    if event_id not in {e["id"] for e in db.get_lifecycle_events(job_id, include_checked=True)}:
         raise HTTPException(status_code=404, detail="Event not found")
 
 
@@ -439,21 +478,32 @@ def add_lifecycle_event(
     db: JobStorage = Depends(get_user_db),
     auth: AuthContext = Depends(write_me),
 ) -> list[schemas.LifecycleEvent]:
-    if db.get_job_for_prepare(job_id) is None:
+    job = db.get_job_for_prepare(job_id)
+    if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     try:
-        db.record_lifecycle_event(
-            job_id,
-            event=body.event.value,
-            occurred_at=body.occurred_at,
-            new_status=body.new_status.value,
-            outcome=body.outcome.value if body.outcome is not None else None,
-            notes=body.notes,
-        )
+        if body.event == schemas.LifecycleEventType.checked:
+            # "Checked, no news": never changes the status, so new_status must be the current one.
+            if (job.get("status") or "new") != body.new_status.value:
+                raise ValueError("a checked mark does not change the status")
+            if body.interview_type is not None or body.interview_round is not None:
+                raise ValueError("interview details only belong on interview events")
+            db.record_checked_mark(job_id, occurred_at=body.occurred_at, notes=body.notes)
+        else:
+            db.record_lifecycle_event(
+                job_id,
+                event=body.event.value,
+                occurred_at=body.occurred_at,
+                new_status=body.new_status.value,
+                outcome=body.outcome.value if body.outcome is not None else None,
+                notes=body.notes,
+                interview_type=body.interview_type.value if body.interview_type is not None else None,
+                interview_round=body.interview_round,
+            )
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid lifecycle event") from None
     log_write(request, auth, resource_id=job_id, status=200)
-    return to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id))
+    return to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id, include_checked=True))
 
 
 @router.patch("/jobs/{job_id}/events/{event_id}", response_model=list[schemas.LifecycleEvent])
@@ -467,12 +517,15 @@ def edit_lifecycle_event(
 ) -> list[schemas.LifecycleEvent]:
     _require_event(db, job_id, event_id)
     try:
-        db.update_lifecycle_event(event_id, occurred_at=body.occurred_at, notes=body.notes)
+        db.update_lifecycle_event(
+            event_id, occurred_at=body.occurred_at, notes=body.notes,
+            interview_type=body.interview_type.value if body.interview_type is not None else None,
+            interview_round=body.interview_round)
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid event update") from None
     db.reconcile_lifecycle_status(job_id)
     log_write(request, auth, resource_id=event_id, status=200)
-    return to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id))
+    return to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id, include_checked=True))
 
 
 @router.delete("/jobs/{job_id}/events/{event_id}", status_code=204)
@@ -488,6 +541,41 @@ def remove_lifecycle_event(
     db.reconcile_lifecycle_status(job_id)
     log_write(request, auth, resource_id=event_id, status=204)
     return Response(status_code=204)
+
+
+@router.post("/applications/batch-status", response_model=schemas.BatchStatusResponse)
+def batch_status(
+    body: schemas.BatchStatusRequest,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
+) -> schemas.BatchStatusResponse:
+    """One outcome for many applications (spec 058): per-job transactions, per-job results."""
+    try:
+        res = db.apply_status_batch(
+            body.outcome.value, body.occurred_at,
+            [i.model_dump() for i in body.items], notes=body.notes)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    log_write(request, auth, resource_id=res["batch_id"], status=200)
+    return schemas.BatchStatusResponse(**res)
+
+
+@router.post("/applications/batches/{batch_id}/undo", response_model=schemas.BatchUndoResponse)
+def undo_batch(
+    batch_id: str,
+    request: Request,
+    db: JobStorage = Depends(get_user_db),
+    auth: AuthContext = Depends(write_me),
+) -> schemas.BatchUndoResponse:
+    try:
+        res = db.undo_status_batch(batch_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Batch not found") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    log_write(request, auth, resource_id=batch_id, status=200)
+    return schemas.BatchUndoResponse(**res)
 
 
 # ── write:me — companies, contacts, interactions (spec 042, US2) ─────────────
