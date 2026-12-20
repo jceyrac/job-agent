@@ -252,3 +252,40 @@ other containers on the compose network, never over the tailnet.
 - `restart: unless-stopped`, json-file log rotation (same as `agent`).
 - Writes `config["worker.heartbeat"]` every ~15 s; `scripts/health_check.py`
   reports its age and gates on a stale threshold (spec 043, FR-005).
+
+---
+
+# LinkedIn pacing (spec 057, supersedes 051's pacing, refusal handling and cooldown)
+
+LinkedIn runs once a day (first pipeline run of the UTC day) as a static list of 29 calls: 4 terms x 6
+countries, "chef de produit" in France, and a second page (offset 10) for Switzerland only. One call asks
+for one page of 10 results. All knobs live in `core/scrapers/boards/linkedin.py`; changing one is a
+one-line edit plus the matching test update.
+
+| Knob | Value | Meaning |
+|---|---|---|
+| `SEARCH_PAUSE` | 35-55 s | random pause before each call after the first |
+| `DETAIL_PAUSE` | 15-30 s | random pause before each description fetch after the first |
+| `RETRY_PAUSE` | 60-120 s | pause before each repeat of a refused request |
+| `MAX_RETRIES_PER_REQUEST` | 3 | repeats after the first refusal of one request (4 refusals stop the run) |
+| `MAX_REFUSALS_PER_RUN` | 8 | refused responses of the run, repeats included (the 8th stops the run) |
+| `MAX_DESCRIPTIONS_PER_RUN` | 60 | unknown postings described per run, in listing order; the rest waits for the next run |
+| `LINKEDIN_BUDGET_SECONDS` | 3300 | no new description fetch after 55 minutes; the rest is counted in `descriptions_capped` |
+
+A stop (`stopped_429`) costs only that run: there is no cooldown any more, the next day's run goes ahead.
+A leftover `scraper.linkedin.cooldown=pending` value is ignored and removed by the next `completed` run.
+A timeout stops the run at once (no repeat). The one-line run summary on the source's `last_outcome` config
+value carries `requests`, `refusals`, `retries`, `pause_seconds` and `descriptions_capped`.
+
+**Pipeline time.** A run is about 45 minutes (29 x 45 s of pauses plus 60 x 22 s), up to about 72 minutes
+in the worst case without the 55-minute guard, then the other sources and scoring. The nightly cron
+(`flock -n`, no timeout) and the 300 s cron lock wait are unchanged. The worker's `TASK_TIMEOUTS["scrape"]`
+is raised from 3600 s to 7200 s because that task runs the same broad scrape including LinkedIn. Trade-off:
+a stuck manual scrape can hold the pipeline lock for up to 2 hours before it is killed; the once-a-day gate
+means a manual scrape after the nightly run skips LinkedIn, so the long case is rare.
+
+**Staging probe.** `python -m scripts.linkedin_probe --staging` (run with `docker compose exec` in the staging
+container only, and only with the PO's explicit go) makes one bounded scrape (3 searches, 5 descriptions) with
+real requests, prints counts and a per-request table (kind, HTTP status, retry number, pause before it) and
+writes nothing. Nothing in `docker-compose.yml`, `scripts/staging.sh` or `scripts/deploy.sh` sets it.
+

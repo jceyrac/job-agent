@@ -4971,7 +4971,7 @@ class JobStorage:
         return days if days > 0 else 30
 
     # ------------------------------------------------------------------
-    # Scheduled sources (spec 051): once-a-day gate, cooldown, known URLs
+    # Scheduled sources (spec 051/057): once-a-day gate, run summary, known URLs
     # ------------------------------------------------------------------
 
     SCHEDULED_SOURCES = ("linkedin",)
@@ -4992,6 +4992,9 @@ class JobStorage:
         parts = (f"searches={report.get('searches', 0)} listings={report.get('listings', 0)} "
                  f"descriptions={report.get('descriptions', 0)} known_skipped={report.get('known_skipped', 0)} "
                  f"failed={report.get('failed', 0)}")
+        parts += (f" requests={report.get('requests', 0)} refusals={report.get('refusals', 0)} "
+                  f"retries={report.get('retries', 0)} pause_seconds={report.get('pause_seconds', 0.0):.1f} "
+                  f"descriptions_capped={report.get('descriptions_capped', 0)}")
         if report.get("stopped_at") is not None:
             parts += f" stopped_at={report['stopped_at']}"
         if report.get("cap_hit"):
@@ -5003,10 +5006,9 @@ class JobStorage:
     def get_source_schedule(self, source: str, today: str | None = None) -> dict:
         """Should a scheduled source run in this pipeline run? Read-only.
 
-        `{"run": bool, "reason": None | "already_ran_today" | "cooling_down"}`.
-        `already_ran_today` wins over `cooling_down` (a skipped-cooldown run
-        stamps today, so the day's later runs skip quietly). An unparsable
-        `last_run_date` is treated as absent.
+        `{"run": bool, "reason": None | "already_ran_today"}`. Spec 057 removed the
+        cooldown: a stale `scraper.<source>.cooldown` value is ignored (never read).
+        An unparsable `last_run_date` is treated as absent.
         """
         self._check_scheduled_source(source)
         today = today or self._utc_today()
@@ -5018,16 +5020,15 @@ class JobStorage:
             last = None
         if last == today:
             return {"run": False, "reason": "already_ran_today"}
-        if self.get_config(f"scraper.{source}.cooldown") == "pending":
-            return {"run": False, "reason": "cooling_down"}
         return {"run": True, "reason": None}
 
     def record_source_run(self, source: str, outcome: str, today: str | None = None,
                           detail: str | None = None) -> None:
         """Persist a scheduled source's run outcome (the only writer of these keys).
 
-        completed -> last_run_date=today; stopped_429 -> also cooldown=pending;
-        skipped_cooldown -> last_run_date=today and the cooldown is cleared.
+        completed and stopped_429 -> last_run_date=today and last_outcome (a stop costs
+        only that run: no cooldown, spec 057). completed also deletes a leftover
+        cooldown key; skipped_cooldown is still accepted (never emitted any more).
         """
         self._check_scheduled_source(source)
         if outcome not in self.SOURCE_RUN_OUTCOMES:
@@ -5040,9 +5041,7 @@ class JobStorage:
         with self._conn() as conn:
             conn.execute(upsert, (f"{prefix}.last_run_date", today))
             conn.execute(upsert, (f"{prefix}.last_outcome", summary))
-            if outcome == "stopped_429":
-                conn.execute(upsert, (f"{prefix}.cooldown", "pending"))
-            elif outcome == "skipped_cooldown":
+            if outcome in ("completed", "skipped_cooldown"):
                 conn.execute("DELETE FROM config WHERE key = ?", (f"{prefix}.cooldown",))
 
     def get_known_urls(self, source: str, window_days: int = 14, limit: int = 5000) -> list[str]:

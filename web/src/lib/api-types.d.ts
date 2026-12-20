@@ -2274,6 +2274,31 @@ export interface components {
             stopped_at?: number | null;
             /** Detail */
             detail?: string | null;
+            /**
+             * Requests
+             * @default 0
+             */
+            requests: number;
+            /**
+             * Refusals
+             * @default 0
+             */
+            refusals: number;
+            /**
+             * Retries
+             * @default 0
+             */
+            retries: number;
+            /**
+             * Pause Seconds
+             * @default 0
+             */
+            pause_seconds: number;
+            /**
+             * Descriptions Capped
+             * @default 0
+             */
+            descriptions_capped: number;
         };
         /**
          * SourceSchedule

@@ -1,4 +1,4 @@
-"""Fakes shared by the spec-051 LinkedIn tests: no network, injected clock/RNG.
+"""Fakes shared by the spec-051/057 LinkedIn tests: no network, injected clock/RNG.
 
 `Harness` records an ordered `events` list (listing calls, detail fetches and
 sleeps) so tests can assert pacing and that nothing happens after a stop.
@@ -43,19 +43,20 @@ class Harness:
     `detail(job_id, call_no) -> DetailResult`.
     """
 
-    def __init__(self, monkeypatch, listing, detail=None, known_urls=None, seed=7):
+    def __init__(self, monkeypatch, listing, detail=None, known_urls=None, seed=7, **scraper_kwargs):
         self.events: list[tuple] = []
         self.listing_calls: list[dict] = []
         self.detail_calls: list[str] = []
         self._n_list: dict[tuple, int] = {}
         self._n_detail: dict[str, int] = {}
         self._listing, self._detail = listing, detail
+        self.now = 0.0          # fake monotonic clock, advanced by every sleep
 
         def fake_scrape(timeout, **kw):
-            key = (kw["search_term"], kw["location"])
+            key = (kw["search_term"], kw["location"], kw.get("offset", 0))
             self._n_list[key] = self._n_list.get(key, 0) + 1
             self.listing_calls.append(kw)
-            self.events.append(("list", kw["search_term"], kw["location"], kw.get("results_wanted")))
+            self.events.append(("list", kw["search_term"], kw["location"], kw.get("results_wanted"), kw.get("offset", 0)))
             return self._listing(kw["search_term"], kw["location"], self._n_list[key])
 
         monkeypatch.setattr(mod, "scrape_with_timeout", fake_scrape)
@@ -66,9 +67,13 @@ class Harness:
             self.events.append(("detail", job_id))
             return self._detail(job_id, self._n_detail[job_id])
 
+        def sleep(d):
+            self.now += d
+            self.events.append(("sleep", d))
+
         self.scraper = mod.LinkedInScraper(
-            known_urls=known_urls, sleep=lambda d: self.events.append(("sleep", d)),
-            rng=random.Random(seed), detail_fetcher=fetcher)
+            known_urls=known_urls, sleep=sleep, rng=random.Random(seed),
+            detail_fetcher=fetcher, clock=lambda: self.now, **scraper_kwargs)
 
     def run(self):
         from core.models import JobFilter
@@ -93,3 +98,8 @@ def ok_detail(job_id, call_no):
 
 def refused_detail(job_id, call_no):
     return DetailResult("refused", None, 429, REFUSAL)
+
+
+def pair(search):
+    """`(term, country)` of a `(term, country, offset)` search tuple."""
+    return search[:2]

@@ -1,12 +1,13 @@
-"""Spec 051 — LinkedIn through the real orchestrator on both ingest paths.
+"""Spec 051/057 — LinkedIn through the real orchestrator on both ingest paths.
 
 C1 (CTO): one end-to-end test from a JobSpy-shaped listing + selective description
 fetch, through the orchestrator's real payload builder, `POST /v1/ingest/batch`
-and the DB. Plus the schedule/cooldown state flow, direct-vs-API identity and
+and the DB. Plus the schedule state flow (no cooldown since 057), direct-vs-API identity and
 backward compatibility with a plan that lacks the new fields. No network.
 """
 from __future__ import annotations
 
+import re
 import types
 
 import pytest
@@ -31,7 +32,7 @@ class World:
         self.listing_calls = 0
         self.detail_calls: list[str] = []
         self.listing_ns, self.refuse_listing, self.refuse_details = listing_ns, refuse_listing, refuse_details
-        first = li.LINKEDIN_SEARCHES[0]
+        first = li.LINKEDIN_SEARCHES[0][:2]
 
         def fake_scrape(timeout, **kw):
             self.listing_calls += 1
@@ -112,7 +113,8 @@ def _snapshot(db):
     with db._conn() as conn:
         rows = [tuple(r) for r in conn.execute(
             "SELECT url, title, description, description_md FROM jobs WHERE source = 'LinkedIn' ORDER BY url")]
-    cfg = {k: db.get_config(k) for k in KEYS}
+    # pause_seconds is drawn from an unseeded RNG per run: compare its presence, not its value
+    cfg = {k: re.sub(r"pause_seconds=[0-9.]+", "pause_seconds=<n>", db.get_config(k) or "") or None for k in KEYS}
     return rows, cfg
 
 
@@ -134,7 +136,7 @@ def test_direct_and_api_paths_produce_the_same_postings_and_state(tmp_path, api_
     assert d_cfg[KEYS[2]].startswith(expected)
 
 
-# ── Schedule: once a day, cooldown after a stop (A1/A2), both paths ──────────
+# ── Schedule: once a day, a stop costs only that run (057), both paths ───────
 
 @pytest.fixture(params=["direct", "api"])
 def runner(request, tmp_path, api_env):
@@ -147,23 +149,29 @@ def runner(request, tmp_path, api_env):
     return api_env.db, (lambda: _run_api(client))
 
 
-def test_stop_then_cooldown_then_normal(runner, monkeypatch):
+def test_a_stop_costs_only_that_run_and_never_emits_skipped_cooldown(runner, monkeypatch):
     db, run = runner
     w = World(monkeypatch, refuse_listing=True)
-    run()                                                       # day D: refused twice -> stop
-    assert db.get_config(KEYS[1]) == "pending" and w.listing_calls == 2
+    run()                                                       # day D: refused 4 times on one request -> stop
+    assert db.get_config(KEYS[1]) is None and w.listing_calls == 4
+    assert db.get_config(KEYS[2]).startswith("stopped_429")
     run()                                                       # same day: already ran, nothing requested
-    assert w.listing_calls == 2
+    assert w.listing_calls == 4
 
-    db.set_config(KEYS[0], "2000-01-01")                        # next scheduled run
-    run()
-    assert w.listing_calls == 2                                 # skipped for the cooldown
-    assert db.get_config(KEYS[1]) is None and db.get_config(KEYS[2]).startswith("skipped_cooldown")
-
-    db.set_config(KEYS[0], "2000-01-02")                        # the run after: normal
+    db.set_config(KEYS[0], "2000-01-01")                        # the next scheduled run: NOT skipped
     w.refuse_listing = False
     run()
-    assert w.listing_calls > 2 and db.get_config(KEYS[2]).startswith("completed")
+    assert w.listing_calls > 4 and db.get_config(KEYS[2]).startswith("completed")
+    assert not any("skipped_cooldown" in (db.get_config(k) or "") for k in KEYS)
+
+
+def test_a_stale_cooldown_key_from_051_does_not_block_the_run(runner, monkeypatch):
+    db, run = runner
+    db.set_config(KEYS[1], "pending")
+    db.set_config(KEYS[0], "2000-01-01")
+    w = World(monkeypatch, listing_ns=())
+    run()
+    assert w.listing_calls == 29 and db.get_config(KEYS[1]) is None     # ran, and `completed` removed the leftover
 
 
 def test_once_a_day_gate(runner, monkeypatch):
@@ -171,7 +179,7 @@ def test_once_a_day_gate(runner, monkeypatch):
     w = World(monkeypatch, listing_ns=())
     run()
     n = w.listing_calls
-    assert n == 25
+    assert n == 29
     run()
     assert w.listing_calls == n                                 # second pipeline run of the day: skipped
 
@@ -192,5 +200,5 @@ def test_plan_without_the_new_fields_means_run_and_nothing_known(api_env, monkey
     plan = client.get_plan()
     plan.pop("known_urls"), plan.pop("source_schedule")         # an older server
     scrape_mod._run_broad_scrape_via_api(client, plan)
-    assert w.listing_calls == 25
+    assert w.listing_calls == 29
     assert sorted(w.detail_calls) == sorted([jid(1), jid(2), jid(3)])   # nothing known: all fetched

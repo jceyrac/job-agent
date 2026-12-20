@@ -97,11 +97,10 @@ def _persist_disable(db: JobStorage, cls, reason: str) -> None:
     db.set_config(f"{prefix}.disabled_reason", reason)
 
 
-# ── Scheduled sources (spec 051): once-a-day gate, cooldown, run report ───────
+# ── Scheduled sources (spec 051/057): once-a-day gate, run report ─────────────
 
 _SKIP_TEXT = {
     "already_ran_today": "already ran today",
-    "cooling_down": "cooling down after a refusal",
 }
 
 
@@ -119,6 +118,9 @@ def _source_run_event(slug: str, report: dict) -> dict:
         "known_skipped": report.get("known_skipped", 0), "failed": report.get("failed", 0),
         "cap_hit": bool(report.get("cap_hit")), "stopped_at": report.get("stopped_at"),
         "detail": report.get("detail"),
+        "requests": report.get("requests", 0), "refusals": report.get("refusals", 0),
+        "retries": report.get("retries", 0), "pause_seconds": report.get("pause_seconds", 0.0),
+        "descriptions_capped": report.get("descriptions_capped", 0),
     }
 
 
@@ -605,8 +607,6 @@ def _run_broad_scrape(db: JobStorage, profile) -> None:
             sched = db.get_source_schedule(slug)
             if not sched["run"]:
                 _announce_skip(ScraperClass.SOURCE_NAME, sched["reason"])
-                if sched["reason"] == "cooling_down":
-                    db.record_source_run(slug, "skipped_cooldown")
                 continue
         scraper = ScraperClass(**_scraper_kwargs(db, ScraperClass, scope))
         print(f"Fetching from {scraper.SOURCE_NAME}...")
@@ -816,8 +816,6 @@ def _run_broad_scrape_via_api(client: _IngestClient, plan: dict) -> None:
         sched = (plan.get("source_schedule") or {}).get(slug)
         if slug in JobStorage.SCHEDULED_SOURCES and sched and not sched.get("run", True):
             _announce_skip(ScraperClass.SOURCE_NAME, sched.get("reason"))
-            if sched.get("reason") == "cooling_down":
-                client.submit_event(_source_run_event(slug, {"outcome": "skipped_cooldown"}))
             continue
         scraper = ScraperClass(**_api_scraper_kwargs(ScraperClass, plan))
         print(f"Fetching from {scraper.SOURCE_NAME}...")

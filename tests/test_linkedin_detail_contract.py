@@ -144,3 +144,16 @@ def test_adapter_timeout_is_a_refusal_other_errors_are_failures():
 def test_adapter_page_without_description_is_a_failure():
     res, _ = _fetch(_Inner(_Resp(200, "<html><body>nothing</body></html>", "https://www.linkedin.com/jobs/view/1")))
     assert res.status == "failed"
+
+
+def test_jobspy_scrape_jobs_accepts_offset_and_results_wanted():
+    """Spec 057 T003 (research R1): the scraper pages with `offset` + `results_wanted=10`.
+
+    Signature inspection only (no request): holds on the local 1.1.82 and on the pinned
+    1.5.0. In 1.5.0 `offset` is the LinkedIn guest-search `start` value and a page is 10
+    results, so one call with results_wanted=10 sends exactly one request. The Mac venv's
+    1.1.82 rounds offset differently, which is why behaviour tests stub the library.
+    """
+    jobspy = pytest.importorskip("jobspy")
+    params = inspect.signature(jobspy.scrape_jobs).parameters
+    assert "offset" in params and "results_wanted" in params

@@ -173,6 +173,14 @@ additive and harmless to the previous image. The pre-rebuild backup taken by
 
 ---
 
+## Spec 057 — LinkedIn pause and continue
+
+- [ ] No prod data or schema write is part of this release: a leftover `scraper.linkedin.cooldown=pending` is ignored by the code (and removed by the next `completed` run); the OpenAPI change is additive (`SourceRunEvent` gains five fields with defaults).
+- [ ] After deploy: `git -C /opt/job-agent rev-parse HEAD` equals the merged SHA, `/api/health` shows it, `tailscale serve status` lists `tcp 8501` and `/` and `/api` on 8443, containers up with no tracebacks; the LinkedIn switch is untouched (the PO decides).
+- [ ] Watch (read-only, 7 daily runs): the source-run line shows 29 searches, refusals/requests at most 20%, LinkedIn time at most 45 minutes after the first 3-5 backlog runs (which hit the budget of 60: expected). Two `stopped_429` runs in a row, or refusals above 20% over 3 runs, are reported at once.
+
+---
+
 ## Notes
 
 - A schema-touching step also follows **expand / contract**: add + backfill, keep the

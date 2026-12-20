@@ -398,13 +398,32 @@ def test_source_run_event_records_state(api_env):
                             detail="response status code 429 (blocked: use a proxy)"),
                             headers=_auth(api_env.make_token(["ingest"])))
     assert r.status_code == 200 and r.json() == {"ok": True}
-    assert api_env.db.get_config("scraper.linkedin.cooldown") == "pending"
+    assert api_env.db.get_config("scraper.linkedin.cooldown") is None          # spec 057: a stop costs only that run
     assert api_env.db.get_config("scraper.linkedin.last_run_date")
     assert api_env.db.get_config("scraper.linkedin.last_outcome").startswith("stopped_429")
 
 
+def test_source_run_event_with_the_057_fields_stores_them_in_the_detail_line(api_env):
+    body = _run_event(outcome="completed", searches=29, requests=93, refusals=4, retries=4,
+                      pause_seconds=2410.5, descriptions_capped=22, cap_hit=True)
+    r = api_env.client.post("/v1/ingest/events", json=body, headers=_auth(api_env.make_token(["ingest"])))
+    assert r.status_code == 200
+    stored = api_env.db.get_config("scraper.linkedin.last_outcome")
+    assert "requests=93 refusals=4 retries=4 pause_seconds=2410.5 descriptions_capped=22" in stored and "cap_hit" in stored
+
+
+def test_source_run_event_without_the_057_fields_is_still_accepted(api_env):
+    body = _run_event()
+    for k in ("requests", "refusals", "retries", "pause_seconds", "descriptions_capped"):
+        body.pop(k, None)
+    r = api_env.client.post("/v1/ingest/events", json=body, headers=_auth(api_env.make_token(["ingest"])))
+    assert r.status_code == 200
+    assert "requests=0 refusals=0 retries=0 pause_seconds=0.0 descriptions_capped=0" in \
+        api_env.db.get_config("scraper.linkedin.last_outcome")
+
+
 def test_source_run_event_skipped_cooldown_clears_flag(api_env):
-    api_env.db.record_source_run("linkedin", "stopped_429", today="2026-01-01")
+    api_env.db.set_config("scraper.linkedin.cooldown", "pending")      # a leftover from spec 051
     r = api_env.client.post("/v1/ingest/events", json=_run_event(outcome="skipped_cooldown"),
                             headers=_auth(api_env.make_token(["ingest"])))
     assert r.status_code == 200

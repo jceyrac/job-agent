@@ -1,7 +1,8 @@
-"""Spec 051 C2 (CTO): the request budget is asserted, not just documented.
+"""Spec 051 C2 / 057 (CTO): the request budget is asserted, not just documented.
 
-A simulated run counts the HTTP requests the scraper would make (listing pages,
-description pages, repeats) and fails above 54 listing + N descriptions + 3 retries.
+A simulated run counts the HTTP requests the scraper would make (one listing page
+per call, description pages, repeats) and fails above 29 listing + 60 descriptions
++ 8 refusal repeats.
 """
 from __future__ import annotations
 
@@ -10,13 +11,11 @@ import random
 from core.models import JobFilter
 from core.scrapers.boards import linkedin as li
 from core.scrapers.boards._linkedin_detail import DetailResult
-from tests._linkedin_fakes import REFUSAL, listing_df
+from tests._linkedin_fakes import REFUSAL, listing_df, pair
 
-LISTING_CEILING = 54
-
-
-def _pages(results_wanted):
-    return -(-results_wanted // 10)          # jobspy: 10 results per page
+LISTING_CEILING = 29
+DESCRIPTION_BUDGET = 60
+REFUSAL_REPEATS = 8
 
 
 class Meter:
@@ -28,16 +27,16 @@ class Meter:
         self._refuse_detail = set(refuse_detail_first)
         self._seen_listing: set = set()
         self._seen_detail: set = set()
-        first = li.LINKEDIN_SEARCHES[0]
+        first = pair(li.LINKEDIN_SEARCHES[0])
 
         def fake_scrape(timeout, **kw):
-            key = (kw["search_term"], kw["location"])
+            key = (kw["search_term"], kw["location"], kw["offset"])
+            assert kw["results_wanted"] == 10                 # one jobspy page per call
+            self.listing_requests += 1
             if key in self._refuse_listing and key not in self._seen_listing:
                 self._seen_listing.add(key)
-                self.listing_requests += 1                       # refused on the first page
                 return listing_df([], error=REFUSAL)
-            self.listing_requests += _pages(kw["results_wanted"])
-            return listing_df(range(1, unknown_total + 1)) if key == first else listing_df([])
+            return listing_df(range(1, unknown_total + 1)) if key == (*first, 0) else listing_df([])
 
         def fetcher(job_id):
             self.detail_requests += 1
@@ -47,7 +46,8 @@ class Meter:
             return DetailResult("ok", f"## Body {job_id}", 200)
 
         monkeypatch.setattr(li, "scrape_with_timeout", fake_scrape)
-        self.scraper = li.LinkedInScraper(sleep=lambda d: None, rng=random.Random(1), detail_fetcher=fetcher)
+        self.scraper = li.LinkedInScraper(sleep=lambda d: None, rng=random.Random(1), detail_fetcher=fetcher,
+                                          clock=lambda: 0.0)
 
     def run(self):
         return self.scraper.fetch(JobFilter(titles=[]))
@@ -56,36 +56,36 @@ class Meter:
 def test_steady_state_run_stays_inside_the_budget(monkeypatch):
     m = Meter(monkeypatch, unknown_total=30)
     m.run()
-    assert m.listing_requests == LISTING_CEILING        # 4 x (3 + 5x2) + 2
+    assert m.listing_requests == LISTING_CEILING        # 29 calls, one page each
     assert m.detail_requests == 30
-    assert m.listing_requests + m.detail_requests <= LISTING_CEILING + 30
+    assert m.scraper.run_report["requests"] == m.listing_requests + m.detail_requests
 
 
-def test_run_with_three_retries_stays_inside_the_budget(monkeypatch):
+def test_run_with_refusal_repeats_stays_inside_the_budget(monkeypatch):
     searches = li.LINKEDIN_SEARCHES
     m = Meter(monkeypatch, unknown_total=40,
               refuse_listing_first={searches[2], searches[9]},
               refuse_detail_first={"4000000007"})
     m.run()
-    retries = 3
     total = m.listing_requests + m.detail_requests
-    assert total <= LISTING_CEILING + 40 + retries, total
+    assert total <= LISTING_CEILING + 40 + 3, total
     assert m.scraper.run_report["outcome"] == "completed"
+    assert m.scraper.run_report["retries"] == 3
 
 
-def test_catch_up_run_is_capped_at_150_descriptions(monkeypatch):
+def test_catch_up_run_is_capped_at_60_descriptions(monkeypatch):
     m = Meter(monkeypatch, unknown_total=400)
     m.run()
-    assert m.detail_requests == 150
-    assert m.listing_requests + m.detail_requests <= LISTING_CEILING + 150
+    assert m.detail_requests == DESCRIPTION_BUDGET
+    assert m.listing_requests + m.detail_requests <= LISTING_CEILING + DESCRIPTION_BUDGET
 
 
 def test_worst_case_never_exceeds_the_budget(monkeypatch):
-    """Every possible repeat is used: still <= 54 + N + 3."""
+    """Every allowed repeat is used (7 repeats, the 8th refusal ends the run): still <= 29 + 60 + 8."""
     searches = li.LINKEDIN_SEARCHES
-    m = Meter(monkeypatch, unknown_total=20,
-              refuse_listing_first={searches[1], searches[4], searches[6], searches[8]},
-              refuse_detail_first={"4000000002"})
+    m = Meter(monkeypatch, unknown_total=100,
+              refuse_listing_first={searches[i] for i in (2, 3, 4, 5, 6, 9, 10)})
     m.run()
-    assert m.scraper._retries_used <= 3
-    assert m.listing_requests + m.detail_requests <= LISTING_CEILING + 20 + 3
+    rep = m.scraper.run_report
+    assert rep["retries"] <= REFUSAL_REPEATS and rep["refusals"] <= li.MAX_REFUSALS_PER_RUN
+    assert m.listing_requests + m.detail_requests <= LISTING_CEILING + DESCRIPTION_BUDGET + REFUSAL_REPEATS

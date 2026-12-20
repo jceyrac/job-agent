@@ -90,7 +90,7 @@ def test_linkedin_ignores_injected_locations_and_uses_the_static_list(monkeypatc
     jobs = scraper.fetch(JobFilter(titles=["not a linkedin term"]))
 
     assert jobs == []
-    assert (calls[0]["search_term"], calls[0]["location"]) == mod.LINKEDIN_SEARCHES[0]
+    assert (calls[0]["search_term"], calls[0]["location"], calls[0]["offset"]) == mod.LINKEDIN_SEARCHES[0]
     assert all(c["location"] not in ("Russia", "Türkiye") for c in calls)
     assert all(c["search_term"] != "not a linkedin term" for c in calls)
 

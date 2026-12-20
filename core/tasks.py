@@ -25,7 +25,7 @@ TASK_TYPES = ("scrape", "scrape_monitored", "extract", "score", "score_job") + C
 
 # Per-type maximum duration in seconds (spec FR-002 / R2).
 TASK_TIMEOUTS = {
-    "scrape": 60 * 60,
+    "scrape": 120 * 60,   # spec 057: LinkedIn alone runs ~45-55 min, then the other sources
     "scrape_monitored": 45 * 60,
     "extract": 45 * 60,
     "score": 60 * 60,

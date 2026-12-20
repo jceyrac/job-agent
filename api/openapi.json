@@ -7060,6 +7060,31 @@
               }
             ],
             "title": "Detail"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests",
+            "default": 0
+          },
+          "refusals": {
+            "type": "integer",
+            "title": "Refusals",
+            "default": 0
+          },
+          "retries": {
+            "type": "integer",
+            "title": "Retries",
+            "default": 0
+          },
+          "pause_seconds": {
+            "type": "number",
+            "title": "Pause Seconds",
+            "default": 0.0
+          },
+          "descriptions_capped": {
+            "type": "integer",
+            "title": "Descriptions Capped",
+            "default": 0
           }
         },
         "additionalProperties": false,

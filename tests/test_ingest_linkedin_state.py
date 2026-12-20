@@ -1,4 +1,4 @@
-"""Spec 051 — platform-side LinkedIn schedule/cooldown state and the known-URL read.
+"""Spec 051/057 — platform-side LinkedIn schedule state (no cooldown since 057) and the known-URL read.
 
 `get_source_schedule` / `record_source_run` / `get_known_urls` on `JobStorage`;
 the scraper never touches these (Constitution VIII).
@@ -38,13 +38,14 @@ def test_schedule_midnight_rollover_runs_again(db):
     assert db.get_source_schedule("linkedin", today=TODAY)["run"] is True
 
 
-def test_schedule_cooling_down_after_a_stop(db):
+def test_a_stale_cooldown_key_is_ignored(db):
+    """Spec 057 FR-002: a leftover `cooldown=pending` (written by 051) never blocks a run."""
     db.set_config(KEYS[0], "2026-12-14")
     db.set_config(KEYS[1], "pending")
-    assert db.get_source_schedule("linkedin", today=TODAY) == {"run": False, "reason": "cooling_down"}
+    assert db.get_source_schedule("linkedin", today=TODAY) == {"run": True, "reason": None}
 
 
-def test_schedule_already_ran_wins_over_cooldown_on_the_same_day(db):
+def test_stale_cooldown_does_not_hide_the_once_a_day_gate(db):
     db.set_config(KEYS[0], TODAY)
     db.set_config(KEYS[1], "pending")
     assert db.get_source_schedule("linkedin", today=TODAY)["reason"] == "already_ran_today"
@@ -75,11 +76,23 @@ def test_record_completed_sets_date_and_outcome_only(db):
     assert c[KEYS[2]].startswith("completed 2026-12-15") and "new_desc=7" in c[KEYS[2]]
 
 
-def test_record_stopped_sets_cooldown(db):
-    db.record_source_run("linkedin", "stopped_429", today=TODAY, detail="at search 9/25")
+def test_record_stopped_writes_the_date_and_outcome_only_no_cooldown(db):
+    db.record_source_run("linkedin", "stopped_429", today=TODAY, detail="at search 9/29")
     c = _cfg(db)
-    assert c[KEYS[0]] == TODAY and c[KEYS[1]] == "pending"
+    assert c[KEYS[0]] == TODAY and c[KEYS[1]] is None
     assert c[KEYS[2]].startswith("stopped_429 2026-12-15")
+
+
+def test_record_completed_deletes_a_leftover_cooldown_key(db):
+    db.set_config(KEYS[1], "pending")
+    db.record_source_run("linkedin", "completed", today=TODAY)
+    assert db.get_config(KEYS[1]) is None
+
+
+def test_record_stopped_leaves_a_leftover_cooldown_key_alone(db):
+    db.set_config(KEYS[1], "pending")
+    db.record_source_run("linkedin", "stopped_429", today=TODAY)
+    assert db.get_config(KEYS[1]) == "pending"           # ignored, not written, not needed
 
 
 def test_record_skipped_cooldown_clears_the_flag(db):
@@ -91,12 +104,10 @@ def test_record_skipped_cooldown_clears_the_flag(db):
     assert db.get_source_schedule("linkedin", today="2026-12-16")["run"] is True
 
 
-def test_full_cooldown_cycle_matches_A1_A2(db):
+def test_a_stop_costs_only_that_run(db):
     db.record_source_run("linkedin", "stopped_429", today="2026-12-15")     # day D
-    assert db.get_source_schedule("linkedin", today="2026-12-16")["reason"] == "cooling_down"  # D+1 eligible by date, cooling
-    db.record_source_run("linkedin", "skipped_cooldown", today="2026-12-16")
-    assert db.get_source_schedule("linkedin", today="2026-12-16")["reason"] == "already_ran_today"
-    assert db.get_source_schedule("linkedin", today="2026-12-17")["run"] is True  # D+2
+    assert db.get_source_schedule("linkedin", today="2026-12-15")["reason"] == "already_ran_today"
+    assert db.get_source_schedule("linkedin", today="2026-12-16") == {"run": True, "reason": None}   # D+1 runs
 
 
 def test_record_unknown_source_or_outcome_rejected(db):

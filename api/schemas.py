@@ -328,7 +328,7 @@ class BoardSlugs(ApiModel):
 class SourceSchedule(ApiModel):
     """Should a scheduled source run in this pipeline run (spec 051)."""
     run: bool
-    reason: str | None = None   # None | "already_ran_today" | "cooling_down"
+    reason: str | None = None   # None | "already_ran_today" ("cooling_down" retired in spec 057)
 
 
 class IngestPlan(ApiModel):
@@ -404,6 +404,11 @@ class SourceRunEvent(ApiModel):
     cap_hit: bool = False
     stopped_at: int | None = None
     detail: str | None = None
+    requests: int = 0
+    refusals: int = 0
+    retries: int = 0
+    pause_seconds: float = 0.0
+    descriptions_capped: int = 0
 
 
 IngestEvent = Annotated[
