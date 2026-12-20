@@ -181,6 +181,17 @@ additive and harmless to the previous image. The pre-rebuild backup taken by
 
 ---
 
+## Spec 058 — timeline and batch update
+
+- [ ] Schema is additive and created by the storage init at deploy (no manual SQL): `interactions` gains the nullable `interview_type` and `interview_round`; new tables `status_batches` and `status_batch_items`. The new `checked` event type needs no column. **The agent does not write the prod DB**: the PO deploys, the init runs on the first start of the new containers.
+- [ ] Restore point: the newest pre-deploy backup exists (`docs/restore-procedure.md`); the drift audit after deploy says "no drift" and a read-only check confirms the two columns and two tables exist.
+- [ ] Rehearsed on staging built from the newest prod backup: init, drift audit, one batch of at least 10 jobs, Undo, each job compared with its state before the batch.
+- [ ] `GET /v1/me/applications` (CV rows) is unchanged; the OpenAPI change is additive (`/v1/me/applications/tracking`, `/batch-status`, `/batches/{id}/undo`, interview fields on events, event `checked`).
+- [ ] `checked` marks are invisible to Streamlit and every CRM reader (leak test in `tests/test_timeline_batch.py`); the Streamlit tracker smoke test (feed, status change, job detail) still passes.
+- [ ] After the first month-end (PO): was Streamlit still needed for status updates, and how long did the routine take (spec SC-001, SC-003)?
+
+---
+
 ## Notes
 
 - A schema-touching step also follows **expand / contract**: add + backfill, keep the

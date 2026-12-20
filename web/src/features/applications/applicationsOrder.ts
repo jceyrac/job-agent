@@ -65,3 +65,10 @@ export function badgeFor(b: Badge | undefined | null, now: number = Date.now()):
   if (b.status === "failed") return { text: "Failed", detail: "Open to retry", tone: "attention", line };
   return null;
 }
+
+// Applications tabs (spec 058 C5): "In process" folds into Sent; To prepare and Closed are unchanged.
+export const BUCKETS = [
+  { key: "prepare", label: "To prepare", statuses: ["queued", "ready"] },
+  { key: "sent", label: "Sent", statuses: ["applied", "interviewing", "offer"] },
+  { key: "closed", label: "Closed", statuses: ["rejected", "withdrawn", "archived", "expired"] },
+];

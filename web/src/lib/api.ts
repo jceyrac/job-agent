@@ -14,6 +14,11 @@ export type MasterCVVersionList = components["schemas"]["MasterCVVersionList"];
 export type Preparation = components["schemas"]["Preparation"];
 export type PreparationRun = components["schemas"]["Run"];
 export type ApplicationRow = components["schemas"]["ApplicationRow"];
+export type TrackedApplication = components["schemas"]["TrackedApplication"];
+export type TrackedEnvelope = components["schemas"]["TrackedApplicationEnvelope"];
+export type BatchStatusBody = components["schemas"]["BatchStatusRequest"];
+export type BatchStatusResult = components["schemas"]["BatchStatusResponse"];
+export type BatchUndoResult = components["schemas"]["BatchUndoResponse"];
 
 // Starting a preparation: 202/200 give the run; a 409 carries a plain-words reason (spec 054).
 export type PrepareOutcome =
@@ -269,6 +274,24 @@ export const api = {
   undo: (id: string, undo: UndoPayload) =>
     send<{ status: string }>("POST", `/v1/me/jobs/${id}/undo`, undo),
   applications: () => get<{ items: ApplicationRow[] }>("/v1/me/applications?limit=500"),
+  // Spec 058: tracked applications with their dates, and the batch status update with its one Undo.
+  trackedApplications: (query: string, limit = 500, offset = 0) =>
+    get<TrackedEnvelope>(`/v1/me/applications/tracking?${query}&limit=${limit}&offset=${offset}`),
+  batchStatus: (body: BatchStatusBody) =>
+    send<BatchStatusResult>("POST", "/v1/me/applications/batch-status", body),
+  undoBatch: async (batchId: string): Promise<{ status: number; body: BatchUndoResult | null }> => {
+    const r = await postJson(`/v1/me/applications/batches/${encodeURIComponent(batchId)}/undo`, {});
+    return { status: r.status, body: r.status === 200 ? (r.body as BatchUndoResult) : null };
+  },
+  addEvent: (id: string, body: Record<string, unknown>) =>
+    send<Record<string, unknown>[]>("POST", `/v1/me/jobs/${id}/events`, body),
+  editEvent: (id: string, eventId: number, body: Record<string, unknown>) =>
+    send<Record<string, unknown>[]>("PATCH", `/v1/me/jobs/${id}/events/${eventId}`, body),
+  deleteEvent: async (id: string, eventId: number): Promise<void> => {
+    const res = await fetch(`${API_BASE}/v1/me/jobs/${id}/events/${eventId}`, { method: "DELETE" });
+    if (res.status === 401) throw new UnauthorizedError();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  },
   preparation: (id: string) => get<Preparation>(`/v1/me/jobs/${id}/preparation`),
   prepare: async (id: string, directions: string): Promise<PrepareOutcome> => {
     const res = await fetch(`${API_BASE}/v1/me/jobs/${id}/prepare`, {

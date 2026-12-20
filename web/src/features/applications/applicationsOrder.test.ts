@@ -39,3 +39,17 @@ describe("Applications ordering (spec 054, board S054-Applications)", () => {
     expect(rowDetail({ ...b("ready"), updated_at: "2026-12-16T09:00:00Z" }, now)).toBe("approved today");
   });
 });
+
+import { BUCKETS } from "./applicationsOrder";
+
+describe("Applications tabs (spec 058 C5)", () => {
+  it("has To prepare, Sent and Closed, with Sent holding every open application", () => {
+    expect(BUCKETS.map((b) => [b.key, b.label])).toEqual([["prepare", "To prepare"], ["sent", "Sent"], ["closed", "Closed"]]);
+    expect(BUCKETS.find((b) => b.key === "sent")!.statuses).toEqual(["applied", "interviewing", "offer"]);
+  });
+
+  it("leaves To prepare and Closed exactly as before", () => {
+    expect(BUCKETS.find((b) => b.key === "prepare")!.statuses).toEqual(["queued", "ready"]);
+    expect(BUCKETS.find((b) => b.key === "closed")!.statuses).toEqual(["rejected", "withdrawn", "archived", "expired"]);
+  });
+});

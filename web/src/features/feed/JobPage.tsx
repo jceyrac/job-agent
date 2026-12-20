@@ -18,6 +18,8 @@ import { PrepareSheet } from "../application/PrepareSheet";
 import { barModel } from "../job/actionBarModel";
 import { canPrepare, primaryAction } from "../application/preparation";
 import { NoteEditor } from "../job/NoteEditor";
+import { Timeline } from "../job/Timeline";
+import type { TimelineEvent } from "../job/EventSheet";
 import { statusChangeOutcome } from "./jobPageState";
 import {
   factText,
@@ -28,40 +30,12 @@ import {
   SECTION_LABELS,
 } from "./jobSections";
 
-interface LifecycleEventView {
-  id: number;
-  type: string;
-  outcome: string | null;
-  occurred_at: string | null;
-}
-
-function eventLabel(e: LifecycleEventView): string {
-  switch (e.type) {
-    case "application_submitted":
-      return "Applied";
-    case "interview_invited":
-      return "Interview invited";
-    case "interview":
-      return "Interview";
-    case "decision_received":
-      return e.outcome === "positive" ? "Offer" : "Rejected";
-    case "withdrawn":
-      return "Withdrawn";
-    default:
-      return e.type;
-  }
-}
-
-function eventDate(e: LifecycleEventView): string {
-  return e.occurred_at ? e.occurred_at.slice(0, 10) : "";
-}
-
 export function JobPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { activeProfileId, webActionsEnabled, cvPrepareEnabled } = useMe();
   const [job, setJob] = useState<FeedJob | null>(null);
-  const [events, setEvents] = useState<LifecycleEventView[]>([]);
+  const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [error, setError] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -106,6 +80,9 @@ export function JobPage() {
               type: typeof ev.type === "string" ? ev.type : "",
               outcome: typeof ev.outcome === "string" ? ev.outcome : null,
               occurred_at: typeof ev.occurred_at === "string" ? ev.occurred_at : null,
+              notes: typeof ev.notes === "string" ? ev.notes : null,
+              interview_type: typeof ev.interview_type === "string" ? ev.interview_type : null,
+              interview_round: typeof ev.interview_round === "number" ? ev.interview_round : null,
             };
           }),
         );
@@ -315,18 +292,14 @@ export function JobPage() {
             )}
           </section>
 
-          {events.length > 0 && (
-            <section className="job-card">
-              <h2 className="job-card__title">Timeline</h2>
-              <ul className="timeline">
-                {events.map((e) => (
-                  <li key={e.id} className="timeline__item">
-                    <span className="timeline__label">{eventLabel(e)}</span>
-                    <span className="timeline__date">{eventDate(e)}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          {(events.length > 0 || webActionsEnabled) && (
+            <Timeline
+              jobId={job.id}
+              status={job.status ?? "new"}
+              events={events}
+              editable={webActionsEnabled}
+              onChanged={() => { load(); setStatusVersion((v) => v + 1); }}
+            />
           )}
         </>
       )}

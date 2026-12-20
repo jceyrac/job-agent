@@ -1,14 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, FeedJob, toFeedJob } from "../../lib/api";
 import { JobRow } from "../../components/JobRow";
-import { badgeFor, orderByPreparation, type Badge } from "./applicationsOrder";
-
-const BUCKETS = [
-  { key: "prepare", label: "To prepare", statuses: ["queued", "ready"] },
-  { key: "sent", label: "Sent", statuses: ["applied"] },
-  { key: "process", label: "In process", statuses: ["interviewing", "offer"] },
-  { key: "closed", label: "Closed", statuses: ["rejected", "withdrawn", "archived", "expired"] },
-];
+import { BUCKETS, badgeFor, orderByPreparation, type Badge } from "./applicationsOrder";
+import { SentTab } from "./SentTab";
 
 // J10 — status filter chips for the Closed tab (multi-status GET /feed).
 const CLOSED_FILTERS: { value: string | null; label: string }[] = [
@@ -50,7 +44,7 @@ export function ApplicationsPage() {
 
   useEffect(() => {
     const b = BUCKETS.find((x) => x.key === active);
-    if (!b) return;
+    if (!b || active === "sent") return;   // Sent reads the tracking endpoint (SentTab)
     const statuses = active === "closed" && closedFilter ? [closedFilter] : b.statuses;
     setLoading(true);
     api
@@ -93,15 +87,16 @@ export function ApplicationsPage() {
           ))}
         </div>
       )}
-      {loading && <div className="loading-row">Loading…</div>}
-      {!loading &&
+      {active === "sent" && <SentTab onCount={(n) => setCounts((c) => ({ ...c, sent: n }))} />}
+      {active !== "sent" && loading && <div className="loading-row">Loading…</div>}
+      {active !== "sent" && !loading &&
         (active === "prepare" ? orderByPreparation(jobs, badges) : jobs).map((j) => (
           <JobRow key={j.id} job={j} prep={active === "prepare" ? badgeFor(badges[j.id]) : null} />
         ))}
       {!loading && active === "prepare" && Object.keys(badges).length > 0 && jobs.length > 0 && (
         <p className="ws__note">Jobs waiting for you come first.</p>
       )}
-      {!loading && jobs.length === 0 && (
+      {active !== "sent" && !loading && jobs.length === 0 && (
         <div className="empty" role="status">
           No jobs in this stage.
         </div>
