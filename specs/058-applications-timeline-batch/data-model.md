@@ -12,7 +12,7 @@ Migration: in `_migrate_application_lifecycle` Part A (idempotent, not recorded 
 
 ## status_batches (new)
 
-`id TEXT PRIMARY KEY` (uuid4 hex), `user_id TEXT NOT NULL`, `outcome TEXT NOT NULL` (interviewing|offer|rejected|no_reply|withdrawn|no_change), `occurred_at TEXT NOT NULL` (the default date), `created_at TEXT NOT NULL`, `undone_at TEXT`. Index `(user_id, created_at DESC)`.
+Created before the job loop in its own transaction. `id TEXT PRIMARY KEY` (uuid4 hex), `user_id TEXT NOT NULL`, `outcome TEXT NOT NULL` (interviewing|offer|rejected|no_reply|withdrawn|no_change), `occurred_at TEXT NOT NULL` (the default date), `created_at TEXT NOT NULL`, `undone_at TEXT`. Index `(user_id, created_at DESC)`.
 
 ## status_batch_items (new)
 

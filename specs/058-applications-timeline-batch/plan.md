@@ -7,7 +7,7 @@
 
 Move the last everyday Streamlit task to `web/`: edit an application's timeline (date, notes, delete, add a past event, interview type and round) and update many applications at once (filter, select, one outcome, one required date, per-row overrides, one Undo). The backend already has the lifecycle write path and the event endpoints; this spec adds two nullable columns on `interactions`, a `checked` event type, a tracking read endpoint with the filters, a batch endpoint with server-side Undo (two new tables), and the web screens. All API changes are additive.
 
-**Open points, answered with the spec's recommendations (the PO named them without answers; confirm at review)**: (1) a batch endpoint, (2) two nullable columns `interview_type` / `interview_round` on `interactions`, (3) a `checked` lifecycle event type. **One deviation from the spec wording, flagged**: the filters go on a new `GET /v1/me/applications/tracking`, not on `GET /v1/me/applications`, because the latter lists CV-preparation rows and misses jobs marked applied without a prepared CV (research R1).
+**Reviews 2026-12-20: CTO APPROVED with C1-C6, evals PASS with E1-E3, the PO confirmed the 60-minute undo window (newest batch only); see the last section.** **Open points, answered with the spec's recommendations**: (1) a batch endpoint, (2) two nullable columns `interview_type` / `interview_round` on `interactions`, (3) a `checked` lifecycle event type. **One deviation from the spec wording, flagged**: the filters go on a new `GET /v1/me/applications/tracking`, not on `GET /v1/me/applications`, because the latter lists CV-preparation rows and misses jobs marked applied without a prepared CV (research R1).
 
 ## Technical Context
 
@@ -72,10 +72,10 @@ docs/migration-checklist.md             spec 058 entry
 ## Risks and open points for the CTO
 
 - **R-1 New tracking endpoint instead of extending `/v1/me/applications`** (research R1): deviates from FR-004's wording, keeps SC-004. Alternative: add the filters to `/v1/feed`; rejected (the feed is catalogue-shaped and has no lifecycle dates).
-- **R-2 Batch bookkeeping is a second transaction after each job's own** (research R5). Alternative: one transaction around record + bookkeeping, which needs a `batch_id` kwarg through `record_lifecycle_event`. Recommendation: keep the simple form; worst case is a job updated without an undo record.
+- **R-2 Batch bookkeeping: DECIDED, same transaction (CTO C2).** `record_lifecycle_event` and `record_checked_mark` take an optional `batch_id`; inside the job's own transaction, after the writes, the `status_batch_items` row (previous state, history id, interaction id) is inserted, so the change, the event and the undo record commit together or not at all.
 - **R-3 Two new tables vs a `batch_id` column on `interactions`**: tables hold the previous state needed for an exact restore; a column alone cannot.
 - **R-4 `checked` as an event type** touches readers of `interactions.type` (company/contact interaction lists, exports): audited by a test; Streamlit stays untouched.
-- **R-5 Undo window 60 minutes, newest batch only** (assumed).
+- **R-5 Undo window 60 minutes, newest batch only: confirmed by the PO.**
 - **R-6 `status_history` noise**: one history row per changed job, the same as the single path; unchanged-status items add none.
 - **R-7 Tab model change** (In process merged into Sent) is visible to the PO: it is what the approved boards show.
 - **R-8 Prod migration at deploy**: columns and tables are created by the storage init during the PO's deploy; the pre-deploy backup is the restore point.
@@ -83,3 +83,9 @@ docs/migration-checklist.md             spec 058 entry
 ## Complexity Tracking
 
 No constitution violation. The one extra moving part is the batch bookkeeping pair of tables, justified by exact Undo (SC-002).
+
+## Review conditions folded in (2026-12-20)
+
+- **C1** the tracking endpoint is accepted (spec FR-004 aligned by the reviewer). **C2** batch bookkeeping in the same transaction as each job's change (`batch_id` kwarg through `record_lifecycle_event` / `record_checked_mark`); test: a failure injected after the event write leaves neither the change, the event nor the item. **C3** undo window 60 minutes, newest non-undone batch only, per-item conflict rule (a job changed after the batch is skipped and reported, never overwritten). **C4** `checked` stays invisible outside the application timeline and the tracking filter: the leak test covers every reader of `interactions` (company and contact interaction lists, company "last contact", dashboard and report counts, and the Streamlit views `company_detail.py`, `contact_detail.py`, `reports.py`). **C5** tabs To prepare / Sent / Closed accepted; the To prepare ordering (Needs you, Preparing, Ready) and its count are pinned by a test. **C6** columns and tables are declared in `core.storage.SCHEMA` and its migration so `core/schema_drift.py` sees them; staging from the newest prod backup is the migration rehearsal (storage init, drift audit PASS); rollback: the previous SHA ignores the new columns and tables.
+- **E1** rehearse on a copy of real data: one batch of at least 10 jobs (No reply, two per-row dates), compare each job with its pre-batch state after Undo (status, notes, changed_at, events); ids and counts only. **E2** the PO times his month-end routine on staging, desktop (under 5 minutes for about 20 jobs) and phone; his merge go depends on it. **E3** the `checked` leak test runs against every reader above, Streamlit views included.
+- Notes: skip reasons are plain words ("already rejected", "date before the application date"), never API codes; the UI text keeps the batch Undo distinct from the single-job undo (10 minutes).
