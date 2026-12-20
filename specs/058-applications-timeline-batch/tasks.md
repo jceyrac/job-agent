@@ -50,7 +50,7 @@ Format: `- [ ] Txxx [P?] [US?] description with file path`. Stories: US1 timelin
 
 - [X] T024 [P] `checked` leak test (C4, E3) in `tests/test_storage.py` (RED then green): a job with a `checked` event is invisible to every reader of `interactions` other than `get_lifecycle_events` and the tracking read: company and contact interaction lists, company "last contact", dashboard and report counts, and the data helpers behind the Streamlit views `tracker_views/company_detail.py`, `contact_detail.py`, `reports.py`; NULL type/round tolerated everywhere. Fix the reader (exclude `checked`) only where the test shows a leak; Streamlit view files stay untouched unless a reader lives there, in which case the minimal filter goes in the data helper.
 - [X] T025 [P] Docs: `docs/migration-checklist.md` entry "Spec 058 — timeline and batch" (the two columns and two tables created by storage init at deploy, drift audit, pre-deploy backup as restore point, no agent prod write, first month-end check), PRD note if the scope list needs it.
-- [ ] T026 Full local run: `ruff check .`, `python -m pytest tests/`, web `npm run generate:api && npm run typecheck && npm run lint && npx vitest run && npm run build`, `npm run check:api`, `bash -n scripts/deploy.sh scripts/staging.sh`; `tracker_views/`, `lint.py`, `graph.py`, `select.py` untouched.
+- [X] T026 Full local run: `ruff check .`, `python -m pytest tests/`, web `npm run generate:api && npm run typecheck && npm run lint && npx vitest run && npm run build`, `npm run check:api`, `bash -n scripts/deploy.sh scripts/staging.sh`; `tracker_views/`, `lint.py`, `graph.py`, `select.py` untouched.
 
 ## Phase 8: Release
 
