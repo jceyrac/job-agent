@@ -7,7 +7,7 @@
 
 Make the LinkedIn scraper behave like the simulation that worked (23 min, 25/25 descriptions, each 429 cleared on its first retry): one listing page per call, long random pauses, a 60-120 s wait then the **same** request again on a refusal (3 retries per request, 8 refusals per run), no cooldown skip, a 60-description budget, and a run report that says what happened. Scope: `core/scrapers/boards/linkedin.py`, the cooldown and report-line code in `core/storage.py`, the two scheduler blocks and the event builder in `core/scrape.py`, `SourceRunEvent` in `api/schemas.py`, and one timeout in `core/tasks.py`. No other source, no scorer, no front.
 
-**Assumed defaults for the open points (the PO left them blank; confirm at review)**: (1) 3 retries per request and 8 refusals per run; (2) description budget 60, plus a 55-minute wall-clock guard on description fetches; (3) one staging probe with LinkedIn on, limited to 3 searches and 5 descriptions through `LINKEDIN_PROBE=1`, only on the PO's explicit go.
+**Assumed defaults for the open points (the PO left them blank; confirm at review)**: (1) 3 retries per request and 8 refusals per run; (2) description budget 60, plus a 55-minute wall-clock guard on description fetches; (3) one staging probe with LinkedIn on, limited to 3 searches and 5 descriptions through the constructor argument `probe=True` (set only by `scripts/linkedin_probe.py`), only on the PO's explicit go. **All three confirmed by the PO on 2026-12-20; CTO review (C1-C5) and evals gate (E1-E3) folded in, see the last section.**
 
 ## Technical Context
 
@@ -30,8 +30,8 @@ Make the LinkedIn scraper behave like the simulation that worked (23 min, 25/25 
 
 ## Constitution Check (v2.1.3)
 
-- **I. Filet large, point de filtrage unique: PASS.** The LinkedIn search list stays a static curated list in code (051 FR-007); `offset=10` is a paging parameter, not a scope. The PM-first ordering of the description budget uses a static module pattern, never `job_filter.titles` or a profile (R5); it orders a scarce fetch, it prunes nothing (every posting stays eligible next run). Flagged to the CTO.
-- **VIII. Scrapers pure: PASS.** No DB or config read in the scraper; `known_urls` still come from the plan/`_scraper_kwargs`; sleep and rng are injected; the only new ambient input is `LINKEDIN_PROBE` (process env, default off, tests inject it).
+- **I. Filet large, point de filtrage unique: PASS.** The LinkedIn search list stays a static curated list in code (051 FR-007); `offset=10` is a paging parameter, not a scope. The description budget takes unknown postings in listing order (the search order puts Switzerland first); there is no title pattern and no ordering by title anywhere (CTO C1), so nothing is derived from titles or profiles and nothing is pruned (every posting stays eligible next run).
+- **VIII. Scrapers pure: PASS.** No DB or config read in the scraper; `known_urls` still come from the plan/`_scraper_kwargs`; sleep and rng are injected; there is no new ambient input: the probe is a constructor argument (`probe=False` by default), the scraper reads no environment variable (CTO C2).
 - **X. Catalogue partagé / espace utilisateur: PASS.** State is platform-level config (the once-a-day `last_run_date`); the cooldown key is removed from the logic, not migrated; nothing user-keyed.
 - **XI. Migration progressive: PASS.** Additive event fields with defaults (an old client's event still validates); `skipped_cooldown` stays in the enum, never emitted; stale `cooldown=pending` values are ignored, so the upgrade needs no prod write; both ingest paths change in step.
 - **VII. Sécurité d'abord: PASS.** No new secret or credential; no LinkedIn login (non-goal); no new endpoint.
@@ -48,26 +48,26 @@ Make the LinkedIn scraper behave like the simulation that worked (23 min, 25/25 
 4. **Budget** (R5): 60 descriptions, static PM pattern first, `descriptions_capped`, 55-minute guard.
 5. **Report** (R8): five additive fields in `run_report`, `_source_run_event`, `source_run_detail`, `SourceRunEvent`.
 6. **Timeout** (R7 item 3): `TASK_TIMEOUTS["scrape"]` 3600 to 7200.
-7. **Probe** (R9): `LINKEDIN_PROBE=1`.
+7. **Probe** (R9): constructor argument `probe=True`, set only by `scripts/linkedin_probe.py` (staging runner).
 
 ## Test strategy (tests first; no network anywhere)
 
 Red-by-design tests are ticked in `tasks.md` but committed with the task that turns them green.
-- **Retry** (SC-004): 429 then 200 on a search, and on a description: run completes, 2 refusals, 2 retries, pause recorded in `RETRY_PAUSE`; 3 retries then success; 4th consecutive refusal on one request stops (`stopped_429`); 8 refusals across different requests stop on the 8th; a timeout stops at once with no repeat.
+- **Retry** (SC-004): 429 then 200 on a search, and on a description: run completes, 2 refusals, 2 retries, pause recorded in `RETRY_PAUSE`; 3 retries then success; 4th consecutive refusal on one request stops (`stopped_429`); 8 refusals across different requests stop on the 8th; a timeout stops at once with no repeat. Counting (C4): `refusals` counts every refused response including those of repeats, `retries` counts repeats sent; stop rules are a request refused 4 times (1 + 3 repeats) or the 8th refused response in the run, including when the 8th arrives on a repeat. No double-add (C5): 429 with a partial listing then 200 adds each posting once; only the final result of a search is added (or the last partial one when the run stops on it).
 - **Pacing**: injected `sleep`/`rng` records every pause: all in range, not constant, none before the first search or the first description; `pause_seconds` equals the sum.
 - **One page per call**: stubbed `scrape_with_timeout` asserts `results_wanted=10` for all 29 calls and `offset=10` on exactly the 4 Switzerland page-2 calls, each directly after its page-1 call; the search list de-duplicates on `(term, country, offset)`.
-- **Budget**: 100 unknown postings with a mix of PM and other titles, budget 60: 60 fetched, PM first, `descriptions_capped = 40`, `cap_hit` true; wall-clock guard with a fake clock stops new fetches at 55 min and counts the rest.
+- **Budget**: 100 unknown postings, budget 60: 60 fetched in listing order (no title ordering), `descriptions_capped = 40`, `cap_hit` true; wall-clock guard with a fake clock stops new fetches at 55 min and counts the rest.
 - **No cooldown**: `stopped_429` then the next day's `get_source_schedule` says run; a stale `cooldown=pending` is ignored; `completed` removes it; nothing emits `skipped_cooldown`.
 - **Report**: `_source_run_event` and `source_run_detail` carry the five fields and the format is pinned (the one-line summary string); `SourceRunEvent` accepts old bodies without them and new ones with them; direct vs API path produce the same detail line (the 051 identity test extended).
 - **Request budget** (`test_linkedin_request_budget.py`): worst case = 29 listing calls + 60 descriptions + 3 retries x 8 refusals bounded; the old 051 numbers are replaced.
-- **FR-008 guards**: `TASK_TIMEOUTS["scrape"] >= LINKEDIN_BUDGET_SECONDS + 3600`; no HTTP call inside the LinkedIn waits (scraper is pure); the `LINKEDIN_PROBE` slice is exactly 3 searches and 5 descriptions and is off by default.
+- **FR-008 guards**: `TASK_TIMEOUTS["scrape"] >= LINKEDIN_BUDGET_SECONDS + 3600`; no HTTP call inside the LinkedIn waits (scraper is pure); the probe slice is exactly 3 searches and 5 descriptions; the default is off and nothing in `docker-compose.yml`, `scripts/staging.sh` or `scripts/deploy.sh` sets it.
 - **jobspy guard**: `inspect.signature(jobspy.scrape_jobs)` has `offset` and `results_wanted` (R6).
 - **OpenAPI**: snapshot and `web` generated types regenerated for the additive `SourceRunEvent` fields; `npm run check:api` shows no drift.
 
 ## Evals gate and release
 
 - **Order**: spec and plan committed, then this `tasks.md`, then STOP for the **CTO review** (retry semantics, the PM-pattern risk, the timeout change, the removal of the cooldown) and the **evals gate** (API contract touched, scraper behaviour, scheduler); only then `/speckit-implement`.
-- **Release** (full process): branch, `ruff` + `pytest` green, CI green on both workflows for the exact SHA (the web workflow runs because the OpenAPI types change), staging on that exact SHA from the newest prod backup. Staging normally runs with LinkedIn **off**; the probe (LinkedIn on, `LINKEDIN_PROBE=1`, 3 searches and 5 descriptions) needs the PO's explicit go, and LinkedIn is switched off again afterwards. Then ff-only merge, the PO pushes `main`, deploy only on the PO's explicit deploy go (merge approval is not the deploy go), then the SHA and tailscale checks.
+- **Release** (full process): branch, `ruff` + `pytest` green, CI green on both workflows for the exact SHA (the web workflow runs because the OpenAPI types change), staging on that exact SHA from the newest prod backup. Staging normally runs with LinkedIn **off**; the probe (LinkedIn on, `scripts/linkedin_probe.py`, 3 searches and 5 descriptions, with a per-request log of kind, HTTP status, retry number and pause before it: E1) needs the PO's explicit go, and LinkedIn is switched off again afterwards. Then ff-only merge, the PO pushes `main`, deploy only on the PO's explicit deploy go (merge approval is not the deploy go), then the SHA and tailscale checks.
 - **Watch** (SC-001 to SC-003): 7 daily runs: runs completing all 29 searches, new LinkedIn jobs per day, refusal rate, duration. Agents report; the PO decides slower pacing versus fewer searches above 20% refusals. LinkedIn stays under the PO's own switch; no agent flips it, and `scripts/scraper_toggle.py all-on` is never used.
 - **No prod writes by agents** at any step; the stale cooldown key needs none (ignored).
 
@@ -96,12 +96,19 @@ docs/                                   docs/infrastructure.md (LinkedIn pacing,
 
 - **R-1 Burst limits are per burst, not per day** (spec assumption, supported by one simulation of 39 requests). SC-001/SC-002 are the real test; mitigation is the 7-day watch and a documented knob (the pause constants).
 - **R-2 Retry hammering**: 3 retries x up to 8 refusals is at most 32 extra requests, each after 60-120 s; a stop costs only that day.
-- **R-3 PM-first ordering uses a static pattern**: it orders, never prunes; reviewer to confirm it does not breach the "never derive from titles" rule. Fallback: listing order only (drop the ordering), at the cost of fetching non-PM postings first.
+- **R-3 PM-first ordering: DROPPED (CTO C1).** Listing order is used; no title pattern in the scraper.
 - **R-4 Run length**: nominal 45 min, worst case about 72 min without the 55-min guard; with the guard the description phase ends by minute 55. The pipeline (other sources, scoring) follows after LinkedIn; the whole cron run is about 90 min.
-- **R-5 `TASK_TIMEOUTS["scrape"]` 7200** lets a stuck manual scrape hold the pipeline lock for 2 h before being killed. Alternative: exclude LinkedIn from the worker's manual scrape. Recommendation: raise to 7200 (smaller change, same gate).
-- **R-6 Probe flag in production code**: `LINKEDIN_PROBE` is read at construction, off by default, never in compose. Alternative: a constructor argument set only by a staging script (no env read). Recommendation: constructor argument plus a one-line staging runner, decided at tasks time.
+- **R-5 `TASK_TIMEOUTS["scrape"]` 7200** lets a stuck manual scrape hold the pipeline lock for 2 h before being killed. Alternative: exclude LinkedIn from the worker's manual scrape. Recommendation: raise to 7200 (smaller change, same gate). **Accepted (CTO C3)**; the trade-off is noted in `docs/infrastructure.md`.
+- **R-6 Probe: DECIDED (CTO C2).** `LinkedInScraper(..., probe=True)` slices to 3 searches and 5 descriptions; only the staging runner `scripts/linkedin_probe.py` (run with `docker compose exec` on staging) sets it; no environment read in the production scraper.
 - **R-7 Local jobspy 1.1.82 in the Mac venv** differs from the pinned 1.5.0 (offset rounding); tests stub the library and one signature guard covers the contract.
 
 ## Complexity Tracking
 
 Empty: no violation to justify.
+
+## Review conditions folded in (2026-12-20)
+
+- **C1** PM-first ordering dropped (listing order; `_PM_TITLE` removed from T009/T010; budget 60, `descriptions_capped`, `cap_hit` kept). **C2** probe is a constructor argument set only by `scripts/linkedin_probe.py`. **C3** `TASK_TIMEOUTS["scrape"] = 7200` accepted, trade-off noted in `docs/infrastructure.md`. **C4** refusal counting and stop rules explicit and pinned by tests. **C5** no double-add of a partial listing.
+- **E1** the probe report carries, per request: kind (listing or description), HTTP status, retry number, pause before it. **E2** the watch has a stop rule: two `stopped_429` runs in a row, or refusals above 20% over any 3 runs, are reported at once; the agent never changes the switch or the constants on prod. **E3** the first 3-5 runs hit the budget of 60 (`cap_hit` true): expected, not a failure; SC-001 counts completed searches.
+- Notes: `MAX_RETRIES_PER_RUN` disappears (grep for importers at T006); `docs/infrastructure.md` states the knobs (three pause ranges, two retry limits, the budget).
+- Spec note: `spec.md` FR-005 still says "PM-titled unknown postings first"; that ordering clause is superseded by C1 (approved by the PO in the 2026-12-20 decision). `spec.md` itself is the PO's text and is left unedited.

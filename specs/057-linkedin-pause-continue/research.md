@@ -40,7 +40,7 @@ Read-only. No LinkedIn request was sent for this research; jobspy 1.5.0 was read
 
 ## R5. Description budget (FR-005) and ordering
 
-**Decision**: `MAX_DESCRIPTIONS_PER_RUN = 60`. Unknown postings are fetched PM-titled first, then the rest, each group in listing order. "PM-titled" must be a **static** module-level pattern (product manager/owner/lead, head of product, chef de produit, responsable produit, plus the common abbreviations), **not** `job_filter.titles` and not `core/title_gate.title_matches_profile`: CLAUDE.md forbids deriving a LinkedIn scope from profile titles ("judgement of fit = scorer only"). Ordering is a priority for a scarce fetch budget, not a prune: every unknown posting stays eligible and is returned by the 10-day window on the next run. Flagged to the CTO as a risk (R-3).
+**Decision**: `MAX_DESCRIPTIONS_PER_RUN = 60`. Unknown postings are fetched in listing order (the search order puts Switzerland first). **Revised after the CTO review (C1): no PM-first ordering and no title pattern**; in the 2026-12-20 simulation 83 of 90 listings already had a PM title, and CLAUDE.md forbids deriving anything from titles ("judgement of fit = scorer only"). Nothing is pruned: every unknown posting stays eligible and is returned by the 10-day window on the next run.
 - `report["descriptions_capped"]` = unknown postings left unfetched (int; replaces the boolean `cap_hit` semantics but `cap_hit` stays in the report and event for compatibility: `cap_hit = descriptions_capped > 0`).
 - **Wall-clock guard** (plan addition, to confirm): stop *starting* new description fetches once the LinkedIn source has run 55 min (`LINKEDIN_BUDGET_SECONDS = 3300`), counting the remainder in `descriptions_capped`; outcome stays `completed`. Reason: the nominal run is about 45 min, but the maximum pause arithmetic (R7) is about 70 min, above FR-008's 60 min. No new outcome value, so no enum change.
 
@@ -71,10 +71,10 @@ Net: one required change (item 3), one guard (R5), eight checked and unchanged.
 
 ## R9. Staging probe with LinkedIn on (open point 3, assumed default)
 
-**Decision**: a test flag limits one staging run to 3 searches and 5 descriptions. Implementation: environment variable `LINKEDIN_PROBE=1` read once in `LinkedInScraper.__init__` (default off, never set in compose or prod): it slices `LINKEDIN_SEARCHES[:3]` and caps descriptions at 5. Reading an env var inside a scraper is acceptable here (it is process configuration, not DB access; Constitution VIII is about the DB and the network plan). The probe needs the PO's go (staging normally runs with LinkedIn off), and the staging DB is a throwaway; no prod write.
+**Decision (revised after CTO C2)**: a constructor argument `LinkedInScraper(..., probe=True)` limits one staging run to 3 searches and 5 descriptions (`LINKEDIN_SEARCHES[:3]`, description cap 5). Default off; no environment read in the production scraper; only the staging runner `scripts/linkedin_probe.py` (run with `docker compose exec` on staging) sets it, and a test asserts nothing in `docker-compose.yml`, `scripts/staging.sh` or `scripts/deploy.sh` does. The probe log carries, per request, kind, HTTP status, retry number and the pause before it (evals E1). The probe needs the PO's go (staging normally runs with LinkedIn off), and the staging DB is a throwaway; no prod write.
 
 ## R10. Assumed defaults to confirm (open points left blank by the PO)
 
 1. Retry limits: 3 per request, 8 per run (spec recommendation).
 2. Description budget 60 (spec recommendation), plus the 55-minute wall-clock guard (plan addition).
-3. Staging probe: one run, 3 searches and 5 descriptions, via `LINKEDIN_PROBE=1`, only on the PO's explicit go at release.
+3. Staging probe: one run, 3 searches and 5 descriptions, via the `probe=True` constructor argument, only on the PO's explicit go at release. **Confirmed by the PO on 2026-12-20.**
