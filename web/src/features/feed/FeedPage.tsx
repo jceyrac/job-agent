@@ -6,18 +6,10 @@ import { bandFor } from "../../lib/score";
 import { formatCount } from "../../lib/format";
 import { FilterState, encodeFilters, decodeFilters, activeCount } from "../../lib/filterUrl";
 import { useMe } from "../../lib/me-context";
+import { ArchiveSheet } from "../../components/ArchiveSheet";
 import { JobRow } from "../../components/JobRow";
 import { UndoToast } from "../../components/UndoToast";
 import { FilterSheet } from "./FilterSheet";
-
-const REASONS = [
-  "Not a PM role",
-  "Location / remote",
-  "Seniority",
-  "Company",
-  "Already seen",
-  "Other",
-];
 
 type Chip = "all" | "hot" | "solid" | "maybe";
 
@@ -54,8 +46,6 @@ export function FeedPage() {
   const [undo, setUndo] = useState<{ jobId: string; message: string; undo: UndoPayload } | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<FeedJob | null>(null);
-  const [archiveReason, setArchiveReason] = useState<string | null>(null);
-  const [archiveNote, setArchiveNote] = useState("");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -139,17 +129,12 @@ export function FeedPage() {
 
   function handleArchiveOpen(job: FeedJob) {
     setArchiveTarget(job);
-    setArchiveReason(null);
-    setArchiveNote("");
   }
 
-  async function handleArchiveConfirm() {
-    if (!archiveTarget || !archiveReason) return;
-    const notes = archiveReason + (archiveNote ? ` — ${archiveNote}` : "");
+  async function handleArchiveConfirm(notes: string) {
+    if (!archiveTarget) return;
     await actOnJob(archiveTarget, "archived", notes);
     setArchiveTarget(null);
-    setArchiveReason(null);
-    setArchiveNote("");
   }
 
   async function handleUndo() {
@@ -260,43 +245,7 @@ export function FeedPage() {
       )}
 
       {archiveTarget && (
-        <div className="sheet-backdrop" onClick={() => setArchiveTarget(null)}>
-          <div className="sheet" role="dialog" aria-label="Archive reason" onClick={(e) => e.stopPropagation()}>
-            <p className="sheet__title">Why archive this job?</p>
-            <div className="sheet__list">
-              {REASONS.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`sheet__option ${archiveReason === r ? "active" : ""}`}
-                  onClick={() => setArchiveReason(r)}
-                  aria-pressed={archiveReason === r}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-            <input
-              className="reason-picker__note"
-              value={archiveNote}
-              onChange={(e) => setArchiveNote(e.target.value)}
-              placeholder="Optional note"
-            />
-            <div className="sheet__actions">
-              <button
-                type="button"
-                className="button-primary"
-                disabled={!archiveReason}
-                onClick={handleArchiveConfirm}
-              >
-                Archive
-              </button>
-              <button type="button" onClick={() => setArchiveTarget(null)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <ArchiveSheet onConfirm={handleArchiveConfirm} onCancel={() => setArchiveTarget(null)} />
       )}
     </div>
   );

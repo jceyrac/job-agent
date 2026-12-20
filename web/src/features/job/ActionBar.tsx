@@ -1,15 +1,7 @@
 import { useState } from "react";
 import { api, Transition, UndoPayload } from "../../lib/api";
 import { barModel } from "./actionBarModel";
-
-const REASONS = [
-  "Not a PM role",
-  "Location / remote",
-  "Seniority",
-  "Company",
-  "Already seen",
-  "Other",
-];
+import { ArchiveSheet } from "../../components/ArchiveSheet";
 
 function todayISO(): string {
   return localDateISO(new Date());
@@ -39,8 +31,6 @@ export function ActionBar({
   onChanged: (status: string, undo: UndoPayload | null, occurredAt?: string) => void;
 }) {
   const [archiveSheet, setArchiveSheet] = useState(false);
-  const [reason, setReason] = useState<string | null>(null);
-  const [note, setNote] = useState("");
   const [dateTransition, setDateTransition] = useState<Transition | null>(null);
   const [date, setDate] = useState(todayISO());
   const [dateNote, setDateNote] = useState("");
@@ -54,8 +44,6 @@ export function ActionBar({
       const r = await api.setStatus(jobId, status, occurredAt, notes);
       onChanged(status, r.undo, occurredAt);
       setArchiveSheet(false);
-      setReason(null);
-      setNote("");
       setDateTransition(null);
       setDateNote("");
     } catch {
@@ -107,43 +95,11 @@ export function ActionBar({
       </div>
 
       {archiveSheet && (
-        <div className="sheet-backdrop" onClick={() => setArchiveSheet(false)}>
-          <div className="sheet" role="dialog" aria-label="Archive reason" onClick={(e) => e.stopPropagation()}>
-            <p className="sheet__title">Why archive this job?</p>
-            <div className="sheet__list">
-              {REASONS.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`sheet__option ${reason === r ? "active" : ""}`}
-                  onClick={() => setReason(r)}
-                  aria-pressed={reason === r}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-            <input
-              className="reason-picker__note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional note"
-            />
-            <div className="sheet__actions">
-              <button
-                type="button"
-                className="button-primary"
-                disabled={!reason || pending}
-                onClick={() => act("archived", undefined, reason + (note ? ` — ${note}` : ""))}
-              >
-                Archive
-              </button>
-              <button type="button" onClick={() => setArchiveSheet(false)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <ArchiveSheet
+          pending={pending}
+          onConfirm={(notes) => act("archived", undefined, notes)}
+          onCancel={() => setArchiveSheet(false)}
+        />
       )}
 
       {dateTransition && (
