@@ -3,5 +3,5 @@
 - Staging on exact SHA `cb27b295edb15ff61854c4f75ba1359df5238599` (`/api/health` reports it), built from the newest prod backup, LinkedIn switch `false`. CI: `tests` green on this SHA; `web` last ran green on `3aad0e1` (web/ and api/ identical, path-filtered workflow).
 - Storage init: the two `interactions` columns and the two batch tables exist. Drift audit: "ok — no schema drift".
 - E1 (storage level, in the staging worker container, staging DB only): 12 applied jobs, batch "No reply" with the default date and two per-row dates. 12 updated, 0 skipped, all 12 rejected, both per-row dates stored. Undo: 12 restored, 0 skipped, 0 jobs differ from their pre-batch state (tracking row, status history, events). A second Undo is refused ("already undone"). Counts only; no job content recorded.
-- Web 200, tracking endpoint 401 without a token, 0 tracebacks in the staging API log.
+- Web 200, tracking endpoint answers like the feed for tailnet callers (153 tracked "applied" rows, expected fields present), 0 tracebacks in the staging API log.
 - Not yet done: the PO's phone/desktop check and E2 timing (T030).
