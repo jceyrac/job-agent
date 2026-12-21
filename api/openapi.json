@@ -6616,6 +6616,17 @@
               }
             ],
             "title": "Interview Round"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
           }
         },
         "additionalProperties": false,

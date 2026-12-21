@@ -222,6 +222,24 @@ async function send<T>(method: string, path: string, body: unknown): Promise<T> 
   return (await res.json()) as T;
 }
 
+export type WriteOutcome = { ok: true } | { ok: false; message: string };
+
+async function sendOutcome(method: string, path: string, body: object): Promise<WriteOutcome> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (res.ok) return { ok: true };
+  let message = "";
+  try {
+    const j = (await res.json()) as { message?: unknown };
+    if (res.status === 422 && typeof j.message === "string") message = j.message;
+  } catch { message = ""; }
+  return { ok: false, message: message || "Couldn't save. Nothing was changed, try again." };
+}
+
 async function postJson(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
@@ -283,10 +301,10 @@ export const api = {
     const r = await postJson(`/v1/me/applications/batches/${encodeURIComponent(batchId)}/undo`, {});
     return { status: r.status, body: r.status === 200 ? (r.body as BatchUndoResult) : null };
   },
-  addEvent: (id: string, body: Record<string, unknown>) =>
-    send<Record<string, unknown>[]>("POST", `/v1/me/jobs/${id}/events`, body),
-  editEvent: (id: string, eventId: number, body: Record<string, unknown>) =>
-    send<Record<string, unknown>[]>("PATCH", `/v1/me/jobs/${id}/events/${eventId}`, body),
+  // A refusal (422) carries the API's reason in plain words: shown as is, never replaced by a guess.
+  addEvent: (id: string, body: object) => sendOutcome("POST", `/v1/me/jobs/${id}/events`, body),
+  editEvent: (id: string, eventId: number, body: object) =>
+    sendOutcome("PATCH", `/v1/me/jobs/${id}/events/${eventId}`, body),
   deleteEvent: async (id: string, eventId: number): Promise<void> => {
     const res = await fetch(`${API_BASE}/v1/me/jobs/${id}/events/${eventId}`, { method: "DELETE" });
     if (res.status === 401) throw new UnauthorizedError();

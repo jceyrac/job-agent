@@ -480,3 +480,124 @@ def test_api_batch_never_touches_another_users_job(api):
     r = api.client.post("/v1/me/applications/batch-status", json=body, headers=_auth(other))
     assert r.status_code == 200 and r.json()["results"][0]["result"] == "skipped"
     assert api.db.get_tracking_status("p1") == "applied"
+
+
+# ── PO staging feedback: reasons, "applied first" compound write, checked on open applications ──
+
+def _ready(db, job_id):
+    _add_job(db.db_path, job_id)
+    db.set_status(job_id, "ready")
+
+
+def _state(db, job_id):
+    return _snapshot(db, [job_id])
+
+
+def test_event_after_applied_first_records_both_in_one_write(db):
+    _ready(db, "r1")
+    db.record_lifecycle_event("r1", event="interview_invited", occurred_at="2026-11-20",
+                              new_status="interviewing", applied_at="2026-11-12")
+    types = [(e["type"], e["occurred_at"][:10]) for e in db.get_lifecycle_events("r1")]
+    assert types == [("application_submitted", "2026-11-12"), ("interview_invited", "2026-11-20")]
+    assert db.get_tracking_status("r1") == "interviewing"
+    with db._conn() as c:
+        hist = [r[0] for r in c.execute("select status from status_history where user_id=? and job_id='r1' order by id", (db.user_id,))]
+    assert hist[-2:] == ["applied", "interviewing"]
+
+
+@pytest.mark.parametrize("event,status,outcome", [
+    ("interview", "interviewing", None),
+    ("decision_received", "offer", "positive"),
+    ("decision_received", "rejected", "negative"),
+    ("withdrawn", "withdrawn", None),
+])
+def test_every_follow_up_event_works_from_a_job_not_yet_applied(db, event, status, outcome):
+    _ready(db, "r1")
+    db.record_lifecycle_event("r1", event=event, occurred_at="2026-11-20", new_status=status,
+                              outcome=outcome, applied_at="2026-11-20")      # same day is allowed
+    assert db.get_tracking_status("r1") == status
+    assert [e["type"] for e in db.get_lifecycle_events("r1")][0] == "application_submitted"
+
+
+def test_applied_date_after_the_event_date_refused_and_nothing_written(db):
+    _ready(db, "r1")
+    before = _state(db, "r1")
+    with pytest.raises(ValueError):
+        db.record_lifecycle_event("r1", event="interview_invited", occurred_at="2026-11-10",
+                                  new_status="interviewing", applied_at="2026-11-12")
+    assert _state(db, "r1") == before                                          # one transaction: neither row
+
+
+def test_future_applied_date_refused_and_nothing_written(db):
+    _ready(db, "r1")
+    before = _state(db, "r1")
+    with pytest.raises(ValueError):
+        db.record_lifecycle_event("r1", event="interview_invited", occurred_at="2026-11-20",
+                                  new_status="interviewing", applied_at="2999-01-01")
+    assert _state(db, "r1") == before
+
+
+def test_without_applied_date_a_not_applied_job_is_still_refused(db):
+    _ready(db, "r1")
+    with pytest.raises(ValueError, match="Disallowed transition"):
+        db.record_lifecycle_event("r1", event="interview_invited", occurred_at="2026-11-20", new_status="interviewing")
+
+
+def test_applied_date_is_ignored_when_the_job_is_already_applied(db):
+    _applied(db, "a1", "2026-10-01")
+    db.record_lifecycle_event("a1", event="interview_invited", occurred_at="2026-11-20",
+                              new_status="interviewing", applied_at="2026-11-01")
+    assert [e["type"] for e in db.get_lifecycle_events("a1")] == ["application_submitted", "interview_invited"]
+
+
+def test_compound_write_failing_on_the_second_event_leaves_no_applied_row(db):
+    _ready(db, "r1")
+    before = _state(db, "r1")
+    with pytest.raises(ValueError):
+        db.record_lifecycle_event("r1", event="interview", occurred_at="2026-11-20", new_status="interviewing",
+                                  interview_type="zoom", applied_at="2026-11-12")
+    assert _state(db, "r1") == before
+
+
+@pytest.mark.parametrize("msg,status,expect", [
+    ("Disallowed transition: ready -> interviewing (event 'interview_invited')", "ready", "applied"),
+    ("Disallowed transition: rejected -> interviewing (event 'x')", "rejected", "already rejected"),
+    ("Disallowed transition: offer -> interviewing (event 'x')", "offer", "offer"),
+    ("Disallowed transition: archived -> applied (event 'x')", "archived", "not an open application"),
+    ("interview_invited date 2999-01-01 is in the future (today 2026-12-21)", "applied", "in the future"),
+    ("Event interview date 2026-09-01 is before the application date 2026-10-01", "applied", "before the application date (2026-10-01)"),
+    ("Interview date 2026-12-01 is after the terminal event date 2026-11-01", "rejected", "after the application was closed"),
+])
+def test_refusals_are_explained_in_plain_words(msg, status, expect):
+    text = JobStorage.explain_lifecycle_error(msg, status)
+    assert expect in text and "Check the date" not in text and "->" not in text
+
+
+def test_unrelated_refusal_never_gets_a_date_message():
+    assert "date" not in JobStorage.explain_lifecycle_error("Event 'x' implies status 'y', not 'z'", "applied").lower()
+    assert "date" not in JobStorage.explain_lifecycle_error("something odd", "applied").lower()
+
+
+def test_checked_mark_needs_an_open_application(db):
+    _ready(db, "r1")
+    with pytest.raises(ValueError, match="not an application"):
+        db.record_checked_mark("r1", occurred_at=PAST)
+
+
+def test_api_refusal_carries_the_reason(api):
+    _add_job(api.path, "r9", company_id=1)
+    api.db.set_status("r9", "ready")
+    r = api.client.post("/v1/me/jobs/r9/events", headers=api.h,
+                        json={"event": "interview_invited", "occurred_at": "2026-11-20", "new_status": "interviewing"})
+    assert r.status_code == 422 and "applied" in r.json()["message"].lower() and "date" not in r.json()["message"].lower()
+    ok = api.client.post("/v1/me/jobs/r9/events", headers=api.h,
+                         json={"event": "interview_invited", "occurred_at": "2026-11-20", "new_status": "interviewing",
+                               "applied_at": "2026-11-12"})
+    assert ok.status_code == 200 and [e["type"] for e in ok.json()][:2] == ["application_submitted", "interview_invited"]
+    assert api.db.get_tracking_status("r9") == "interviewing"
+    future = api.client.post("/v1/me/jobs/p1/events", headers=api.h,
+                             json={"event": "interview_invited", "occurred_at": "2999-01-01", "new_status": "interviewing"})
+    assert future.status_code == 422 and "future" in future.json()["message"]
+    early = api.client.post("/v1/me/jobs/p2/events", headers=api.h,
+                            json={"event": "interview_invited", "occurred_at": "2026-09-01", "new_status": "interviewing"})
+    assert early.status_code == 422 and "before the application date" in early.json()["message"]

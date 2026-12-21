@@ -499,9 +499,12 @@ def add_lifecycle_event(
                 notes=body.notes,
                 interview_type=body.interview_type.value if body.interview_type is not None else None,
                 interview_round=body.interview_round,
+                applied_at=body.applied_at,
             )
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid lifecycle event") from None
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail=JobStorage.explain_lifecycle_error(str(exc), job.get("status"))
+        ) from None
     log_write(request, auth, resource_id=job_id, status=200)
     return to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id, include_checked=True))
 
@@ -521,8 +524,8 @@ def edit_lifecycle_event(
             event_id, occurred_at=body.occurred_at, notes=body.notes,
             interview_type=body.interview_type.value if body.interview_type is not None else None,
             interview_round=body.interview_round)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid event update") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=JobStorage.explain_lifecycle_error(str(exc))) from None
     db.reconcile_lifecycle_status(job_id)
     log_write(request, auth, resource_id=event_id, status=200)
     return to_model_list(schemas.LifecycleEvent, db.get_lifecycle_events(job_id, include_checked=True))

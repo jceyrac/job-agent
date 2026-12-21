@@ -6,7 +6,7 @@ import { INTERVIEW_TYPES, type WhatKey } from "./eventDraftModel";
 export function eventLabel(e: TimelineEvent): string {
   switch (e.type) {
     case "application_submitted": return "Applied";
-    case "interview_invited": return "Interview invited";
+    case "interview_invited": return "Interview invite";
     case "interview": {
       const t = INTERVIEW_TYPES.find((x) => x.value === e.interview_type)?.label;
       const round = e.interview_round ? `Round ${e.interview_round}` : "";

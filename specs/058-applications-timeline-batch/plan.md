@@ -99,3 +99,11 @@ No constitution violation. The one extra moving part is the batch bookkeeping pa
 - New tests live in `tests/test_timeline_batch.py` (storage and API in one file); guard/isolation lists updated.
 - Web (T016–T023): pure models `trackingFilterModel`, `trackingRowModel`, `batchModel`, `eventDraftModel` (vitest, tests first); `SentTab` (filter, select, batch update, one Undo), `TrackingFilterSheet`, `UpdateForm`, `Timeline` + `EventSheet`; `useSheet` gives every new sheet a focus trap, Escape and focus return. The sheets use native radios/checkboxes/date inputs; selected state shows a tick as well as colour. At ≥1024 px, select mode becomes a split view: the list with per-row dates and the update form as a side panel. Tabs are To prepare / Sent / Closed; "In process" is folded into Sent.
 - No DOM test environment exists in web/ (vitest runs in node), so the sheet accessibility checks (focus trap, Escape, 44 px targets, labels, reduced motion) are a manual checklist in `reviews/evals-final.md`.
+
+## PO staging feedback (E2, 2026-12-21): Add past event
+
+- A refused event (422) now returns the reason in plain words (`JobStorage.explain_lifecycle_error`); the sheet shows it as is, never a generic date message.
+- For a job that is none/new/queued/ready, every event but Applied asks "When did you apply?" (required, on or before the event date). `POST /v1/me/jobs/{id}/events` takes an optional `applied_at`; storage records Applied then the event in one transaction (`record_lifecycle_event(applied_at=…)`), both or neither. Ignored when the job is already applied.
+- Choices not reachable are disabled with the reason (archived/expired jobs); a closed (rejected/withdrawn) or offer application still takes back-dated events.
+- `checked` needs an open application (applied, interviewing, offer).
+- The sheet follows S058-Event-Sheet: bottom sheet with a grab handle and Close, chips (Applied, Interview invite, Interview, Offer, Rejected, No reply, Withdrawn), segmented interview type and round only for Interview, full-width 44 px Cancel/Add.

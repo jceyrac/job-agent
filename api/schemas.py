@@ -117,6 +117,7 @@ class LifecycleEventCreate(ApiModel):
     notes: str | None = None
     interview_type: InterviewType | None = None       # spec 058, interview events only
     interview_round: int | None = Field(default=None, ge=1)
+    applied_at: str | None = None                      # spec 058: "when did you apply?" for a not-yet-applied job
 
 
 class LifecycleEventUpdate(ApiModel):

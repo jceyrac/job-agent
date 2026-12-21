@@ -2028,6 +2028,8 @@ export interface components {
             interview_type?: components["schemas"]["InterviewType"] | null;
             /** Interview Round */
             interview_round?: number | null;
+            /** Applied At */
+            applied_at?: string | null;
         };
         /**
          * LifecycleEventType

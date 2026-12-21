@@ -3226,7 +3226,7 @@ class JobStorage:
     def record_lifecycle_event(self, job_id, *, event, occurred_at, new_status,
                                outcome=None, notes=None, source="manual",
                                source_ref=None, interview_type=None, interview_round=None,
-                               batch_id=None) -> None:
+                               batch_id=None, applied_at=None) -> None:
         """Record one lifecycle event and update the job's tracking status atomically.
 
         This is the single write path for the application lifecycle (FR-006). It is
@@ -3253,6 +3253,10 @@ class JobStorage:
         Guarantees: FR-001 transition guard, FR-027 date validation, FR-031 idempotency
         (non-manual writes with a ``source_ref`` are no-ops when repeated), FR-004 company
         resolution. Raises ``ValueError`` on any refused write, naming the conflict.
+
+        ``applied_at`` (spec 058): for a job that is not applied yet (none/new/queued/ready) and an
+        event other than ``application_submitted``, the application is recorded first on that date
+        and the event after it, in the same transaction; ignored when the job is already applied.
         """
         if event not in self._LIFECYCLE_EVENT_TYPES:
             raise ValueError(
@@ -3294,49 +3298,103 @@ class JobStorage:
             prev = {"status": row["status"] if row else "new", "notes": row["notes"] if row else None,
                     "changed_at": row["changed_at"] if row else None, "had_row": row is not None}
 
-            if new_status != current_status:
-                allowed = self._LIFECYCLE_TRANSITIONS.get(current_status, set())
-                if new_status not in allowed:
-                    raise ValueError(
-                        f"Disallowed transition: {current_status or 'none'} -> {new_status} (event {event!r})"
-                    )
-                implied = self._implied_status(event, outcome)
-                if new_status != implied:
-                    raise ValueError(
-                        f"Event {event!r} implies status {implied!r}, not {new_status!r}"
-                    )
+            # Spec 058: "when did you apply?" — Applied first, then the event, one transaction.
+            if (applied_at and event != "application_submitted"
+                    and current_status in (None, "new", "queued", "ready")):
+                try:
+                    self._write_lifecycle_row(
+                        conn, company_id, job_id, "application_submitted", applied_at, "applied",
+                        None, None, source, None, None, None, current_status, now)
+                except ValueError as exc:
+                    raise ValueError(f"Applied date: {exc}") from None
+                current_status = "applied"
 
-            self._validate_lifecycle_date(conn, job_id, event, occurred_at)
-
-            cur = conn.execute(
-                """INSERT INTO interactions
-                   (user_id, company_id, job_id, type, direction, outcome,
-                    occurred_at, created_at, notes, source, source_ref,
-                    interview_type, interview_round)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (self.user_id, company_id, job_id, event, direction, outcome,
-                 occurred_at, now, notes, source, source_ref, interview_type, interview_round),
-            )
-            interaction_id = cur.lastrowid
-
-            history_id = None
-            if current_status != new_status:
-                hcur = conn.execute(
-                    "INSERT INTO status_history (user_id, job_id, status, changed_at) VALUES (?, ?, ?, ?)",
-                    (self.user_id, job_id, new_status, now),
-                )
-                history_id = hcur.lastrowid
-            conn.execute(
-                """INSERT INTO job_tracking (user_id, job_id, status, changed_at)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(user_id, job_id) DO UPDATE SET
-                       status = excluded.status, changed_at = excluded.changed_at""",
-                (self.user_id, job_id, new_status, now),
-            )
+            interaction_id, history_id = self._write_lifecycle_row(
+                conn, company_id, job_id, event, occurred_at, new_status, outcome, notes,
+                source, source_ref, interview_type, interview_round, current_status, now)
             if batch_id is not None:
                 self._record_batch_item(conn, batch_id, job_id, new_status=new_status,
                                         history_id=history_id, interaction_id=interaction_id,
                                         touched_tracking=True, prev=prev)
+
+    def _write_lifecycle_row(self, conn, company_id, job_id, event, occurred_at, new_status, outcome,
+                             notes, source, source_ref, interview_type, interview_round,
+                             current_status, now):
+        """Guard, insert the event, the history row and the tracking row on `conn`.
+        Returns ``(interaction_id, history_id)``. Raises ``ValueError`` on a refused write."""
+        if new_status != current_status:
+            allowed = self._LIFECYCLE_TRANSITIONS.get(current_status, set())
+            if new_status not in allowed:
+                raise ValueError(
+                    f"Disallowed transition: {current_status or 'none'} -> {new_status} (event {event!r})"
+                )
+            implied = self._implied_status(event, outcome)
+            if new_status != implied:
+                raise ValueError(
+                    f"Event {event!r} implies status {implied!r}, not {new_status!r}"
+                )
+
+        self._validate_lifecycle_date(conn, job_id, event, occurred_at)
+
+        cur = conn.execute(
+            """INSERT INTO interactions
+               (user_id, company_id, job_id, type, direction, outcome,
+                occurred_at, created_at, notes, source, source_ref,
+                interview_type, interview_round)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (self.user_id, company_id, job_id, event, self._LIFECYCLE_DIRECTION[event], outcome,
+             occurred_at, now, notes, source, source_ref, interview_type, interview_round),
+        )
+        history_id = None
+        if current_status != new_status:
+            hcur = conn.execute(
+                "INSERT INTO status_history (user_id, job_id, status, changed_at) VALUES (?, ?, ?, ?)",
+                (self.user_id, job_id, new_status, now),
+            )
+            history_id = hcur.lastrowid
+        conn.execute(
+            """INSERT INTO job_tracking (user_id, job_id, status, changed_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(user_id, job_id) DO UPDATE SET
+                   status = excluded.status, changed_at = excluded.changed_at""",
+            (self.user_id, job_id, new_status, now),
+        )
+        return cur.lastrowid, history_id
+
+    @staticmethod
+    def explain_lifecycle_error(message: str, current_status: str | None = None) -> str:
+        """Plain-words reason for a refused lifecycle write (spec 058). Never a date message
+        for a non-date refusal, never an internal status arrow."""
+        m = str(message)
+        if m.startswith("Applied date:"):
+            if "future" in m:
+                return "The application date is in the future."
+            return "Check the date you applied."
+        if "Disallowed transition" in m:
+            cur = current_status or "new"
+            if cur in ("rejected", "withdrawn"):
+                return f"This application is already {cur}."
+            if cur == "offer":
+                return "An offer was already received for this application."
+            if cur in ("archived", "expired"):
+                return f"This job is {cur}, not an open application."
+            return "This job is not applied yet. Say when you applied first."
+        if "is in the future" in m:
+            return "That date is in the future."
+        if "before the application date" in m:
+            d = m.rsplit("application date", 1)[-1].strip()
+            return f"That date is before the application date ({d})." if d else "That date is before the application date."
+        if "after the terminal event date" in m:
+            return "That interview is dated after the application was closed."
+        if "implies status" in m:
+            return "That event doesn't match the status it would set."
+        if "interview_type" in m or "interview_round" in m:
+            return "Check the interview type and round."
+        if "occurred_at is required" in m:
+            return "Pick the date."
+        if "not an application" in m:
+            return "This job isn't an open application."
+        return "Couldn't save this event."
 
     def record_checked_mark(self, job_id, *, occurred_at, notes=None, source="manual",
                             batch_id=None) -> int:
@@ -3353,6 +3411,8 @@ class JobStorage:
             ).fetchone()
             if row is None:
                 raise ValueError("not an application: the job has no tracking status")
+            if row["status"] not in ("applied", "interviewing", "offer"):
+                raise ValueError(f"not an application: status is {row['status']}")
             self._validate_lifecycle_date(conn, job_id, self.CHECKED_EVENT, occurred_at)
             cur = conn.execute(
                 """INSERT INTO interactions
