@@ -54,7 +54,7 @@ Format: `- [ ] Txxx [P?] [US?] description with file path`. Stories: US1 timelin
 
 ## Phase 8: Release
 
-- [ ] T027 **STOP: post-implementation evals gate** (agent `evals`): acceptance criteria, SC-001..SC-004, the boards vs the build; record in `reviews/evals-final.md`; fix findings.
+- [X] T027 **STOP: post-implementation evals gate** (agent `evals`): acceptance criteria, SC-001..SC-004, the boards vs the build; record in `reviews/evals-final.md`; fix findings.
 - [ ] T028 Release candidate: commit, push the branch, CI green on **both workflows for the exact SHA** (`gh run view`, not `gh run watch`).
 - [ ] T029 Staging on that exact SHA from the newest prod backup, LinkedIn off; run quickstart steps 1 to 7; storage init and drift audit PASS on the copy (C6); then E1: one batch of at least 10 jobs (No reply, two per-row dates), Undo, and compare each job with its pre-batch state (status, notes, changed_at, events); ids and counts only.
 - [ ] T030 **STOP: the PO's check on staging** (phone and desktop: timeline edit, filters, a batch and Undo). E2: he times his month-end routine, under 5 minutes for about 20 jobs on desktop (SC-001), and also does it on the phone; the merge go depends on it.
