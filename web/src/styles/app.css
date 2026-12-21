@@ -989,3 +989,11 @@ button.mcard__add:disabled { color: var(--text-3); cursor: default; }
 .btn--danger { background: var(--danger); color: #fff; border-color: var(--danger); }
 .btn--danger-ghost { color: var(--danger); border-color: var(--danger); }
 @media (min-width: 768px) { .event-sheet { border-radius: 16px; margin-bottom: var(--space-6); } .sheet-backdrop:has(.event-sheet) { align-items: center; justify-content: center; } }
+
+/* Spec 058, PO E2: month picker and range error in the Sent filter sheet */
+.month-picker { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; }
+.month-picker__label { flex: 1; text-align: center; font-weight: 600; }
+.month-picker__arrow { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 1px solid var(--border, #d0d0d0); border-radius: 8px; cursor: pointer; color: inherit; }
+.month-picker__arrow:disabled { opacity: 0.4; cursor: not-allowed; }
+.sheet__error { color: var(--danger, #b3261e); margin: var(--space-1) 0 0; }

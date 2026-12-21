@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, SlidersHorizontal } from "lucide-react";
 import { api, type TrackedApplication } from "../../lib/api";
@@ -7,8 +7,9 @@ import { useSheet } from "../../components/useSheet";
 import { TrackingFilterSheet } from "./TrackingFilterSheet";
 import { UpdateForm } from "./UpdateForm";
 import {
-  EMPTY_TRACKING, activeCount, chips, clearChip, trackingQuery, type TrackingFilter,
+  EMPTY_TRACKING, activeCount, chips, clearChip, rangeError, trackingQuery, type TrackingFilter,
 } from "./trackingFilterModel";
+import { createTrackingLoader } from "./trackingLoader";
 import { newsLine } from "./trackingRowModel";
 import {
   buildBatchRequest, canUndo, doneSummary, skipText, undoSummary, type BatchResponse, type Outcome,
@@ -58,21 +59,27 @@ export function SentTab({ onCount }: { onCount: (n: number) => void }) {
   const wide = useWide();
   const today = new Date();
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setFailed(false);
-    api
-      .trackedApplications(trackingQuery(filter, new Date()))
-      .then((r) => {
+  // Fetching lives in a loader keyed by the query string, never by callback identity: a parent
+  // re-render must not refetch (the "Loading" loop the PO saw on staging).
+  const onCountRef = useRef(onCount);
+  onCountRef.current = onCount;
+  const loader = useRef<ReturnType<typeof createTrackingLoader> | null>(null);
+  if (!loader.current) {
+    loader.current = createTrackingLoader((q) => api.trackedApplications(q), {
+      start: () => { setLoading(true); setFailed(false); },
+      ok: (r, q) => {
         setRows(r.items);
         setTotal(r.total);
-        if (activeCount(filter) === 0) onCount(r.total);
-      })
-      .catch(() => { setRows([]); setFailed(true); })
-      .finally(() => setLoading(false));
-  }, [filter, onCount]);
-
-  useEffect(load, [load]);
+        setLoading(false);
+        if (q === trackingQuery(EMPTY_TRACKING, new Date())) onCountRef.current(r.total);
+      },
+      fail: () => { setRows([]); setFailed(true); setLoading(false); },
+    });
+  }
+  const query = trackingQuery(filter, today);
+  const badRange = rangeError(filter) != null;
+  useEffect(() => { if (!badRange) loader.current?.request(query); }, [query, badRange]);
+  const load = () => loader.current?.request(query, true);
 
   const picked = rows.filter((r) => selected.has(r.job_id));
   const results = useMemo(() => new Map((done?.results ?? []).map((r) => [r.job_id, r])), [done]);

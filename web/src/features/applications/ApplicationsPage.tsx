@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, FeedJob, toFeedJob } from "../../lib/api";
 import { JobRow } from "../../components/JobRow";
 import { BUCKETS, badgeFor, orderByPreparation, type Badge } from "./applicationsOrder";
@@ -17,6 +17,7 @@ export function ApplicationsPage() {
   const [active, setActive] = useState("prepare");
   const [closedFilter, setClosedFilter] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const onSentCount = useCallback((n: number) => setCounts((c) => (c.sent === n ? c : { ...c, sent: n })), []);
   const [jobs, setJobs] = useState<FeedJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [badges, setBadges] = useState<Record<string, Badge>>({});
@@ -87,7 +88,7 @@ export function ApplicationsPage() {
           ))}
         </div>
       )}
-      {active === "sent" && <SentTab onCount={(n) => setCounts((c) => ({ ...c, sent: n }))} />}
+      {active === "sent" && <SentTab onCount={onSentCount} />}
       {active !== "sent" && loading && <div className="loading-row">Loading…</div>}
       {active !== "sent" && !loading &&
         (active === "prepare" ? orderByPreparation(jobs, badges) : jobs).map((j) => (
