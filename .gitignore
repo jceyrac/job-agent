@@ -28,12 +28,16 @@ docker-compose.override.yml
 claude-deepseek.sh
 .DS_Store
 .claude_backup/
-# Ignore everything under .claude/ except the committed project config and the
-# dev-quality-gates hooks (spec 044b FR-009). Git cannot re-include a file under
-# an ignored directory, so this must be `.claude/*` + `!` exceptions.
+# Ignore everything under .claude/ except the committed project config, the
+# dev-quality-gates hooks (spec 044b FR-009) and the builder team (agents, team
+# files, skills). Git cannot re-include a file under an ignored directory, so
+# this must be `.claude/*` + `!` exceptions.
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
+!.claude/agents/
+!.claude/team/
+!.claude/skills/
 data/jobs.db.pre-*
 outputs/
 data/orp_*.csv
