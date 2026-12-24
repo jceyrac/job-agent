@@ -105,7 +105,7 @@ Check if `.specify/extensions.yml` exists in the project root.
 
 ## Completion Report
 
-Command ends after Phase 2 planning. Report branch, IMPL_PLAN path, and generated artifacts.
+Command ends after Phase 1 (`/speckit-tasks` is Phase 2). Report branch, IMPL_PLAN path, and generated artifacts.
 
 ## Phases
 
@@ -116,14 +116,7 @@ Command ends after Phase 2 planning. Report branch, IMPL_PLAN path, and generate
    - For each dependency → best practices task
    - For each integration → patterns task
 
-2. **Generate and dispatch research agents**:
-
-   ```text
-   For each unknown in Technical Context:
-     Task: "Research {unknown} for {feature context}"
-   For each technology choice:
-     Task: "Find best practices for {tech} in {domain}"
-   ```
+2. **Research each unknown and technology choice** yourself. Use a subagent only for a large, independent investigation that you could not finish in a handful of tool calls.
 
 3. **Consolidate findings** in `research.md` using format:
    - Decision: [what was chosen]
