@@ -1,7 +1,7 @@
 # CLAUDE.md — job_agent
 
 Instructions for Claude Code. Read this before touching any file.
-The constitution (`.specify/memory/constitution.md`, v2.1.1) takes precedence over this file.
+The constitution (`.specify/memory/constitution.md`) takes precedence over this file.
 
 ---
 
@@ -49,7 +49,7 @@ python -m core.cv_agent.cli --paste --auto --title <t> --company <c>  # --resume
 #     export CV_AGENT_CHECKPOINT_DB=/tmp/cv_staging_checkpoints.sqlite
 #     export CV_PUBLISH=off           # or CV_PUBLISH_DIR=Documents/00 Staging to a scratch folder
 
-# Serve the read-only API locally (FastAPI, loopback)
+# Serve the API locally (FastAPI, loopback)
 uvicorn api.main:app --host 127.0.0.1 --port 8601
 
 # API tokens (create / list / revoke) — scopes: read:catalogue, read:me,
@@ -81,28 +81,13 @@ core/scrape.py  →  SQLite (data/jobs.db)  →  core/score.py --extract  →  c
 ```
 
 **Target** (see `docs/roadmap-api.md` and constitution principles X–XI): monorepo with
-`core/` (domain), `api/` (FastAPI, single DB writer), `web/` (new front), `tracker/` (Streamlit).
+`core/` (domain), `api/` (FastAPI, single DB writer), `web/` (React front), `tracker/` (Streamlit).
+`api/` and `web/` already exist: prod ingests through the API, and `web/` replaces the Streamlit pages one by one.
 Shared catalogue (ingestion, jobs, extraction, company facts — no user) vs user space
 (profile, scores, tracking, applications, `user_companies`, private contacts — keyed by `user_id`).
 Migration is progressive: the app MUST stay operational after every step.
 
-**Key files:**
-- `core/models.py` — `JobPosting`, `JobFilter` dataclasses
-- `core/storage.py` — all DB access via `JobStorage` class (WAL mode SQLite)
-- `core/profiles.py` — `SearchProfile` dataclass + `load_active_profile(db)`
-- `core/llm.py` — unified LLM client; the only file allowed to know the provider
-- `core/scorer.py` — LLM extraction + Tier 0/Tier 1 evaluation
-- `core/scrape.py` — discovers and runs all enabled scrapers
-- `core/score.py` — CLI entry point for extraction and scoring
-- `core/job_actions.py` — per-job actions (`extract_one`, `score_one`, `prepare_one`)
-- `core/tasks.py` — task-type allow-list, command map, timeouts, `pipeline_lock` (flock shared by cron + worker)
-- `core/worker.py` — single-consumer loop: claims one task, streams output to `task_events`, heartbeat
-- `core/cv_agent/` — LangGraph CV/letter agent (`graph.py`, `nodes.py`, `state.py`, `cli.py`); HITL via `interrupt()` + `SqliteSaver` checkpointer
-- `core/company_researcher.py` — company enrichment / ATS detection
-- `scripts/ingestion_scope.py` — view/edit the platform ingestion scope (`config.ingestion_scope`; the prose path, no deploy)
-- `tracker.py` — Streamlit entry point (multi-page via `st.navigation`)
-- `tracker_views/` — one file per page: `dashboard.py`, `jobs.py`, `settings.py`, `preferences.py`, `companies.py`, `contacts.py`, `reports.py`, `shared.py`, `job_helpers.py`, `forms.py`, `*_detail.py`
-- `core/monitoring_agent.py` — dev-side tool (writes specs and scraper stubs). Never runs in prod, never exposed by the API.
+**Key files:** browse `core/`, `api/` and `tracker_views/`. `core/monitoring_agent.py` is a dev-side tool (writes specs and scraper stubs); it never runs in prod and is never exposed by the API.
 
 **Scrapers** live in `core/scrapers/` (`boards/`, `ats/`, `company_sites/`), discovered automatically via `core.scrape.discover_scrapers()`. Each extends `BaseScraper` and declares `SOURCE_NAME` and `ENABLED`.
 
@@ -138,7 +123,7 @@ Unless the task — or the current roadmap step's spec — explicitly concerns t
 - `tracker_views/forms.py` — `@st.dialog` modals
 - `tracker.py` — entry point, global CSS only
 
-Any spec touching the tracker UI (or the future `web/` front) requires a mockup approved by Jean Claude before implementation.
+Any spec touching the tracker UI or the `web/` front requires a mockup approved by Jean Claude before implementation.
 
 ---
 
@@ -162,7 +147,7 @@ Any spec touching the tracker UI (or the future `web/` front) requires a mockup 
 
 - **Dev:** MacBook Pro M5 Pro, Python 3.11 venv at `.venv/`, repo at `/Users/jeanclaudevd/AI-Suite/job_agent/`. All development happens here.
 - **Prod (verva):** HPE ProLiant Ubuntu server, Docker Compose, repo at `/opt/job-agent`. Deploy-only — never develop or write specs there. SSH access is available for live diagnostics.
-- **Services:** `tracker` (always-on Streamlit :8501, Tailscale), `api` (always-on FastAPI :8601, Tailscale HTTPS under `/api`), `worker` (task-queue consumer, `python -m core.worker`, no network exposure), `agent` (cron scrape+score), `cv-runner` (consumes `cv_prepare`/`cv_resume`, hardened, no network exposure; see `docs/cv-runner.md`; env `CV_MASTER_SOURCE=api`, `CV_PIPELINE_DIR`, `CV_OUTPUT_DIR`, `CV_AGENT_CHECKPOINT_DB`; flag `cv_prepare_enabled`).
+- **Services:** `tracker` (always-on Streamlit :8501, Tailscale), `api` (always-on FastAPI :8601, Tailscale HTTPS under `/api`), `api-internal` (the same API on `172.17.0.1:8600`, for the other containers), `worker` (task-queue consumer, `python -m core.worker`, no network exposure), `agent` (cron scrape+score), `cv-runner` (consumes `cv_prepare`/`cv_resume`, hardened, no network exposure; see `docs/cv-runner.md`; env `CV_MASTER_SOURCE=api`, `CV_PIPELINE_DIR`, `CV_OUTPUT_DIR`, `CV_AGENT_CHECKPOINT_DB`; flag `cv_prepare_enabled`).
 - **Network:** the production tracker is bound to loopback (`127.0.0.1:8501`) in compose and reached only over the tailnet via `tailscale serve`; the API is bound to `127.0.0.1:8601` and served as `https://<verva>.<tailnet>.ts.net:8443/api` via `tailscale serve --bg --https=8443 --set-path /api http://127.0.0.1:8601` (app sets `root_path="/api"`) — see `docs/infrastructure.md`. **Port 443 belongs to nginx (Nextcloud); `tailscale serve` must never use it.** Staging uses `:10000/api`. Clients read the API base URL from `JOB_AGENT_API_URL` (the cv_agent defaults to the prod `:8443/api` URL).
 - **DB:** `data/jobs.db` — SQLite WAL, gitignored, 160+ MB. Docker named volume `job_data` in prod. Live data lives on verva; the local Mac DB is typically empty.
 - **Locations:** `core/paths.py` is the single source of truth for every path (`PROJECT_ROOT`, `DATA_DIR`, `DB_PATH`, `OUTPUT_DIR`, `ENV_PATH`, `data_path()`). Env overrides: `JOB_AGENT_DATA_DIR` (data dir), `JOB_AGENT_OUTPUT_DIR` (outputs dir); `JOB_AGENT_REQUIRE_DB=1` makes `import core.paths` refuse startup (no dir/DB created) if the DB is missing. Rule: locations come from `core/paths.py` only — never derive `data`/`outputs`/`.env` from `__file__` or a CWD-relative `"data/…"` literal; scripts are launched as modules (`-m <module>`, e.g. `python -m core.scrape`), never by `.py` filename.
@@ -181,49 +166,9 @@ Any spec touching the tracker UI (or the future `web/` front) requires a mockup 
 
 ---
 
-## API (v1, read + write)
+## API
 
-- `api/` is a FastAPI app over `core`, tailnet-only, auth with scoped bearer
-  tokens (`read:catalogue`, `read:me`, `write:me`, `write:catalogue`,
-  `tasks:run`, `tasks:pipeline`) bound to a user. Tokens are managed with
-  `python -m scripts.api_token` (SHA-256 hashes only, raw token printed once).
-- Endpoints are versioned under `/v1` and grouped one router per domain
-  (`api/routers/catalogue.py`, `api/routers/me.py`); `/health` is outside `/v1`
-  and unauthenticated. Each payload equals its `JobStorage` source field-for-field
-  (pydantic `extra="forbid"`).
-- **Writes (spec 042)** are synchronous, scoped, and mirror the tracker's
-  `JobStorage` calls with no new storage behaviour:
-  - `write:me` — job status + lifecycle events (`PUT /v1/me/jobs/{id}/status`,
-    `POST …/events`, `PATCH/DELETE …/events/{event_id}`); company relationship
-    (`PATCH /v1/me/companies/{id}`); contacts (`POST/PATCH /v1/me/contacts…`);
-    interactions; active-profile switch and profile criteria edit
-    (`PUT /v1/me/active-profile`, `PUT /v1/me/profiles/{id}` — no rescoring).
-  - `write:catalogue` — shared company facts only (`PATCH /v1/companies/{id}`),
-    fact fields (`name, website, company_country, industry_sector, company_size,
-    x_handle, careers_url, ats_provider, ats_identifier, scraping_method,
-    research_notes`); user-space `notes`/`status`/`monitored` are rejected.
-  - Writes are capped at 64 KB (`413`), validated by explicit models
-    (`extra="forbid"` → `422`), and emit one structured log line
-    (`api/write_log.py` — token id, user id, route, resource id, status; never
-    the body or token value).
-- **Tasks (spec 043)** — long work is requested, not run, by clients. A `POST
-  /v1/me/tasks` (`{type, params}`) validates and enqueues (or returns the
-  identical active task) and answers `202`; the `worker` container claims and
-  runs it as the same module command as today. `GET /v1/me/tasks`,
-  `GET …/tasks/{id}`, `GET …/tasks/{id}/events` (SSE `Accept:
-  text/event-stream` with `Last-Event-ID` resume + JSON fallback) and
-  `POST …/tasks/{id}/cancel` complete the surface. Scopes: `extract`/`score`
-  need `tasks:run`; `scrape`/`scrape_monitored` need `tasks:run` +
-  `tasks:pipeline`; reads need `read:me`. No LLM/subprocess in a handler (guard
-  test).
-- **No SQL in `api/`** — all DB access goes through `JobStorage`; a guard test
-  fails on any non-allow-listed method (read + write set), a `sqlite3` import,
-  or an unbound `JobStorage` outside `api/deps.py`'s auth path. One `JobStorage`
-  per request (unbound for auth, bound to the token's `user_id` for data). No
-  LLM/long work in a handler.
-- Scores are user-scoped in `JobStorage` (`get_user_scores_for_job`) — the API
-  never calls the cross-user `get_scores_for_job` (spec 039 rule).
-- Future public exposure is a deliberate separate step: see `docs/api-exposure.md`.
+Details (scopes, writes, tasks, tokens) live in `api/CLAUDE.md`, loaded when working under `api/`. Root rules: **no SQL in `api/`** (all DB access through `JobStorage`; a guard test enforces it), no LLM calls or long-running work in a request handler (use the `tasks` table + worker), scores are user-scoped (never call the cross-user `get_scores_for_job`).
 
 ---
 
@@ -246,9 +191,9 @@ config              — key/value store (platform config; active_profile_id/onbo
 runs                — run history (ran_at, status, jobs_scraped, jobs_scored, duration_seconds, run_type)
 ```
 
-Step 3 (séparation des espaces) is done (2026-10-13): `users` + `user_companies` + `user_id`
+User space is keyed by `user_id`: `users`, `user_companies`, and the `user_id` column
 on tracking/history/applications/contacts/interactions/company_status_history/search_profiles.
-`companies.status`/`notes`/`monitored` are kept but unused (expand/contract — removed at step 10).
+`companies.status`/`notes`/`monitored` are unused (dropped at step 10); use `user_companies`.
 `JobStorage(db_path, user_id=…)` binds the user seam; `user_id=None` → `config.default_user_id`.
 
 **Job statuses:** `new`, `queued`, `ready`, `applied`, `interviewing`, `offer`, `rejected`, `withdrawn`, `archived`, `expired`
@@ -262,7 +207,7 @@ Lifecycle dates are set manually (statuses are often updated in batch at month e
 
 ## Testing
 
-`ruff check .` and `python -m pytest tests/` must be green before every commit that touches Python code (constitution v2.1.0, Development Workflow). The suite covers storage (in-memory DB), the API contract/auth/isolation, the constitution guards, and scrapers on fixtures. The Claude Code Stop hook runs the suite automatically when a turn changed Python and **blocks once on a red suite** — fix the failure, don't weaken the hook.
+`ruff check .` and `python -m pytest tests/` must be green before every commit that touches Python code (constitution, Development Workflow). The suite covers storage (in-memory DB), the API contract/auth/isolation, the constitution guards, and scrapers on fixtures. The Claude Code Stop hook runs the suite automatically when a turn changed Python and **blocks once on a red suite** — fix the failure, don't weaken the hook.
 
 Every bug fix ships a regression test that fails before the fix (unless the bug is only observable against live sources, then a known-case check per Principle VI).
 
@@ -274,22 +219,15 @@ Roadmap steps also require: next nightly cron OK, tracker smoke test (feed, stat
 
 ## Specs
 
-All new work is specified with SpecKit in `specs/0XX-feature-name/` (`spec.md` → `/speckit.clarify` → `/speckit.plan` → `/speckit.tasks` → `/speckit.analyze` → `/speckit.implement`). Read the relevant spec before starting any task.
+All new work is specified with SpecKit in `specs/0XX-feature-name/` (`spec.md` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`). Read the relevant spec before starting any task.
 
 `prompts/` holds legacy BUILD_*/SPEC_* files — historical reference only, never a source of current requirements.
 
 ---
 
-## Current focus (as of 2026-10-28)
+## Current focus
 
-**API migration roadmap** — `docs/roadmap-api.md`. Steps 3–6b shipped (039 user-space
-separation → 040 platform ingestion scope → 041 read API → 042 write API → 043 task
-queue + worker + SSE → 044 agents via API), all in prod. Current focus: **step 7 —
-Ingestion via API** (`core/scrape.py` → `/ingest/batch`), implemented behind the
-`INGEST_VIA_API` flag (spec 045, default `off` — the direct path is unchanged);
-release and flag switch-on are pending the real-scrape identity gate. The nightly
-cron "database is locked" hotfix (purge `BEGIN IMMEDIATE`, housekeeping continues on
-failure) shipped 2026-10-27 (`cd5c107`).
+See `docs/roadmap-api.md` for the API migration and the newest `specs/0XX-*/` for work in flight.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
